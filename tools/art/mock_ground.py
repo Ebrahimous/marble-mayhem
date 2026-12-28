@@ -1,6 +1,8 @@
 # Renders the mockup backgrounds (walnut tray or sand) at 390x844, 2x.
 #   blender -b -P tools/art/mock_ground.py -- <tray|teela> <game|menu> <title mask.png or -> <output.webp>
 # The title mask is white letters on black, 780x1688. It is pressed into the surface.
+# Menus use tools/art/mock-title-tray.png or mock-title-teela.png (browser screenshots of the
+# title in Young Serif / Rakkas). With "-" the menu has no visible title.
 import bpy, math, sys, os
 import numpy as np
 from mathutils import Vector
