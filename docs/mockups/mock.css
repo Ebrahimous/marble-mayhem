@@ -1,0 +1,25 @@
+*{box-sizing:border-box}
+body{margin:0;background:#1b1a19;display:flex;flex-wrap:wrap;gap:24px;justify-content:center;padding:24px}
+body.only{padding:0;gap:0;display:block}
+.phone{position:relative;width:390px;height:844px;overflow:hidden;color:var(--ink);font:500 17px/1.25 var(--text);background-size:100% 100%}
+.play>*{position:absolute}
+.m img{width:100%;height:100%;display:block}
+.shade{border-radius:50%;transform:translate(var(--sx),var(--sy));background:radial-gradient(closest-side,color-mix(in srgb,var(--c) var(--glow),#000) 0,rgba(0,0,0,.75) 62%,transparent 100%);opacity:var(--sh)}
+.badge{position:absolute;right:-5px;bottom:-4px;min-width:29px;height:29px;border-radius:15px;display:grid;place-items:center;font:800 17px/1 var(--text);background:var(--badge);color:var(--badgeInk);box-shadow:0 0 0 1.5px var(--badgeRim),0 2px 4px rgba(0,0,0,.6)}
+.badge svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}.badge .f{fill:currentColor}
+.fuse{position:absolute;inset:-4px;width:calc(100% + 8px);height:calc(100% + 8px);transform:rotate(-90deg);fill:none;stroke:#1c0f0a;stroke-width:6}.fuse .left{stroke:var(--alarm);stroke-width:4}
+.fuse+.badge{background:var(--alarm);color:#fff}
+button{position:absolute;background:none;border:0;color:inherit;font:inherit;padding:0;text-align:left}
+.icon{width:48px;height:48px;display:grid;place-items:center}
+.icon svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+.stat{position:absolute;top:22px;text-align:center;width:120px}
+.stat span{display:block;font-size:15px;opacity:.85}.stat b{display:block;font:400 38px/1 var(--display);font-variant-numeric:tabular-nums}
+.streak{position:absolute;top:112px;left:0;right:0;text-align:center;font-weight:800}
+.mode{left:24px;width:342px;height:104px;padding-left:102px}
+.mode b{display:block;font:400 30px/1.05 var(--display)}.mode span{display:block;margin-top:4px;opacity:.92}
+.level{position:absolute;left:24px;right:24px;top:708px;height:48px;display:flex;align-items:center;justify-content:center;gap:6px}
+.level button{position:static;height:44px;padding:0 16px;border-radius:22px;font-weight:800}
+.links{position:absolute;left:12px;right:12px;bottom:18px;display:flex;justify-content:space-between}
+.links button{position:static;min-height:48px;padding:0 12px;font-weight:800}
+.title{position:absolute;margin:0}
+.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
