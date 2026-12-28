@@ -26,7 +26,7 @@ import {
 import {
   createInitialState, gameReducer, usesRelaxMechanics, zenXPForLevel,
 } from '../game';
-import { buildFrames, SLIDE_MS } from '../playback';
+import { buildFrames, stepEvent, SLIDE_MS } from '../playback';
 
 import BallView from '../components/BallView';
 import TutorialModal from '../components/TutorialModal';
@@ -61,24 +61,6 @@ const RECOVER_EASING = Easing.out(Easing.back(1.6));
 // ── Chain playback ────────────────────────────────────────────────────────────
 
 const CATCH_UP_DURATION = 90; // ms — glide to the final board when a drag cuts playback short
-let stepEventId = 0;          // unique id for every popped step
-
-/** What the screen needs to celebrate one or more steps popping together. */
-function stepEvent(playback, steps, n) {
-  const cleared = steps.flatMap(step => step.cleared);
-  return {
-    id: ++stepEventId,
-    n,
-    gain: steps.reduce((sum, step) => sum + step.points, 0),
-    chains: Math.max(...steps.map(step => step.chain)),
-    combo: steps[0] === playback.steps[0] ? playback.combo : 0,
-    maxSize: Math.max(0, ...steps.flatMap(step => step.sizes ?? [])),
-    count: cleared.length,
-    centres: steps.flatMap(step => step.centres ?? []),
-    powerUps: cleared.map(ball => playback.powerUps[ball.id]?.type).filter(Boolean),
-  };
-}
-
 /**
  * Plays a move's steps back in order. The game state is already final, so this
  * only chooses what to draw. finish() jumps to the end, so a new swipe never
@@ -125,17 +107,19 @@ function useChainPlayback(playback, liveBoard) {
     setPos({ playback: pb, index: end, cutShort: true });
   }, []);
 
-  // The newest step to have popped, whether played or skipped over.
-  let event = cutEvent;
-  frames.slice(0, here.index + 1).forEach((f) => {
-    if (f.event && !here.cutShort && (!event || f.event.id > event.id)) event = f.event;
+  // The newest step to have popped, whether played or skipped over. Ids only go
+  // up, so an old step is never picked again and celebrated a second time.
+  const newest = useRef(null);
+  const popped = here.cutShort ? [] : frames.slice(0, here.index + 1).map(f => f.event);
+  [cutEvent, ...popped].forEach((e) => {
+    if (e && e.id > (newest.current?.id ?? 0)) newest.current = e;
   });
 
   return {
     board: frame?.board ?? liveBoard,
     moveMs: here.cutShort ? CATCH_UP_DURATION : frame?.moveMs ?? SLIDE_MS,
     pending: (playback?.steps ?? []).slice(shown).reduce((sum, step) => sum + step.points, 0),
-    event,
+    event: newest.current,
     playing,
     finish,
   };
@@ -403,7 +387,8 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
           row, col,
         };
         animsRef.current.set(ball.id, entry);
-        spawnSides.add(side);
+        if (colWrap) spawnSides.add(side); // one sound per edge, played below
+        else sfx.playSpawn(ball.spawnSide);
         const spawnAnims = [
           Animated.timing(entry.top, { toValue: targetTop, duration: moveMs, easing: SLIDE_EASING, useNativeDriver: false }),
         ];

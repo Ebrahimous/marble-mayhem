@@ -43,3 +43,24 @@ export function buildFrames({ slid, steps }) {
   frames.push({ at, moveMs: SLIDE_MS, board: null, event: null, shown: steps.length });
   return frames;
 }
+
+let stepEventId = 0; // unique, and always higher for a later step
+
+/**
+ * What the screen needs to celebrate one or more steps popping together.
+ * `n` is the place of the first of them in the move.
+ */
+export function stepEvent(playback, steps, n) {
+  const cleared = steps.flatMap(step => step.cleared);
+  return {
+    id: ++stepEventId,
+    n,
+    gain: steps.reduce((sum, step) => sum + step.points, 0),
+    chains: Math.max(...steps.map(step => step.chain)),
+    combo: n === 0 ? playback.combo : 0,
+    maxSize: Math.max(0, ...steps.flatMap(step => step.sizes ?? [])),
+    count: cleared.length,
+    centres: steps.flatMap(step => step.centres ?? []),
+    powerUps: cleared.map(ball => playback.powerUps[ball.id]?.type).filter(Boolean),
+  };
+}
