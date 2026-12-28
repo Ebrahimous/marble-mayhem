@@ -1,6 +1,6 @@
+// Shared by the same-rules tests, which are split in two so they run side by side.
 // Plays the same seeded games with the old code and the new code and checks
 // that every board, score, combo and power-up is identical after every move.
-const test = require('node:test');
 const assert = require('node:assert/strict');
 const { current, before, seeded, withSeed } = require('./load');
 
@@ -75,19 +75,4 @@ function compare(mode, ballCount, games, moves, crowded) {
   return seen;
 }
 
-for (const [mode, colours, games, moves, crowded] of [
-  ['relax', 5, 1500, 40, false],
-  ['relax', 6, 500, 40, false],
-  ['mayhem', 5, 1000, 40, false],
-  ['mayhem', 5, 1500, 40, true],
-  ['mayhem', 6, 500, 40, true],
-  ['solo-time', 5, 200, 40, false],
-  ['solo-normal', 5, 200, 40, false],
-  ['ai', 5, 60, 40, false],
-]) {
-  test(`${mode}, ${colours} colours${crowded ? ', many power-ups' : ''}: same as before`, (t) => {
-    const seen = compare(mode, colours, games, moves, crowded);
-    t.diagnostic(JSON.stringify(seen));
-    assert.ok(seen.matches > 0);
-  });
-}
+module.exports = { compare };

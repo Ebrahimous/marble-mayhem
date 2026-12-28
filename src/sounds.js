@@ -138,9 +138,12 @@ export function playMove() {
   ping(1900, { dur: 0.09, gain: 0.10, harmonics: [1, 2.4] });
 }
 
-/** Bright pop/chime — played when a match clears, scaled by ball count. */
-export function playMatch(cleared = 3) {
-  const base = 1100 + Math.min(cleared, 6) * 60;
+/**
+ * Bright pop/chime — played when a match clears, scaled by ball count.
+ * `step` is its place in a chain: each one sounds a whole tone higher.
+ */
+export function playMatch(cleared = 3, step = 0) {
+  const base = (1100 + Math.min(cleared, 6) * 60) * Math.pow(2, Math.min(step, 7) / 6);
   ping(base, { dur: 0.30, gain: 0.22, harmonics: [1, 2, 3] });
   ping(base * 1.5, { dur: 0.22, gain: 0.12, delay: 0.04, harmonics: [1, 2] });
 }

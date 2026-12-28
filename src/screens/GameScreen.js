@@ -7,7 +7,7 @@
  */
 
 import React, {
-  useReducer, useEffect, useRef, useCallback, useState,
+  useReducer, useEffect, useMemo, useRef, useCallback, useState,
 } from 'react';
 import {
   View, Text, TouchableOpacity, Animated, Easing,
@@ -26,6 +26,7 @@ import {
 import {
   createInitialState, gameReducer, usesRelaxMechanics, zenXPForLevel,
 } from '../game';
+import { buildFrames, SLIDE_MS } from '../playback';
 
 import BallView from '../components/BallView';
 import TutorialModal from '../components/TutorialModal';
@@ -43,7 +44,7 @@ function formatTime(sec) {
 
 // ── Ball fall/clear animation ─────────────────────────────────────────────────
 
-const FALL_DURATION    = 220;  // ms — gravity slide into new position
+const FALL_DURATION    = SLIDE_MS; // ms — slide into new position (the drag release uses it too)
 const CLEAR_DURATION   = 180;  // ms — matched balls shrinking/fading out
 const POP_DURATION     = 110;  // ms — matched balls popping/flashing before clearing
 const SQUASH_DURATION  = 90;   // ms — landing squash (compress)
@@ -56,6 +57,89 @@ const SLIDE_EASING   = Easing.out(Easing.cubic);
 const SQUASH_EASING  = Easing.out(Easing.quad);
 const RECOVER_EASING = Easing.out(Easing.back(1.6));
 
+
+// ── Chain playback ────────────────────────────────────────────────────────────
+
+const CATCH_UP_DURATION = 90; // ms — glide to the final board when a drag cuts playback short
+let stepEventId = 0;          // unique id for every popped step
+
+/** What the screen needs to celebrate one or more steps popping together. */
+function stepEvent(playback, steps, n) {
+  const cleared = steps.flatMap(step => step.cleared);
+  return {
+    id: ++stepEventId,
+    n,
+    gain: steps.reduce((sum, step) => sum + step.points, 0),
+    chains: Math.max(...steps.map(step => step.chain)),
+    combo: steps[0] === playback.steps[0] ? playback.combo : 0,
+    maxSize: Math.max(0, ...steps.flatMap(step => step.sizes ?? [])),
+    count: cleared.length,
+    centres: steps.flatMap(step => step.centres ?? []),
+    powerUps: cleared.map(ball => playback.powerUps[ball.id]?.type).filter(Boolean),
+  };
+}
+
+/**
+ * Plays a move's steps back in order. The game state is already final, so this
+ * only chooses what to draw. finish() jumps to the end, so a new swipe never
+ * has to wait for a chain.
+ */
+function useChainPlayback(playback, liveBoard) {
+  const frames = useMemo(() => (playback ? buildFrames(playback) : []).map(frame => (
+    frame.event ? { ...frame, event: stepEvent(playback, [frame.event], frame.event.n) } : frame
+  )), [playback]);
+  const [pos, setPos] = useState({ playback: null, index: 0, cutShort: false });
+  const [cutEvent, setCutEvent] = useState(null); // the steps skipped by finish()
+  const timer = useRef(null);
+
+  const last = frames.length - 1;
+  const here = pos.playback === playback ? pos : { index: 0, cutShort: false };
+  const playing = here.index < last;
+  const frame = frames[here.index];
+  const shown = frame && !here.cutShort ? frame.shown : Infinity;
+
+  const now = useRef({});
+  now.current = { playback, last, playing, shown };
+
+  useEffect(() => {
+    if (last < 0) return undefined;
+    const start = Date.now();
+    const next = (index) => {
+      if (index > last) return;
+      timer.current = setTimeout(() => {
+        setPos({ playback, index, cutShort: false });
+        next(index + 1);
+      }, frames[index].at - (Date.now() - start));
+    };
+    next(1);
+    return () => clearTimeout(timer.current);
+  }, [frames]);
+
+  const finish = useCallback(() => {
+    const { playback: pb, last: end, playing: busy, shown: done } = now.current;
+    if (!busy) return;
+    now.current.playing = false;
+    clearTimeout(timer.current);
+    const skipped = pb.steps.slice(done);
+    if (skipped.length) setCutEvent(stepEvent(pb, skipped, done));
+    setPos({ playback: pb, index: end, cutShort: true });
+  }, []);
+
+  // The newest step to have popped, whether played or skipped over.
+  let event = cutEvent;
+  frames.slice(0, here.index + 1).forEach((f) => {
+    if (f.event && !here.cutShort && (!event || f.event.id > event.id)) event = f.event;
+  });
+
+  return {
+    board: frame?.board ?? liveBoard,
+    moveMs: here.cutShort ? CATCH_UP_DURATION : frame?.moveMs ?? SLIDE_MS,
+    pending: (playback?.steps ?? []).slice(shown).reduce((sum, step) => sum + step.points, 0),
+    event,
+    playing,
+    finish,
+  };
+}
 
 /** Call `fn(ball, row, col)` for every occupied cell on the board. */
 function forEachCell(board, fn) {
@@ -91,9 +175,10 @@ function landingBounce(scaleY) {
  * Returns an array of <Animated.View> elements (one per ball + ghost) ready
  * to render inside an absolutely-positioned overlay the size of the board.
  */
-function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerUps, lastBombBlast) {
+function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerUps, move, moveMs) {
   const animsRef = useRef(new Map()); // id -> { top, left, scaleY, opacity, type, row, col }
   const prevRef  = useRef(null);
+  const moveRef  = useRef(move); // the move being shown (see useChainPlayback)
   const [ghosts, setGhosts] = useState([]);
   const [popups, setPopups] = useState([]);
   const [blasts, setBlasts] = useState([]); // bomb shockwave rings
@@ -178,10 +263,8 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
   }, [cellSize]);
 
   useEffect(() => {
-    const prev = prevRef.current;
+    let prev = prevRef.current;
     prevRef.current = board;
-    // Blast ids restart at 1 in a new round, so forget the last round's id.
-    if (!lastBombBlast) lastBlastIdRef.current = null;
 
     if (!prev) {
       // Defensive fallback only — the initial population now happens
@@ -202,6 +285,51 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
     }
 
     const prevMap = new Map();
+    const removed = [];
+    const removeBall = (id, pos) => {
+      const entry = animsRef.current.get(id);
+      animsRef.current.delete(id);
+      removed.push({
+        id,
+        row: pos.row,
+        col: pos.col,
+        type: entry?.type,
+        top: entry?.top ?? new Animated.Value(pos.row * cellSize),
+        left: entry?.left ?? new Animated.Value(pos.col * cellSize),
+        opacity: entry?.opacity ?? new Animated.Value(1),
+        scale: new Animated.Value(1),
+        glow: new Animated.Value(0),
+      });
+    };
+
+    // A new move arrived while an older one was still playing back. Put every
+    // ball where the older move left it, so this move animates from there.
+    if (move && move !== moveRef.current && prev !== move.base) {
+      const onBase = new Set();
+      forEachCell(move.base, (ball, row, col) => {
+        onBase.add(ball.id);
+        const entry = animsRef.current.get(ball.id);
+        if (!entry) {
+          animsRef.current.set(ball.id, {
+            top: new Animated.Value(row * cellSize),
+            left: new Animated.Value(col * cellSize),
+            scaleY: new Animated.Value(1),
+            opacity: new Animated.Value(1),
+            type: ball.type,
+            row, col,
+          });
+          return;
+        }
+        entry.top.stopAnimation();
+        entry.left.stopAnimation();
+        entry.top.setValue(row * cellSize);
+        entry.left.setValue(col * cellSize);
+      });
+      forEachCell(prev, (ball, row, col) => { if (!onBase.has(ball.id)) removeBall(ball.id, { row, col }); });
+      prev = move.base;
+    }
+    moveRef.current = move;
+
     forEachCell(prev, (ball, row, col) => prevMap.set(ball.id, { row, col }));
 
     // Full-board replacement (RESET / Play Again / New Game): no ball id
@@ -228,6 +356,18 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
     const seen = new Set();
     const moves = [];
     const bounces = []; // scaleY values that should play a landing bounce
+    const spawnSides = new Set(); // edges that new balls came in from
+
+    // On a full board several new balls can enter one column together. Count
+    // them, so they come in stacked in order instead of on top of each other.
+    const entering = {};
+    if (colWrap) {
+      forEachCell(board, (ball, row, col) => {
+        if (animsRef.current.has(ball.id)) return;
+        const key = `${row > MAIN_ROW ? 'bottom' : 'top'}${col}`;
+        entering[key] = (entering[key] ?? 0) + 1;
+      });
+    }
 
     forEachCell(board, (ball, row, col) => {
       seen.add(ball.id);
@@ -246,9 +386,13 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
         // move can't interrupt the fade-in and leave a ball stuck dark.
         // The boardGrid overflow:hidden clips the ball above the top edge,
         // giving the same visual "sliding in" effect without the opacity risk.
-        const startTop = ball.spawnSide === 'bottom'
-          ? ROWS * cellSize     // start below the entire board
-          : -cellSize;          // start above the entire board
+        const side = colWrap
+          ? (row > MAIN_ROW ? 'bottom' : 'top') // the nearer edge
+          : ball.spawnSide ?? 'top';
+        const depth = colWrap ? entering[side + col] : 1;
+        const startTop = side === 'bottom'
+          ? Math.max(ROWS, row + depth) * cellSize  // start below the entire board
+          : Math.min(-1, row - depth) * cellSize;   // start above the entire board
         const startOpacity = colWrap ? 1 : 0; // RELAX: full opacity from the start
         entry = {
           top: new Animated.Value(startTop),
@@ -259,13 +403,13 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
           row, col,
         };
         animsRef.current.set(ball.id, entry);
-        sfx.playSpawn(ball.spawnSide);
+        spawnSides.add(side);
         const spawnAnims = [
-          Animated.timing(entry.top, { toValue: targetTop, duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false }),
+          Animated.timing(entry.top, { toValue: targetTop, duration: moveMs, easing: SLIDE_EASING, useNativeDriver: false }),
         ];
         if (!colWrap) {
           spawnAnims.push(
-            Animated.timing(entry.opacity, { toValue: 1, duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false })
+            Animated.timing(entry.opacity, { toValue: 1, duration: moveMs, easing: SLIDE_EASING, useNativeDriver: false })
           );
         }
         moves.push(Animated.parallel(spawnAnims, { stopTogether: false }));
@@ -299,7 +443,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
             entry.top.setValue(targetTop);
             entry.left.setValue(enteringFromRight ? boardWidth : -cellSize);
             moves.push(
-              Animated.timing(entry.left, { toValue: targetLeft, duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false })
+              Animated.timing(entry.left, { toValue: targetLeft, duration: moveMs, easing: SLIDE_EASING, useNativeDriver: false })
             );
           } else if (isColWrap) {
             // Stop any in-flight animation before repositioning.
@@ -311,13 +455,13 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
             entry.left.setValue(targetLeft);
             entry.top.setValue(enteringFromBelow ? boardHeight : -cellSize);
             moves.push(
-              Animated.timing(entry.top, { toValue: targetTop, duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false })
+              Animated.timing(entry.top, { toValue: targetTop, duration: moveMs, easing: SLIDE_EASING, useNativeDriver: false })
             );
           } else {
             // Existing ball moved (gravity / slide) — slide to its new cell.
             moves.push(Animated.parallel([
-              Animated.timing(entry.top,  { toValue: targetTop,  duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false }),
-              Animated.timing(entry.left, { toValue: targetLeft, duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false }),
+              Animated.timing(entry.top,  { toValue: targetTop,  duration: moveMs, easing: SLIDE_EASING, useNativeDriver: false }),
+              Animated.timing(entry.left, { toValue: targetLeft, duration: moveMs, easing: SLIDE_EASING, useNativeDriver: false }),
             ], { stopTogether: false }));
             if (old.row !== row) bounces.push(entry.scaleY);
           }
@@ -328,23 +472,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
     // Balls present before but gone now were matched — pop/flash them
     // briefly, then shrink/fade them out in place rather than letting them
     // vanish instantly.
-    const removed = [];
-    prevMap.forEach((pos, id) => {
-      if (seen.has(id)) return;
-      const entry = animsRef.current.get(id);
-      animsRef.current.delete(id);
-      removed.push({
-        id,
-        row: pos.row,
-        col: pos.col,
-        type: entry?.type,
-        top: entry?.top ?? new Animated.Value(pos.row * cellSize),
-        left: entry?.left ?? new Animated.Value(pos.col * cellSize),
-        opacity: entry?.opacity ?? new Animated.Value(1),
-        scale: new Animated.Value(1),
-        glow: new Animated.Value(0),
-      });
-    });
+    prevMap.forEach((pos, id) => { if (!seen.has(id)) removeBall(id, pos); });
 
     if (removed.length) {
       setGhosts(g => [...g, ...removed]);
@@ -419,29 +547,33 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
     }
 
     // ── Bomb blast ring ────────────────────────────────────────────────────
-    // Triggered by a new `lastBombBlast` arriving (guarded by ID to prevent
+    // One ring per bomb that went off in this step (guarded by ID to prevent
     // re-spawning on re-renders with the same event).
-    if (lastBombBlast && lastBlastIdRef.current !== lastBombBlast.id) {
-      lastBlastIdRef.current = lastBombBlast.id;
-      const blast = {
-        id: lastBombBlast.id,
-        cx: (lastBombBlast.col + 0.5) * cellSize,
-        cy: (lastBombBlast.row + 0.5) * cellSize,
+    if (lastMatch?.centres?.length && lastBlastIdRef.current !== lastMatch.id) {
+      lastBlastIdRef.current = lastMatch.id;
+      const rings = lastMatch.centres.map((centre, i) => ({
+        id: `${lastMatch.id}-${i}`,
+        cx: (centre.col + 0.5) * cellSize,
+        cy: (centre.row + 0.5) * cellSize,
         ring:    new Animated.Value(0.1),
         opacity: new Animated.Value(0.9),
         flash:   new Animated.Value(1.0),
         flashOp: new Animated.Value(0.75),
-      };
-      setBlasts(b => [...b, blast]);
-      const removeBlast = () => setBlasts(b => b.filter(x => x.id !== blast.id));
-      Animated.parallel([
-        Animated.timing(blast.ring,    { toValue: 1,   duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: false }),
-        Animated.timing(blast.opacity, { toValue: 0,   duration: 380, useNativeDriver: false }),
-        Animated.timing(blast.flash,   { toValue: 2.5, duration: 200, easing: Easing.out(Easing.quad),  useNativeDriver: false }),
-        Animated.timing(blast.flashOp, { toValue: 0,   duration: 250, useNativeDriver: false }),
-      ]).start(removeBlast);
-      setTimeout(removeBlast, 500);
+      }));
+      setBlasts(b => [...b, ...rings]);
+      rings.forEach((blast) => {
+        const removeBlast = () => setBlasts(b => b.filter(x => x.id !== blast.id));
+        Animated.parallel([
+          Animated.timing(blast.ring,    { toValue: 1,   duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: false }),
+          Animated.timing(blast.opacity, { toValue: 0,   duration: 380, useNativeDriver: false }),
+          Animated.timing(blast.flash,   { toValue: 2.5, duration: 200, easing: Easing.out(Easing.quad),  useNativeDriver: false }),
+          Animated.timing(blast.flashOp, { toValue: 0,   duration: 250, useNativeDriver: false }),
+        ]).start(removeBlast);
+        setTimeout(removeBlast, 500);
+      });
     }
+
+    spawnSides.forEach(side => sfx.playSpawn(side));
 
     // stopTogether: false — a quick second swipe interrupts some of these
     // tweens; by default that would stop all the others mid-flight and leave
@@ -449,7 +581,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
     if (moves.length) Animated.parallel(moves, { stopTogether: false }).start();
     // Landing bounces start once the fall/slide tween finishes.
     if (bounces.length) {
-      setTimeout(() => bounces.forEach(landingBounce), FALL_DURATION);
+      setTimeout(() => bounces.forEach(landingBounce), moveMs);
     }
   }, [board, cellSize, lastMatch]);
 
@@ -745,7 +877,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
 const TAP_THRESHOLD = 10;
 
 const BoardWithControls = React.memo(({
-  board, label, onColSlide, onRowSlide, onCenterTap, disabled, selectedCol, cellSize, boardPx, tapToMove, lastMatch, colWrap, powerUps, freezeActive, lastBombBlast,
+  board, label, onColSlide, onRowSlide, onCenterTap, disabled, selectedCol, cellSize, boardPx, tapToMove, lastMatch, colWrap, powerUps, freezeActive, move, moveMs = FALL_DURATION, onDragStart,
 }) => {
   // Animate the freeze border in/out as freezeActive changes
   const freezeAnim = useRef(new Animated.Value(0)).current;
@@ -801,8 +933,8 @@ const BoardWithControls = React.memo(({
   const swipeThreshold = cellSize * 0.45;
 
   // Always-fresh callbacks/values without stale closure
-  const cbRef = useRef({ onColSlide, onRowSlide, onCenterTap, disabled, cellSize, boardPx, swipeThreshold, tapToMove });
-  cbRef.current = { onColSlide, onRowSlide, onCenterTap, disabled, cellSize, boardPx, swipeThreshold, tapToMove };
+  const cbRef = useRef({ onColSlide, onRowSlide, onCenterTap, onDragStart, disabled, cellSize, boardPx, swipeThreshold, tapToMove });
+  cbRef.current = { onColSlide, onRowSlide, onCenterTap, onDragStart, disabled, cellSize, boardPx, swipeThreshold, tapToMove };
 
   const gestureStart   = useRef({ col: 0, row: 0, x: 0 });
   const gestureHandled = useRef(false);
@@ -881,6 +1013,8 @@ const BoardWithControls = React.memo(({
           } else {
             dragAxisRef.current = 'none';
           }
+          // The drag preview has to move the real board, so end any playback.
+          if (dragAxisRef.current !== 'none') cbRef.current.onDragStart?.();
         }
 
         if (dragAxisRef.current === 'col') {
@@ -938,7 +1072,7 @@ const BoardWithControls = React.memo(({
     })
   ).current;
 
-  const { elements: ballElements, absorbDragOffset } = useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerUps, lastBombBlast);
+  const { elements: ballElements, absorbDragOffset } = useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerUps, move, moveMs);
   absorbDragRef.current = absorbDragOffset;
 
   return (
@@ -1098,6 +1232,24 @@ export default function GameScreen({ navigation, route }) {
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  // ── Chain playback ───────────────────────────────────────────────────────────
+  // state is already final after a move; `chain` says how much of it to show.
+  // The clock keeps running meanwhile: a chain never blocks the next swipe, and
+  // stopping it would make long chains worth extra time on the leaderboard.
+  const chain = useChainPlayback(state.playback, state.boards[0]);
+  const finishChain = chain.finish;
+  const shownMatch    = usesRelaxMechanics(mode) ? chain.event : state.lastMatch;
+  const shownScore    = state.scores[0] - chain.pending;
+  const shownGameOver = state.gameOver && !chain.playing;
+  useEffect(() => { if (state.paused) finishChain(); }, [state.paused]);
+
+  // Until the last step has landed, keep the power-ups the move began with, so
+  // a bomb still looks like a bomb until it goes off.
+  const shownPowerUps = useMemo(() => {
+    const live = state.powerUps ?? {};
+    if (!chain.playing) return live;
+    return Object.fromEntries(Object.entries(state.playback.powerUps).map(([id, pu]) => [id, live[id] ?? pu]));
+  }, [chain.playing, state.playback, state.powerUps]);
 
 
   // ── "Tap to move" setting (toggled in the Settings menu) ─────────────────────
@@ -1416,16 +1568,19 @@ export default function GameScreen({ navigation, route }) {
         case 'ArrowUp':
         case 'w':
         case 'W':
+          finishChain();
           dispatch({ type: 'COL_SLIDE', player: 0, col: s.selectedCol, dir: 'up' });
           e.preventDefault();
           break;
         case 'ArrowDown':
         case 's':
         case 'S':
+          finishChain();
           dispatch({ type: 'COL_SLIDE', player: 0, col: s.selectedCol, dir: 'down' });
           e.preventDefault();
           break;
         case ' ':
+          finishChain();
           dispatch({ type: 'ROW_SLIDE', player: 0, dir: 'right' });
           e.preventDefault();
           break;
@@ -1441,10 +1596,12 @@ export default function GameScreen({ navigation, route }) {
   // ── Handlers ─────────────────────────────────────────────────────────────────
   const handleP1ColSlide = useCallback((col, dir) => {
     sfx.playMove();
+    finishChain();
     dispatch({ type: 'COL_SLIDE', player: 0, col, dir });
   }, []);
   const handleP1RowSlide = useCallback((dir) => {
     sfx.playMove();
+    finishChain();
     dispatch({ type: 'ROW_SLIDE', player: 0, dir });
   }, []);
   const handleP2ColSlide = useCallback((col, dir) => {
@@ -1457,6 +1614,7 @@ export default function GameScreen({ navigation, route }) {
   }, []);
   const handleP1CenterTap = useCallback(() => {
     sfx.playMove();
+    finishChain();
     dispatch({ type: 'SPAWN_WAVE', player: 0 });
   }, []);
   const handleP2CenterTap = useCallback(() => {
@@ -1489,7 +1647,7 @@ export default function GameScreen({ navigation, route }) {
 
   // ── Sound effects: matches, chains, penalties, game over ─────────────────────
   useEffect(() => {
-    if (!state.lastMatch) return;
+    if (!state.lastMatch || usesRelaxMechanics(mode)) return;
     if (state.lastMatch.chains > 1) {
       sfx.playChain(state.lastMatch.chains);
       haptics.vibrateChain();
@@ -1499,6 +1657,19 @@ export default function GameScreen({ navigation, route }) {
     }
     if (!isSolo) sfx.playPenalty();
   }, [state.lastMatch]);
+
+  // Full-board modes: one sound per step as it pops, rising through the chain.
+  useEffect(() => {
+    const step = chain.event;
+    if (!step) return;
+    sfx.playMatch(step.count, step.n);
+    if (step.centres.length) sfx.playBomb();
+    if (step.powerUps.includes('freeze')) sfx.playFreeze();
+    if (step.powerUps.includes('tbomb')) sfx.playTbombDefuse();
+    if (step.centres.length || step.powerUps.includes('tbomb')) haptics.vibratePowerUp();
+    else if (step.n > 0) haptics.vibrateChain();
+    else haptics.vibrateMatch();
+  }, [chain.event]);
 
   // Show name-entry when:
   //   a) player just beat their best AND qualifies for leaderboard, OR
@@ -1518,7 +1689,7 @@ export default function GameScreen({ navigation, route }) {
   }, [state.gameOver]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!state.gameOver) return;
+    if (!shownGameOver) return;
     haptics.vibrateGameOver();
     if (isSolo) {
       sfx.playRoundEnd();
@@ -1529,55 +1700,23 @@ export default function GameScreen({ navigation, route }) {
     } else {
       sfx.playWin();
     }
-  }, [state.gameOver]);
+  }, [shownGameOver]);
 
   const { boards, scores, gameOver, winner, lastMatch, selectedCol, paused, timeLeft } = state;
   const zenXP         = state.zenXP         ?? 0;
   const zenLevel      = state.zenLevel      ?? 1;
   const zenXPRequired = state.zenXPRequired ?? 20;
-  const powerUps       = state.powerUps ?? {};
   const freezeLeft     = state.freezeLeft ?? 0;
   const multiplierLeft = state.multiplierLeft ?? 0;
   const mayhemOverReason = state.mayhemOverReason ?? null;
-  const lastBombBlast   = state.lastBombBlast ?? null;
-  const lastTbombDefuse = state.lastTbombDefuse ?? 0;
   // Consecutive-matching-move streak (already drives score multiplier)
   const streakCombo = isSolo ? (state.combos?.[0] ?? 0) : 0;
-
-  // ── Power-up sound effects ─────────────────────────────────────────────────────
-  // Freeze: play when freezeLeft transitions from 0 to positive (i.e. freeze activated)
-  const prevFreezeLeftRef = useRef(0);
-  useEffect(() => {
-    if (freezeLeft > 0 && prevFreezeLeftRef.current === 0) sfx.playFreeze();
-    prevFreezeLeftRef.current = freezeLeft;
-  }, [freezeLeft]);
-
-  // Bomb: play each time a new bomb blast fires (guarded by blast id)
-  const prevBombBlastIdRef = useRef(null);
-  useEffect(() => {
-    if (!lastBombBlast) { prevBombBlastIdRef.current = null; return; } // new round
-    if (lastBombBlast.id !== prevBombBlastIdRef.current) {
-      prevBombBlastIdRef.current = lastBombBlast.id;
-      sfx.playBomb();
-      haptics.vibratePowerUp();
-    }
-  }, [lastBombBlast]);
-
-  // Tbomb defuse: triumphant sound each time a timed bomb is matched/defused
-  const prevTbombDefuseRef = useRef(0);
-  useEffect(() => {
-    if (lastTbombDefuse > prevTbombDefuseRef.current) {
-      sfx.playTbombDefuse();
-      haptics.vibratePowerUp();
-    }
-    prevTbombDefuseRef.current = lastTbombDefuse; // also follows the drop to 0 on reset
-  }, [lastTbombDefuse]);
 
   // ── Score pop animation ───────────────────────────────────────────────────────
   const scorePop = useRef(new Animated.Value(1)).current;
   const prevScoreRef = useRef(0);
   useEffect(() => {
-    const s = scores[0];
+    const s = shownScore;
     if (s > prevScoreRef.current) {
       Animated.sequence([
         Animated.timing(scorePop, { toValue: 1.45, duration: 110, useNativeDriver: true }),
@@ -1585,7 +1724,7 @@ export default function GameScreen({ navigation, route }) {
       ]).start();
     }
     prevScoreRef.current = s;
-  }, [scores[0]]);
+  }, [shownScore]);
 
   // ── Animated score tick-up (#7) ───────────────────────────────────────────────
   // Displayed score ticks smoothly toward the real score rather than jumping.
@@ -1593,7 +1732,7 @@ export default function GameScreen({ navigation, route }) {
   const [displayedScore, setDisplayedScore]   = useState(0);
   const scoreTickRafRef   = useRef(null);
   useEffect(() => {
-    const target = scores[0];
+    const target = shownScore;
     const start  = displayedScoreRef.current;
     if (target === start) return;
     const diff     = target - start;
@@ -1613,14 +1752,14 @@ export default function GameScreen({ navigation, route }) {
     if (scoreTickRafRef.current) cancelAnimationFrame(scoreTickRafRef.current);
     scoreTickRafRef.current = requestAnimationFrame(tick);
     return () => { if (scoreTickRafRef.current) cancelAnimationFrame(scoreTickRafRef.current); };
-  }, [scores[0]]);
+  }, [shownScore]);
   // ── Chain popup animation ─────────────────────────────────────────────────────
   const chainPopOpacity = useRef(new Animated.Value(0)).current;
   const chainPopScale   = useRef(new Animated.Value(0.5)).current;
   const [chainPopLabel, setChainPopLabel] = useState('');
   useEffect(() => {
-    if (!state.lastMatch || state.lastMatch.chains <= 1) return;
-    const n = state.lastMatch.chains;
+    if (!shownMatch || shownMatch.chains <= 1) return;
+    const n = shownMatch.chains;
     setChainPopLabel(`CHAIN ×${n}!`);
     chainPopOpacity.setValue(0);
     chainPopScale.setValue(0.5);
@@ -1632,7 +1771,7 @@ export default function GameScreen({ navigation, route }) {
       Animated.delay(700),
       Animated.timing(chainPopOpacity, { toValue: 0, duration: 300, useNativeDriver: true }),
     ]).start();
-  }, [state.lastMatch]);
+  }, [shownMatch]);
 
   const p2Label = mode === 'ai' ? 'CPU' : 'P2';
 
@@ -1789,7 +1928,7 @@ export default function GameScreen({ navigation, route }) {
         {isSolo ? (
           <View style={styles.soloRow}>
             <BoardWithControls
-              board={boards[0]}
+              board={chain.board}
               label={mode === 'solo-time' ? 'TIME ATTACK' : mode === 'relax' ? 'RELAX' : mode === 'mayhem' ? 'TIME BLAST' : 'CHALLENGE'}
               onColSlide={handleP1ColSlide}
               onRowSlide={handleP1RowSlide}
@@ -1799,11 +1938,13 @@ export default function GameScreen({ navigation, route }) {
               cellSize={cellSize}
               boardPx={boardPx}
               tapToMove={tapToMove}
-              lastMatch={lastMatch}
+              lastMatch={shownMatch}
               colWrap={usesRelaxMechanics(mode)}
-              powerUps={powerUps}
+              powerUps={shownPowerUps}
               freezeActive={freezeLeft > 0}
-              lastBombBlast={lastBombBlast}
+              move={state.playback}
+              moveMs={chain.moveMs}
+              onDragStart={chain.finish}
             />
           </View>
         ) : (
@@ -1911,7 +2052,7 @@ export default function GameScreen({ navigation, route }) {
       )}
 
       {/* Game over overlay */}
-      {gameOver && (
+      {shownGameOver && (
         <View style={styles.overlay}>
           {isSolo ? (
             <>

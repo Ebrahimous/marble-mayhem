@@ -22,12 +22,14 @@ npx expo export --platform web       # test build, goes to dist/ (gitignored)
 node tools/playtest-server.js        # serve that build safely at http://localhost:8770
 ```
 
-There are no automated tests yet. For play-testing, use the `playtester` agent with the server above; it blocks the online leaderboard.
+`npm test` checks the rules: it replays thousands of seeded games against the old code (13b8ecc) and checks the chain steps. If the rules change on purpose, update or retire the comparison. For play-testing, use the `playtester` agent with the server above; it blocks the online leaderboard.
 
 ## Where things are
 
 - `src/engine.js`: board rules (slides, matches, refills, AI). No React.
-- `src/screens/GameScreen.js`: game state (`gameReducer`, `applySlide`), animation (`useBallAnimations`), touch controls and the game screen.
+- `src/game.js`: game state (`gameReducer`, `applySlide`). No React.
+- `src/playback.js`: timing for playing a chain back step by step. The reducer's result is already final; this only affects drawing.
+- `src/screens/GameScreen.js`: chain playback (`useChainPlayback`), animation (`useBallAnimations`), touch controls and the game screen.
 - `src/screens/MenuScreen.js`, `LeaderboardScreen.js`: menu and leaderboard.
 - `src/components/TutorialModal.js`: "How to Play".
 - `src/firebase.js`: leaderboard storage (Firestore). Its rules live in the Firebase console, not in this repo.
