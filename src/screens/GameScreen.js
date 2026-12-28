@@ -831,6 +831,8 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
   useEffect(() => {
     const prev = prevRef.current;
     prevRef.current = board;
+    // Blast ids restart at 1 in a new round, so forget the last round's id.
+    if (!lastBombBlast) lastBlastIdRef.current = null;
 
     if (!prev) {
       // Defensive fallback only — the initial population now happens
@@ -2176,7 +2178,8 @@ export default function GameScreen({ navigation, route }) {
   // Bomb: play each time a new bomb blast fires (guarded by blast id)
   const prevBombBlastIdRef = useRef(null);
   useEffect(() => {
-    if (lastBombBlast && lastBombBlast.id !== prevBombBlastIdRef.current) {
+    if (!lastBombBlast) { prevBombBlastIdRef.current = null; return; } // new round
+    if (lastBombBlast.id !== prevBombBlastIdRef.current) {
       prevBombBlastIdRef.current = lastBombBlast.id;
       sfx.playBomb();
       haptics.vibratePowerUp();
@@ -2187,10 +2190,10 @@ export default function GameScreen({ navigation, route }) {
   const prevTbombDefuseRef = useRef(0);
   useEffect(() => {
     if (lastTbombDefuse > prevTbombDefuseRef.current) {
-      prevTbombDefuseRef.current = lastTbombDefuse;
       sfx.playTbombDefuse();
       haptics.vibratePowerUp();
     }
+    prevTbombDefuseRef.current = lastTbombDefuse; // also follows the drop to 0 on reset
   }, [lastTbombDefuse]);
 
   // ── Score pop animation ───────────────────────────────────────────────────────
