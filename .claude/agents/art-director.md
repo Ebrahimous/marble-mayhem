@@ -62,7 +62,8 @@ It is read only. Study it, but never copy, trace, upscale or ship any of its ima
 ## Owner's choices so far
 
 - 28 December 2026, step 2: **Wet enamel** (light surface), from `docs/art/marbles.html`. The other five looks are out.
-- Not answered yet: rolling or sliding, and whether pale "ice" is fine as the sixth colour. Until then use sliding and ice, and say so.
+- 28 December 2026: marbles **roll** exactly with the finger. The highlight stays still. One swipe still moves one step.
+- Not answered yet: whether pale "ice" is fine as the sixth colour. Until then use ice, and say so.
 
 ## Step 1: research
 
