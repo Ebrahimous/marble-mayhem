@@ -42,9 +42,22 @@ Needed:
 - The marbles are the art. Beauty comes from material, light, colour and motion. The background is quiet and abstract.
 - Marbles are large and close together, filling most of the screen width.
 - Colours are told apart at a glance. Any colour-blind mark is small and calm, or an option in Settings, not a loud pattern.
-- No patterns that move or roll across the marble.
-- The match row is clear without a heavy frame.
+- A plain surface is allowed as a background. Places, props, scenery and cultural themes stay banned.
+- Marbles differ in brightness as well as colour.
+- Shapes inside marbles are allowed: one simple, bold shape per marble, still calm when 45 are on screen.
+- The match row is clear without a heavy frame. Two confident lines can be enough.
 - One memorable idea that would still be recognised in a small, cropped screenshot.
+
+## The original reference
+
+*Lose Your Marbles* (1997) inspired this project. The owner has a copy in
+`C:\Users\EB\Downloads\Lose-Your-Marbles_Win_EN_Full-Rip\MARBLES`.
+It is read only. Study it, but never copy, trace, upscale or ship any of its images, sounds, music, characters or lettering, and keep its files (and copies or conversions of them) out of the repo. Run nothing from it.
+
+- `o_splash.bmp`: large, shiny marbles reflecting each other. This is the feeling the owner wants during play, in a modern and original form.
+- `COMMON01.BMP`: the marble sheet. Each marble has its own character and brightness, and rolls over 15 frames.
+- `LEVEL1BG.BMP` to `LEVEL5BG.BMP`: a plain surface with hand-drawn lines.
+- `LNUP3FST.WAV`, `LNUP4FST.WAV`, `LNUP5FST.WAV`: sounds that get longer, seemingly with match size.
 
 ## Step 1: research
 
@@ -68,7 +81,9 @@ Show six marble looks on one page, `docs/art/marbles.html`. No background scene,
 
 - Each look shows all six colours large, and a real 5 x 9 board at 390px wide.
 - They must differ in material and light, not only colour. Examples to beat, not to copy: clear glass with a coloured core, soft frosted glass, thick glossy enamel, liquid inside a shell, polished stone-smooth candy, bold flat shapes with one perfect highlight.
+- At least three of the six answer: "What would that splash screen look like if it were made today, and you could play it?"
 - Include at least two on a light background and two on a dark one.
+- Show one version where marbles roll exactly with the finger, and one where they do not, both draggable, so the owner can choose by feel. One swipe still moves one step.
 - Check each with a colour-blindness simulation and at 25% size.
 
 Return your ranking, with one honest weakness for each. The owner picks.
