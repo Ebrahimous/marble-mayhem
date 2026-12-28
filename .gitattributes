@@ -1,0 +1,3 @@
+# Same line endings everywhere, so diffs show only real changes
+* text=auto eol=lf
+*.png binary

@@ -1,0 +1,49 @@
+# Marble Mayhem
+
+A marble-matching web game (React Native + Expo Web), inspired by *Lose Your Marbles*.
+Live at https://marble-mayhem.ebrhm.workers.dev
+
+## Rules
+
+- **Pushing to `main` updates the live game** (Cloudflare builds it automatically). Work on a branch and ask the owner before pushing to `main`.
+- **Never commit or print `.deploy/github_token`.** `.deploy/` is gitignored; keep it that way.
+- Files have been cut off mid-line by past tools (it broke `public/sw.js` on the live site). After every edit, look at the diff for unexpected removals and run the checks below.
+- Do not bring back continuous scrolling in RELAX. It was tried and reverted: one swipe moves one step.
+- Do not save test scores: local builds use the real online leaderboard.
+- One commit per fix, so a bad one can be undone alone.
+
+## Commands
+
+```
+npm install                          # .npmrc sets legacy-peer-deps, which is needed
+npm run web                          # run locally
+node --check public/sw.js            # check the service worker
+npx expo export --platform web       # test build, goes to dist/ (gitignored)
+```
+
+There are no automated tests yet.
+
+## Where things are
+
+- `src/engine.js`: board rules (slides, matches, refills, AI). No React.
+- `src/screens/GameScreen.js`: game state (`gameReducer`, `applySlide`), animation (`useBallAnimations`), touch controls and the game screen.
+- `src/screens/MenuScreen.js`, `LeaderboardScreen.js`: menu and leaderboard.
+- `src/components/TutorialModal.js`: "How to Play".
+- `src/firebase.js`: leaderboard storage (Firestore). Its rules live in the Firebase console, not in this repo.
+- `public/sw.js`: service worker. It caches the manifest and game code but never the HTML page, so the game does not open offline yet.
+
+Mode names in code: TIME BLAST = `mayhem`, RELAX = `relax`, TIME ATTACK = `solo-time` (not in the menu at the moment).
+VS Computer and 2 Players are hidden by `SHOW_MULTIPLAYER_MODES` in `MenuScreen.js`.
+
+On release of a swipe, the board tween and `dragOffset` must keep the same duration and easing (`FALL_DURATION`, `SLIDE_EASING`), or marbles visibly jump.
+
+## Open work
+
+Full details and acceptance checks are in `docs/HANDOFF-2026-07.md`, section 3. Its editing and deploy workarounds are out of date; this file wins.
+
+1. Play-test bug fixes 1-6. They are live but were never fully checked by hand.
+2. Bug 7: leaderboard accepts fake scores (rules change in the Firebase console).
+3. Bug 8: tutorial leaves out the timed bomb and colour bomb, and describes x2 wrongly.
+4. Bug 9: "teal" marble looks grey, leaderboard difficulty is not remembered, move sound plays on blocked moves (hidden multiplayer modes only).
+5. Expo 54 is paired with React Native 0.76.5, an older version than it expects. The web build works; fix before any phone app.
+6. Make the game open offline: `public/sw.js` must save the HTML page, icons and first-visit game code, and store only successful responses.
