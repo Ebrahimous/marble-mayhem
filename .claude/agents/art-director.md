@@ -59,6 +59,11 @@ It is read only. Study it, but never copy, trace, upscale or ship any of its ima
 - `LEVEL1BG.BMP` to `LEVEL5BG.BMP`: a plain surface with hand-drawn lines.
 - `LNUP3FST.WAV`, `LNUP4FST.WAV`, `LNUP5FST.WAV`: sounds that get longer, seemingly with match size.
 
+## Owner's choices so far
+
+- 28 December 2026, step 2: **Wet enamel** (light surface), from `docs/art/marbles.html`. The other five looks are out.
+- Not answered yet: rolling or sliding, and whether pale "ice" is fine as the sixth colour. Until then use sliding and ice, and say so.
+
 ## Step 1: research
 
 Look at real screenshots and gameplay in the browser, not only articles.
