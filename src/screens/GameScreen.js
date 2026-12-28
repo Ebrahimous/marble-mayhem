@@ -2325,8 +2325,10 @@ export default function GameScreen({ navigation, route }) {
                     {formatTime(timeLeft)}
                   </Text>
                   {mode === 'mayhem' && multiplierLeft > 0 && (
-                    <View style={styles.multBarOuter}>
-                      <View style={[styles.multBarInner, { width: `${(multiplierLeft / 8) * 100}%` }]} />
+                    <View style={styles.multBarWrap}>
+                      <View style={styles.multBarOuter}>
+                        <View style={[styles.multBarInner, { width: `${(multiplierLeft / 8) * 100}%` }]} />
+                      </View>
                       <Text style={styles.multBarLabel}>×2</Text>
                     </View>
                   )}
@@ -2675,10 +2677,13 @@ const styles = StyleSheet.create({
   zenLevelReached: { color: '#2ED573', fontSize: 14, fontWeight: 'bold', textAlign: 'center', marginTop: 8, letterSpacing: 1 },
   goBtnEndSession: { borderColor: '#FF6B35', borderWidth: 1.5, backgroundColor: 'transparent' },
 
-  multBarOuter: {
+  multBarWrap: {
     // Out of the layout flow, so the board doesn't jump when it appears
     position: 'absolute', bottom: -6, alignSelf: 'center',
-    width: 64, height: 6, borderRadius: 3,
+    width: 64, height: 6,
+  },
+  multBarOuter: {
+    width: '100%', height: '100%', borderRadius: 3,
     backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden',
   },
   multBarInner: {
@@ -2686,8 +2691,9 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFD700', borderRadius: 3,
   },
   multBarLabel: {
-    position: 'absolute', left: 0, right: 0, top: -14,
-    textAlign: 'center', fontSize: 10, fontWeight: 'bold',
+    // Beside the bar: above it would cover the time
+    position: 'absolute', left: '100%', marginLeft: 5, top: -5,
+    fontSize: 13, lineHeight: 16, fontWeight: 'bold',
     color: '#FFD700',
     ...Platform.select({ web: { textShadow: '0 0 4px rgba(255,215,0,0.8)' } }),
   },
