@@ -30,6 +30,7 @@ import {
   createFullBoard,
   cloneBoard,
   makeBall,
+  withFreshIds,
   applyGravity,
   slideColumnUp,
   slideColumnDown,
@@ -116,7 +117,7 @@ function createInitialState(mode, ballCount = 5, resumeData = null) {
   if (mode === 'relax') {
     if (resumeData) {
       // Restore board + progress from a previous session
-      base.boards        = [resumeData.board];
+      base.boards        = [withFreshIds(resumeData.board)];
       base.scores        = [resumeData.score ?? 0];
       base.combos        = [resumeData.combos?.[0] ?? 0];
       base.zenXP         = resumeData.zenXP ?? 0;

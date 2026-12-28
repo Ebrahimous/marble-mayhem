@@ -53,6 +53,15 @@ export function makeBall(type) {
   return { id: newId(), type: type ?? randomType() };
 }
 
+/**
+ * Copy of a saved board with a fresh id on every ball. Ids restart at 1 on
+ * each page load, so ids from a save would collide with newly made balls.
+ * Also repairs saves that already contain duplicate ids.
+ */
+export function withFreshIds(board) {
+  return board.map(row => row.map(ball => (ball ? { ...ball, id: newId() } : ball)));
+}
+
 export function createBoard() {
   return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
 }
