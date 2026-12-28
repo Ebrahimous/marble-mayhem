@@ -115,10 +115,13 @@ function useChainPlayback(playback, liveBoard) {
     if (e && e.id > (newest.current?.id ?? 0)) newest.current = e;
   });
 
+  const waiting = (playback?.steps ?? []).slice(shown); // steps not popped yet
+
   return {
     board: frame?.board ?? liveBoard,
     moveMs: here.cutShort ? CATCH_UP_DURATION : frame?.moveMs ?? SLIDE_MS,
-    pending: (playback?.steps ?? []).slice(shown).reduce((sum, step) => sum + step.points, 0),
+    pending: waiting.reduce((sum, step) => sum + step.points, 0),
+    waitingFor: type => waiting.some(step => step.cleared.some(ball => playback.powerUps[ball.id]?.type === type)),
     event: newest.current,
     playing,
     finish,
@@ -163,6 +166,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
   const animsRef = useRef(new Map()); // id -> { top, left, scaleY, opacity, type, row, col }
   const prevRef  = useRef(null);
   const moveRef  = useRef(move); // the move being shown (see useChainPlayback)
+  const [, redraw] = useState(0);
   const [ghosts, setGhosts] = useState([]);
   const [popups, setPopups] = useState([]);
   const [blasts, setBlasts] = useState([]); // bomb shockwave rings
@@ -286,29 +290,33 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
       });
     };
 
-    // A new move arrived while an older one was still playing back. Put every
-    // ball where the older move left it, so this move animates from there.
+    // A new move arrived while an older one was still playing back. Work from
+    // the board the older move ended on, and let every ball that had not got
+    // there yet glide straight to its cell on the new board.
+    const late = new Set();
     if (move && move !== moveRef.current && prev !== move.base) {
       const onBase = new Set();
+      const missing = {}; // new balls the older move never got to show
       forEachCell(move.base, (ball, row, col) => {
         onBase.add(ball.id);
         const entry = animsRef.current.get(ball.id);
         if (!entry) {
-          animsRef.current.set(ball.id, {
-            top: new Animated.Value(row * cellSize),
-            left: new Animated.Value(col * cellSize),
-            scaleY: new Animated.Value(1),
-            opacity: new Animated.Value(1),
-            type: ball.type,
-            row, col,
-          });
-          return;
-        }
-        entry.top.stopAnimation();
-        entry.left.stopAnimation();
-        entry.top.setValue(row * cellSize);
-        entry.left.setValue(col * cellSize);
+          const key = `${row > MAIN_ROW ? 'bottom' : 'top'}${col}`;
+          (missing[key] = missing[key] ?? []).push({ ball, row, col });
+        } else if (entry.row !== row || entry.col !== col) late.add(ball.id);
       });
+      Object.values(missing).forEach(group => group.forEach(({ ball, row, col }) => {
+        late.add(ball.id);
+        const startRow = row > MAIN_ROW ? row + group.length : row - group.length; // just off the board
+        animsRef.current.set(ball.id, {
+          top: new Animated.Value(startRow * cellSize),
+          left: new Animated.Value(col * cellSize),
+          scaleY: new Animated.Value(1),
+          opacity: new Animated.Value(1),
+          type: ball.type,
+          row, col,
+        });
+      }));
       forEachCell(prev, (ball, row, col) => { if (!onBase.has(ball.id)) removeBall(ball.id, { row, col }); });
       prev = move.base;
     }
@@ -340,6 +348,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
     const seen = new Set();
     const moves = [];
     const bounces = []; // scaleY values that should play a landing bounce
+    let added = late.size > 0; // some balls are new and need drawing
     const spawnSides = new Set(); // edges that new balls came in from
 
     // On a full board several new balls can enter one column together. Count
@@ -387,6 +396,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
           row, col,
         };
         animsRef.current.set(ball.id, entry);
+        added = true;
         if (colWrap) spawnSides.add(side); // one sound per edge, played below
         else sfx.playSpawn(ball.spawnSide);
         const spawnAnims = [
@@ -403,7 +413,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
         entry.type = ball.type;
         entry.row = row;
         entry.col = col;
-        if (!old || old.row !== row || old.col !== col) {
+        if (!old || old.row !== row || old.col !== col || late.has(ball.id)) {
           // A MAIN_ROW ball whose column index jumped by COLS-1 wrapped
           // around the row slide (e.g. col 0 → col COLS-1) — rather than
           // sliding it visibly across every other column, jump it just off
@@ -559,6 +569,9 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
     }
 
     spawnSides.forEach(side => sfx.playSpawn(side));
+
+    // This render ran before the new balls had a position, so it skipped them.
+    if (added) redraw(n => n + 1);
 
     // stopTogether: false — a quick second swipe interrupts some of these
     // tweens; by default that would stop all the others mid-flight and leave
@@ -1691,8 +1704,9 @@ export default function GameScreen({ navigation, route }) {
   const zenXP         = state.zenXP         ?? 0;
   const zenLevel      = state.zenLevel      ?? 1;
   const zenXPRequired = state.zenXPRequired ?? 20;
-  const freezeLeft     = state.freezeLeft ?? 0;
-  const multiplierLeft = state.multiplierLeft ?? 0;
+  // These show once their marble has popped, not as soon as the move is made.
+  const freezeLeft     = chain.waitingFor('freeze') ? state.playback.freezeLeft : state.freezeLeft ?? 0;
+  const multiplierLeft = chain.waitingFor('multiplier') ? state.playback.multiplierLeft : state.multiplierLeft ?? 0;
   const mayhemOverReason = state.mayhemOverReason ?? null;
   // Consecutive-matching-move streak (already drives score multiplier)
   const streakCombo = isSolo ? (state.combos?.[0] ?? 0) : 0;

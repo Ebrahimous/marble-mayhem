@@ -454,6 +454,8 @@ function applySlide(state, playerIdx, slidedBoard) {
     base: state.boards[playerIdx],
     slid: slidedBoard,
     powerUps: state.powerUps ?? {},
+    freezeLeft: state.freezeLeft ?? 0,
+    multiplierLeft: state.multiplierLeft ?? 0,
     combo: combos[playerIdx],
     steps: [
       ...sharePoints(
