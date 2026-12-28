@@ -42,13 +42,11 @@ On release of a swipe, the board tween and `dragOffset` must keep the same durat
 
 Full details and acceptance checks are in `docs/HANDOFF-2026-07.md`, section 3. Its editing and deploy workarounds are out of date; this file wins.
 
-Bugs 1-6 and 10-16 are fixed and were play-tested on 2026-12-28 on a local build. Sound and the feel on a real phone are unchecked.
+Bugs 1-6 and 10-19 are fixed and were play-tested on 2026-12-28 on a local build. Sound and the feel on a real phone are unchecked.
 
-Small things found while play-testing:
+Minor, found while play-testing:
 
-- Bug 17: the "x2" label on the bonus bar is never visible (`multBarOuter` clips it). Unclipped where it is, it would cover the time, so it needs a new place.
-- Bug 18: after a reset, the first bomb can miss its ring, sound and vibration, and defusing can miss its sound. The "last seen" refs in `GameScreen.js` are not cleared when the reducer's counters restart.
-- Bug 19: swiping the same column again within about 200 ms makes it snap by up to 21 px. It settles correctly.
+- Bug 20: touching the board within about 200 ms of a swipe leaves a brief gap at the edge. The marble wrapping round loses its preview copy, because the interrupted `resetDrag` clears `dragInfo`.
 
 Older items:
 
