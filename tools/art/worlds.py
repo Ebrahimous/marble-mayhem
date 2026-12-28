@@ -1,5 +1,5 @@
-# Second round of mockups: three full 3D scenes, rendered at 390x844 (2x).
-#   blender -b -P tools/art/worlds.py -- <dive|works|sadu> <game|menu> <output.webp> [samples]
+# Mockup rounds 2 and 3: full 3D scenes, rendered at 390x844 (2x).
+#   blender -b -P tools/art/worlds.py -- <dive|works|sadu|dusk> <game|menu> <output.webp> [samples]
 # Distances are screen pixels: P(x, y, z) puts a point where it lands on the phone screen.
 import bpy, math, sys, os
 import numpy as np
