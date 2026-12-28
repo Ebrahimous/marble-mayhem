@@ -1967,16 +1967,20 @@ export default function GameScreen({ navigation, route }) {
   useEffect(() => {
     if (!isSolo) return;
     const score = state.scores[0];
-    if (score <= 0) return;
+    // Score is back to 0 after a reset — an earlier round's "NEW BEST" must
+    // not carry over to this one.
+    if (score <= 0) { setIsNewBest(false); return; }
+    let stale = false; // score changed (or reset) while storage was being read
     const key = `highScore_${mode}_${ballCount}`;
     AsyncStorage.getItem(key).then(v => {
       const prevBest = v ? parseInt(v, 10) : 0;
       if (score > prevBest) {
         AsyncStorage.setItem(key, String(score));
         setBestScore(score);
-        setIsNewBest(true);
+        if (!stale) setIsNewBest(true);
       }
     });
+    return () => { stale = true; };
   }, [isSolo, mode, state.scores[0]]);
 
   // ── RELAX auto-save: persist progress on every match so the player can resume ──
