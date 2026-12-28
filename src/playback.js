@@ -1,0 +1,45 @@
+/**
+ * playback.js: turns the steps of a move into timed frames for the screen.
+ *
+ * The reducer has already worked out the final board. These frames only decide
+ * what is drawn, and when, on the way there.
+ */
+
+export const SLIDE_MS = 220; // the swipe itself; must match the drag release
+const PAUSE_MS = 70;         // still moment before each pop
+const POP_MS   = 130;        // matched marbles pop, gaps stay open
+const FALL_MS  = 220;        // marbles drop into the gaps
+const LAND_MS  = 90;         // landing, before the next step begins
+
+// Each step is a little quicker than the last, down to 60% of the time.
+const speed = n => Math.max(0.6, 1 - 0.1 * n);
+
+/**
+ * Returns [{ at, moveMs, board, event }].
+ *   at     : ms after the move
+ *   moveMs : how long marbles take to reach their cells in this frame
+ *   board  : board to draw; null means the live board
+ *   event  : on pop frames, the step being popped (with n, its place in line)
+ *   shown  : how many steps have popped, so the score can keep pace
+ * The last frame only marks the end. A move that clears nothing has no frames.
+ */
+export function buildFrames({ slid, steps }) {
+  if (steps.length === 0) return [];
+  const frames = [{ at: 0, moveMs: SLIDE_MS, board: slid, event: null, shown: 0 }];
+  let at = SLIDE_MS;
+  let board = slid;
+  steps.forEach((step, n) => {
+    const k = speed(n);
+    const gone = new Set(step.cleared.map(ball => ball.id));
+    const gaps = board.map(row => row.map(ball => (ball && gone.has(ball.id) ? null : ball)));
+    at += PAUSE_MS * k;
+    frames.push({ at, moveMs: FALL_MS * k, board: gaps, event: { ...step, n }, shown: n + 1 });
+    at += POP_MS * k;
+    const last = n === steps.length - 1;
+    frames.push({ at, moveMs: FALL_MS * k, board: last ? null : step.board, event: null, shown: n + 1 });
+    at += (FALL_MS + LAND_MS) * k;
+    board = step.board;
+  });
+  frames.push({ at, moveMs: SLIDE_MS, board: null, event: null, shown: steps.length });
+  return frames;
+}

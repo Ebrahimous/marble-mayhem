@@ -328,6 +328,34 @@ export function resolveMatches(board) {
 }
 
 /**
+ * Describe one visible change to a full board, for the screen to play back.
+ *   kind    : 'match', 'bomb', 'lightning' or 'colorbomb'
+ *   cleared : [{ id, type, row, col }] balls that left, at their old cells
+ *   fell    : [{ id, row, col, toRow, toCol }] balls that moved
+ *   entered : [{ id, type, row, col }] new balls, at the cells they land in
+ *   points  : raw points, before any combo or x2 multiplier
+ *   board   : the board once the step is over
+ */
+export function makeStep(kind, before, after, points, extra) {
+  const from = new Map();
+  before.forEach((cells, row) => cells.forEach((ball, col) => {
+    if (ball) from.set(ball.id, { id: ball.id, type: ball.type, row, col });
+  }));
+  const fell = [];
+  const entered = [];
+  after.forEach((cells, row) => cells.forEach((ball, col) => {
+    if (!ball) return;
+    const old = from.get(ball.id);
+    if (!old) entered.push({ id: ball.id, type: ball.type, row, col });
+    else if (old.row !== row || old.col !== col) {
+      fell.push({ id: ball.id, row: old.row, col: old.col, toRow: row, toCol: col });
+    }
+    from.delete(ball.id);
+  }));
+  return { kind, cleared: [...from.values()], fell, entered, points, board: cloneBoard(after), ...extra };
+}
+
+/**
  * Zen Mode match resolution. The board is always completely full, so
  * there's no gravity step and no "ensure main row full" top-up — instead,
  * whenever a MAIN_ROW run of MATCH_MIN+ same-colour balls is cleared, every
@@ -336,7 +364,7 @@ export function resolveMatches(board) {
  * Loops until no matches remain (chain reactions included).
  *
  * Returns { board, cleared, chains, rawScore, sizes } — same shape as
- * resolveMatches().
+ * resolveMatches() — plus `steps`, one makeStep() entry per chain round.
  */
 export function resolveMatchesRelax(board) {
   let current = cloneBoard(board);
@@ -344,8 +372,11 @@ export function resolveMatchesRelax(board) {
   let chains = 0;
   let rawScore = 0;
   const sizes = [];
+  const steps = [];
 
   while (true) {
+    const before = cloneBoard(current);
+    const roundSizes = [];
     let roundCleared = 0;
     let roundScore = 0;
     const clearedCols = [];
@@ -375,6 +406,7 @@ export function resolveMatchesRelax(board) {
         roundCleared += size;
         roundScore += size * SCORE_PER_BALL + (MATCH_SIZE_BONUS[size] ?? 0);
         sizes.push(size);
+        roundSizes.push(size);
       }
       c = end;
     }
@@ -393,9 +425,10 @@ export function resolveMatchesRelax(board) {
       ball.spawnSide = 'top';
       current[0][col] = ball;
     }
+    steps.push(makeStep('match', before, current, roundScore, { sizes: roundSizes }));
   }
 
-  return { board: current, cleared: totalCleared, chains, rawScore, sizes };
+  return { board: current, cleared: totalCleared, chains, rawScore, sizes, steps };
 }
 
 // ── Main-row guarantee ────────────────────────────────────────────────────────

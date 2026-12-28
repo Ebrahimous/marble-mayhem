@@ -15,6 +15,7 @@ import {
   createFullBoard,
   cloneBoard,
   makeBall,
+  makeStep,
   withFreshIds,
   applyGravity,
   slideColumnUp,
@@ -118,6 +119,21 @@ export function createInitialState(mode, ballCount = 5, resumeData = null) {
 // value happens to repeat.
 let matchSeqCounter = 0;
 
+/**
+ * Give each step its share of the points that were really scored. The total is
+ * rounded once, so share out the running total and no point is lost or added.
+ */
+function sharePoints(steps, multiplier) {
+  let raw = 0;
+  let given = 0;
+  return steps.map(step => {
+    raw += step.points;
+    const points = Math.round(raw * multiplier) - given;
+    given += points;
+    return { ...step, points };
+  });
+}
+
 // ── Shared move logic ─────────────────────────────────────────────────────────
 
 function applySlide(state, playerIdx, slidedBoard) {
@@ -134,7 +150,7 @@ function applySlide(state, playerIdx, slidedBoard) {
   // its own resolver — the board is always full, so cleared balls are
   // replaced by a fresh ball dropping in from the top of the column instead
   // of the usual gravity + main-row top-up.
-  const { board: settled, cleared, chains, rawScore, sizes } =
+  const { board: settled, cleared, chains, rawScore, sizes, steps: matchSteps = [] } =
     usesRelaxMechanics(state.mode) ? resolveMatchesRelax(slidedBoard) : settleBoard(slidedBoard);
   boards[playerIdx] = settled;
 
@@ -204,6 +220,7 @@ function applySlide(state, playerIdx, slidedBoard) {
   let lastBombBlast    = state.lastBombBlast ?? null;
   let lastTbombDefuse  = state.lastTbombDefuse ?? 0;
 
+  const blastSteps = []; // what bombs, lightning and colour bombs did, in order
   let blastGain = 0; // extra score from bomb blasts — added to popup at the end
 
   if (state.mode === 'mayhem' && Object.keys(powerUps).length > 0) {
@@ -237,11 +254,15 @@ function applySlide(state, playerIdx, slidedBoard) {
         // We accumulate all destroyed cell coords first, then clear at once.
         const blastQueue = [{ row: br, col: bc }];
         const destroyedKeys = new Set(); // "row,col" strings to avoid double-processing
+        const centres = []; // every bomb that went off, for the shockwave rings
+        const boardBefore = blastBoard;
+        const gainBefore = blastGain;
 
         while (blastQueue.length > 0) {
           const { row: qr, col: qc } = blastQueue.shift();
           // Record position for the visual shockwave ring
           lastBombBlast = { id: (lastBombBlast?.id ?? 0) + 1, row: qr, col: qc };
+          centres.push({ row: qr, col: qc });
 
           for (let r = Math.max(0, qr - 1); r <= Math.min(ROWS - 1, qr + 1); r++) {
             for (let c = Math.max(0, qc - 1); c <= Math.min(COLS - 1, qc + 1); c++) {
@@ -309,7 +330,9 @@ function applySlide(state, playerIdx, slidedBoard) {
             }
           }
         }
-        const { board: blastSettled, rawScore: blastRaw } = resolveMatchesRelax(blasted);
+        blastSteps.push(makeStep('bomb', boardBefore, blasted, blastGain - gainBefore, { centres }));
+        const { board: blastSettled, rawScore: blastRaw, steps: afterBlast } = resolveMatchesRelax(blasted);
+        blastSteps.push(...afterBlast);
         blastBoard = blastSettled;
         blastGain += blastRaw; // bonus from any chain matches formed after blast
 
@@ -345,6 +368,7 @@ function applySlide(state, playerIdx, slidedBoard) {
         for (let r = 0; r < ROWS; r++) {
           if (!lightBoard[r][lCol]) { const b = makeBall(); b.spawnSide = 'top'; lightBoard[r][lCol] = b; }
         }
+        blastSteps.push(makeStep('lightning', blastBoard, lightBoard, bonus, { col: lCol }));
         blastBoard = lightBoard;
         blastGain += bonus;
 
@@ -379,6 +403,8 @@ function applySlide(state, playerIdx, slidedBoard) {
             if (!cbBoard[r][c]) { const b = makeBall(); b.spawnSide = 'top'; cbBoard[r][c] = b; }
           }
         }
+        // Nothing of that colour may be left by now, and then there is nothing to show.
+        if (bonus > 0) blastSteps.push(makeStep('colorbomb', blastBoard, cbBoard, bonus, { target }));
         blastBoard = cbBoard;
         blastGain += bonus;
       }
@@ -420,8 +446,27 @@ function applySlide(state, playerIdx, slidedBoard) {
     }
   }
 
+  // How the move looked, step by step, for the screen to play back. The boards
+  // and scores above are already final; nothing here feeds back into the rules.
+  // `chain` counts rounds the way the chain bonus does; it is 0 for power-up
+  // steps and the matches they cause, which earn no chain bonus.
+  const playback = usesRelaxMechanics(state.mode) ? {
+    base: state.boards[playerIdx],
+    slid: slidedBoard,
+    powerUps: state.powerUps ?? {},
+    combo: combos[playerIdx],
+    steps: [
+      ...sharePoints(
+        matchSteps.map((step, i) => ({ ...step, chain: i + 1, points: step.points + (i > 0 ? CHAIN_BONUS : 0) })),
+        multiplier * puMult
+      ),
+      ...sharePoints(blastSteps.map(step => ({ ...step, chain: 0 })), multiplier * puMult),
+    ],
+  } : null;
+
   return {
     ...state,
+    playback,
     boards,
     scores,
     combos,

@@ -1,0 +1,40 @@
+// The timing plan: right order, right length, and each step quicker than the last.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { current, seeded, withSeed } = require('./load');
+
+const game = current();
+const { buildFrames, SLIDE_MS } = require(path.join(__dirname, '../src/playback.js'));
+
+test('frames play every step in order and end on the live board', (t) => {
+  const lengths = {};
+  for (let seed = 1; seed <= 1500; seed++) {
+    const rand = seeded(seed);
+    withSeed(seed, () => {
+      let state = game.createInitialState('relax', 5);
+      for (let i = 0; i < 40; i++) {
+        state = game.gameReducer(state, { type: 'COL_SLIDE', player: 0, col: Math.floor(rand() * 5), dir: 'down' });
+        const { slid, steps } = state.playback;
+        const frames = buildFrames(state.playback);
+        if (steps.length === 0) { assert.equal(frames.length, 0); continue; }
+        assert.equal(frames.length, 2 + steps.length * 2);
+        assert.equal(frames[0].board, slid);
+        assert.ok(frames[1].at > SLIDE_MS, 'the swipe finishes before the first pop');
+        assert.equal(frames.at(-1).board, null);
+        assert.equal(frames.at(-2).board, null);
+        frames.forEach((frame, j) => j && assert.ok(frame.at > frames[j - 1].at));
+        const pops = frames.filter(frame => frame.event);
+        assert.deepEqual(pops.map(frame => frame.event.n), steps.map((_, n) => n));
+        pops.forEach((frame, n) => {
+          assert.equal(frame.board.flat().filter(ball => !ball).length, steps[n].cleared.length);
+        });
+        for (let n = 2; n < pops.length; n++) {
+          assert.ok(pops[n].at - pops[n - 1].at < pops[n - 1].at - pops[n - 2].at + 1e-9);
+        }
+        lengths[steps.length] = Math.round(frames.at(-1).at);
+      }
+    });
+  }
+  t.diagnostic(`ms per number of steps: ${JSON.stringify(lengths)}`);
+});
