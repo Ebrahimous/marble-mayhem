@@ -2513,7 +2513,11 @@ export default function GameScreen({ navigation, route }) {
       {showLeaveConfirm && (
         <View style={styles.overlay}>
           <Text style={styles.goTitle}>Leave Game?</Text>
-          <Text style={styles.leaveMsg}>Your progress in this match will be lost.</Text>
+          <Text style={styles.leaveMsg}>
+            {mode === 'relax'
+              ? 'Your game is saved. You can resume it from the menu.'
+              : 'Your progress in this match will be lost.'}
+          </Text>
 
           <TouchableOpacity style={styles.goBtn} onPress={handleConfirmLeave}>
             <Text style={styles.goBtnTxt}>Leave to Menu</Text>
