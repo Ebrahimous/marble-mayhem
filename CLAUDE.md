@@ -19,9 +19,10 @@ npm install                          # .npmrc sets legacy-peer-deps, which is ne
 npm run web                          # run locally
 node --check public/sw.js            # check the service worker
 npx expo export --platform web       # test build, goes to dist/ (gitignored)
+node tools/playtest-server.js        # serve that build safely at http://localhost:8770
 ```
 
-There are no automated tests yet.
+There are no automated tests yet. For play-testing, use the `playtester` agent with the server above; it blocks the online leaderboard.
 
 ## Where things are
 
@@ -41,9 +42,18 @@ On release of a swipe, the board tween and `dragOffset` must keep the same durat
 
 Full details and acceptance checks are in `docs/HANDOFF-2026-07.md`, section 3. Its editing and deploy workarounds are out of date; this file wins.
 
-1. Play-test bug fixes 1-6. They are live but were never fully checked by hand.
-2. Bug 7: leaderboard accepts fake scores (rules change in the Firebase console).
-3. Bug 8: tutorial leaves out the timed bomb and colour bomb, and describes x2 wrongly.
-4. Bug 9: "teal" marble looks grey, leaderboard difficulty is not remembered, move sound plays on blocked moves (hidden multiplayer modes only).
-5. Expo 54 is paired with React Native 0.76.5, an older version than it expects. The web build works; fix before any phone app.
-6. Make the game open offline: `public/sw.js` must save the HTML page, icons and first-visit game code, and store only successful responses.
+Bugs 1-6 and 10-16 are fixed and were play-tested on 2026-12-28 on a local build. Sound and the feel on a real phone are unchecked.
+
+Small things found while play-testing:
+
+- Bug 17: the "x2" label on the bonus bar is never visible (`multBarOuter` clips it). Unclipped where it is, it would cover the time, so it needs a new place.
+- Bug 18: after a reset, the first bomb can miss its ring, sound and vibration, and defusing can miss its sound. The "last seen" refs in `GameScreen.js` are not cleared when the reducer's counters restart.
+- Bug 19: swiping the same column again within about 200 ms makes it snap by up to 21 px. It settles correctly.
+
+Older items:
+
+1. Bug 7: leaderboard accepts fake scores (rules change in the Firebase console).
+2. Bug 8: tutorial leaves out the timed bomb and colour bomb, and describes x2 wrongly.
+3. Bug 9: "teal" marble looks grey, leaderboard difficulty is not remembered, move sound plays on blocked moves (hidden multiplayer modes only).
+4. Expo 54 is paired with React Native 0.76.5, an older version than it expects. The web build works; fix before any phone app.
+5. Make the game open offline: `public/sw.js` must save the HTML page, icons and first-visit game code, and store only successful responses.
