@@ -1143,6 +1143,25 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
     });
   }, [board, powerUps]);
 
+  // A new touch can land while the last swipe is still settling, when part of
+  // each ball's on-screen position is the shrinking drag offset. Move that
+  // leftover into the balls' own positions so zeroing the offset can't make
+  // the column (or main row) snap; they then glide on to their cells.
+  const absorbDragOffset = (axis, index, leftover) => {
+    if (!leftover) return;
+    animsRef.current.forEach((entry) => {
+      if ((axis === 'col' ? entry.col : entry.row) !== index) return;
+      const pos = axis === 'col' ? entry.top : entry.left;
+      const cell = axis === 'col' ? entry.row : entry.col;
+      pos.stopAnimation((value) => {
+        pos.setValue(value + leftover);
+        Animated.timing(pos, {
+          toValue: cell * cellSize, duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false,
+        }).start();
+      });
+    });
+  };
+
   const elements = [];
 
   forEachCell(board, (ball, row, col) => {
@@ -1367,7 +1386,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
     );
   });
 
-  return elements;
+  return { elements, absorbDragOffset };
 }
 
 // ── BoardWithControls ─────────────────────────────────────────────────────────
@@ -1447,6 +1466,8 @@ const BoardWithControls = React.memo(({
   const dragAxisRef = useRef(null); // null | 'col' | 'row' | 'none'
   const dragOffset  = useRef(new Animated.Value(0)).current;
   const [dragInfo, setDragInfo] = useState({ axis: null, index: -1, offset: dragOffset });
+  const lastDragRef   = useRef(null); // { axis, index } the current offset applies to
+  const absorbDragRef = useRef(null); // latest absorbDragOffset (see useBallAnimations)
 
   const resetDrag = () => {
     Animated.timing(dragOffset, {
@@ -1478,8 +1499,12 @@ const BoardWithControls = React.memo(({
         };
         gestureHandled.current = false;
         dragAxisRef.current = null;
-        dragOffset.setValue(0);
-
+        const last = lastDragRef.current;
+        lastDragRef.current = null;
+        dragOffset.stopAnimation((leftover) => {
+          if (last) absorbDragRef.current(last.axis, last.index, leftover);
+          dragOffset.setValue(0);
+        });
       },
 
       // Live-follow: as the finger moves, translate the dragged column (or
@@ -1498,9 +1523,11 @@ const BoardWithControls = React.memo(({
           if (Math.max(absX, absY) < 6) return;
           if (absY >= absX) {
             dragAxisRef.current = 'col';
+            lastDragRef.current = { axis: 'col', index: col };
             setDragInfo({ axis: 'col', index: col, offset: dragOffset });
           } else if (row === MAIN_ROW) {
             dragAxisRef.current = 'row';
+            lastDragRef.current = { axis: 'row', index: MAIN_ROW };
             setDragInfo({ axis: 'row', index: MAIN_ROW, offset: dragOffset });
           } else {
             dragAxisRef.current = 'none';
@@ -1562,7 +1589,8 @@ const BoardWithControls = React.memo(({
     })
   ).current;
 
-  const ballElements = useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerUps, lastBombBlast);
+  const { elements: ballElements, absorbDragOffset } = useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerUps, lastBombBlast);
+  absorbDragRef.current = absorbDragOffset;
 
   return (
     <View style={styles.boardCtrl}>
