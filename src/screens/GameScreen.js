@@ -413,6 +413,19 @@ function applySlide(state, playerIdx, slidedBoard) {
       }
     }
 
+    // Chained blasts and follow-up matches can remove a power-up ball without
+    // passing through the branches above. Drop every power-up whose ball is
+    // gone, or an invisible timed bomb keeps counting down and ends the game.
+    const onBoard = new Set();
+    blastBoard.forEach(rowArr => rowArr.forEach(ball => { if (ball) onBoard.add(String(ball.id)); }));
+    for (const [idStr, pu] of Object.entries(newPowerUps)) {
+      if (onBoard.has(idStr)) continue;
+      delete newPowerUps[idStr];
+      if (pu.type === 'freeze')          freezeLeft += 5;
+      else if (pu.type === 'multiplier') multiplierLeft = 8;
+      else if (pu.type === 'tbomb')      lastTbombDefuse += 1;
+    }
+
     boards[playerIdx] = blastBoard;
     powerUps = newPowerUps;
     // Apply combo + ×2 multipliers to blast points, once, at the end
