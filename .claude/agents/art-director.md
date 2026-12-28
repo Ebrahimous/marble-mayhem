@@ -63,6 +63,8 @@ It is read only. Study it, but never copy, trace, upscale or ship any of its ima
 
 - 28 December 2026, step 2: **Wet enamel** (light surface), from `docs/art/marbles.html`. The other five looks are out.
 - 28 December 2026: marbles **roll** exactly with the finger. The highlight stays still. One swipe still moves one step.
+- 29 December 2026: power-ups are part of the marble, not badges. **All three styles** in `docs/art/powerups.html` (Moulded symbol, New shape, New surface) go in the game, and the player picks one in Settings. Default, unless the owner says otherwise: Moulded symbol. Before building, make x2 bolder in Moulded symbol, and make the crack and the bomb clear from every angle in New surface.
+- Not answered yet: the screen direction (The big one, The line or Spill, in `docs/art/screens.html`).
 - Not answered yet: whether pale "ice" is fine as the sixth colour. Until then use ice, and say so.
 
 ## Step 1: research
