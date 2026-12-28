@@ -1169,10 +1169,11 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
     // ball in the dragged column (vertical drag) or the whole main row
     // (horizontal drag) by the live finger-tracking Animated.Value. Match
     // resolution is untouched — it only runs once the real board state
-    // changes on release.
+    // changes on release. The translate goes before the scales, otherwise a
+    // ball that is still bouncing has its drag offset squashed too.
     let wrapTransform = null;
     if (dragInfo && dragInfo.axis === 'col' && col === dragInfo.index) {
-      transform.push({ translateY: dragInfo.offset });
+      transform.unshift({ translateY: dragInfo.offset });
       // Edge balls get a wrap-around preview copy so they don't appear to
       // poke outside the board while dragging — the copy slides in from the
       // opposite edge as the original slides out, mirroring the wrap that
@@ -1180,20 +1181,20 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
       if (colWrap && row === ROWS - 1) {
         // Dragging down: this ball would exit the bottom — preview copy
         // enters from the top.
-        wrapTransform = [{ scaleY: a.scaleY }, { translateY: Animated.add(dragInfo.offset, -boardHeight) }];
+        wrapTransform = [{ translateY: Animated.add(dragInfo.offset, -boardHeight) }, { scaleY: a.scaleY }];
       } else if (colWrap && row === 0) {
         // Dragging up: this ball would exit the top — preview copy enters
         // from the bottom.
-        wrapTransform = [{ scaleY: a.scaleY }, { translateY: Animated.add(dragInfo.offset, boardHeight) }];
+        wrapTransform = [{ translateY: Animated.add(dragInfo.offset, boardHeight) }, { scaleY: a.scaleY }];
       }
     } else if (dragInfo && dragInfo.axis === 'row' && row === MAIN_ROW) {
-      transform.push({ translateX: dragInfo.offset });
+      transform.unshift({ translateX: dragInfo.offset });
       if (col === COLS - 1) {
         // Dragging right: preview copy enters from the left.
-        wrapTransform = [{ scaleY: a.scaleY }, { translateX: Animated.add(dragInfo.offset, -boardWidth) }];
+        wrapTransform = [{ translateX: Animated.add(dragInfo.offset, -boardWidth) }, { scaleY: a.scaleY }];
       } else if (col === 0) {
         // Dragging left: preview copy enters from the right.
-        wrapTransform = [{ scaleY: a.scaleY }, { translateX: Animated.add(dragInfo.offset, boardWidth) }];
+        wrapTransform = [{ translateX: Animated.add(dragInfo.offset, boardWidth) }, { scaleY: a.scaleY }];
       }
     }
 
