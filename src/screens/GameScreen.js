@@ -2672,7 +2672,8 @@ const styles = StyleSheet.create({
   goBtnEndSession: { borderColor: '#FF6B35', borderWidth: 1.5, backgroundColor: 'transparent' },
 
   multBarOuter: {
-    position: 'relative', marginTop: 3,
+    // Out of the layout flow, so the board doesn't jump when it appears
+    position: 'absolute', bottom: -6, alignSelf: 'center',
     width: 64, height: 6, borderRadius: 3,
     backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden',
   },
