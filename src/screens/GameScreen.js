@@ -917,7 +917,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
             Animated.timing(entry.opacity, { toValue: 1, duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false })
           );
         }
-        moves.push(Animated.parallel(spawnAnims));
+        moves.push(Animated.parallel(spawnAnims, { stopTogether: false }));
         bounces.push(entry.scaleY);
       } else {
         entry.type = ball.type;
@@ -967,7 +967,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
             moves.push(Animated.parallel([
               Animated.timing(entry.top,  { toValue: targetTop,  duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false }),
               Animated.timing(entry.left, { toValue: targetLeft, duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false }),
-            ]));
+            ], { stopTogether: false }));
             if (old.row !== row) bounces.push(entry.scaleY);
           }
         }
@@ -1092,7 +1092,10 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
       setTimeout(removeBlast, 500);
     }
 
-    if (moves.length) Animated.parallel(moves).start();
+    // stopTogether: false — a quick second swipe interrupts some of these
+    // tweens; by default that would stop all the others mid-flight and leave
+    // their balls stuck off-grid.
+    if (moves.length) Animated.parallel(moves, { stopTogether: false }).start();
     // Landing bounces start once the fall/slide tween finishes.
     if (bounces.length) {
       setTimeout(() => bounces.forEach(landingBounce), FALL_DURATION);
