@@ -30,4 +30,27 @@ self.addEventListener('fetch', (e) => {
   // Fetching HTML fresh on every load prevents this.
   if (e.request.mode === 'navigate' || url.pathname === '/') {
     e.respondWith(
-      fetch(e.req
+      fetch(e.request).catch(() => caches.match(e.request))
+    );
+    return;
+  }
+
+  // JS bundles -- network-first (always get the latest build).
+  if (url.pathname.startsWith('/_expo/') || url.pathname.endsWith('.js')) {
+    e.respondWith(
+      fetch(e.request)
+        .then((res) => {
+          const clone = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, clone));
+          return res;
+        })
+        .catch(() => caches.match(e.request))
+    );
+    return;
+  }
+
+  // Everything else (icons, manifest, fonts) -- cache-first.
+  e.respondWith(
+    caches.match(e.request).then((cached) => cached || fetch(e.request))
+  );
+});
