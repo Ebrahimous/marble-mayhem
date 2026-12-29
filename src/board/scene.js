@@ -8,7 +8,7 @@
  */
 import { COLS, ROWS, MAIN_ROW } from '../constants';
 import { BURST_EVERY } from '../combo';
-import { SLIDE_MS } from '../playback';
+import { SLIDE_MS, POP_MS } from '../playback';
 import { colourOf } from '../look';
 import { roll, unroll, pose, random, RADIUS } from './roll';
 
@@ -21,7 +21,7 @@ const EASE = {
   catch: out3,                          // hurrying to the final board
   fall:  u => (u >= 1 ? 1 : u ** 1.7),  // starts slowly
 };
-export const POP_MS = 130;
+export { POP_MS };
 const TURN_MS = 280;                     // a marble turning into a power-up
 const MARK = { lightning: 1, freeze: 2, bomb: 3, tbomb: 4, multiplier: 5, colorbomb: 6, wild: 7 };
 export const SPLASH_MS = 620;            // the longest effect of a single match
@@ -145,8 +145,8 @@ export class Scene {
       const five = event?.matches.some(m => m.size === 5) && b.row === MAIN_ROW && !this.still;
       this.pops.push({
         ...b, m: roll(b.m, x, y), px: b.col + x + 0.5, py: b.row + y + 0.5, at: now,
-        wait: five ? 35 * k * Math.abs(b.col - 2) : 0,
-        len: (five ? 60 : POP_MS) * k,
+        wait: five ? 30 * k * Math.abs(b.col - 2) : 0,
+        len: (five ? 50 : POP_MS) * k,
         match: b.row === MAIN_ROW && !!event?.matches.length,
         bead: this.beadColour(b, event),
       });

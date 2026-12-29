@@ -5,9 +5,10 @@
  * what is drawn, and when, on the way there.
  */
 
-export const SLIDE_MS = 220; // the swipe itself; must match the drag release
-const PAUSE_MS = 70;         // still moment before each pop
-const POP_MS   = 130;        // matched marbles pop, gaps stay open
+// A swipe's own match pops the moment the swipe is home: any wait feels like lag.
+export const SLIDE_MS = 120; // the swipe itself; must match the drag release
+const PAUSE_MS = 70;         // still moment before each pop that falling marbles make
+export const POP_MS = 110;          // matched marbles pop, gaps stay open
 const FALL_MS  = 220;        // marbles drop into the gaps
 const LAND_MS  = 90;         // landing, before the next step begins
 
@@ -32,7 +33,7 @@ export function buildFrames({ slid, steps }) {
     const k = speed(n);
     const gone = new Set(step.cleared.map(ball => ball.id));
     const gaps = board.map(row => row.map(ball => (ball && gone.has(ball.id) ? null : ball)));
-    at += PAUSE_MS * k;
+    if (n > 0) at += PAUSE_MS * k;
     frames.push({ at, moveMs: FALL_MS * k, board: gaps, event: { ...step, n, k }, shown: n + 1 });
     at += POP_MS * k;
     const last = n === steps.length - 1;

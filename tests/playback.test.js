@@ -20,7 +20,7 @@ test('frames play every step in order and end on the live board', (t) => {
         if (steps.length === 0) { assert.equal(frames.length, 0); continue; }
         assert.equal(frames.length, 2 + steps.length * 2);
         assert.equal(frames[0].board, slid);
-        assert.ok(frames[1].at > SLIDE_MS, 'the swipe finishes before the first pop');
+        assert.ok(frames[1].at >= SLIDE_MS, 'the swipe finishes before the first pop');
         assert.equal(frames.at(-1).board, null);
         assert.equal(frames.at(-2).board, null);
         frames.forEach((frame, j) => j && assert.ok(frame.at > frames[j - 1].at));

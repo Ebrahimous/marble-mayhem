@@ -135,7 +135,7 @@ At 55% the flood has less than half the colourfulness of a marble (17-36 against
 |---|---|---|---|
 | Row label | `+30` first, then `Combo 3` | `+60`, always | `+100`, always |
 | Label look | 0.72 `p`, ink | 0.95 `p`, ink with a 6 px white outline | 1.06 `p`, same outline |
-| Pop | All together, 130 k | All together, 130 k | Middle first, next two at 35 k, outer two at 70 k; each takes 60 k. Total still 130 k. |
+| Pop | All together, 110 k | All together, 110 k | Middle first, next two at 30 k, outer two at 60 k; each takes 50 k. Total still 110 k. |
 | Row, both looks | Spill: nothing. The big one: the three emptied cells take the colour and fade in 500 ms. | The whole row, screen edge to edge, at 100% for 140 ms, gone at 450 ms | A wave, 1.7 `p` high, runs from the middle to both screen edges in 300 ms, with an 18 px white front and 6 px white edges above and below. From 330 ms it narrows to the row and fades, gone at 620 ms. |
 | Spill, drops | none | 8, radius 8-14 px, 1.2-2.6 cells, 30-480 ms | 16, radius 10-18 px, 1.6-4.2 cells, 30-590 ms |
 | The big one, small marbles in the matched colour | none | 8, radius 0.13-0.17 `p`, same path | 16, radius 0.16-0.21 `p`, same path |
@@ -220,12 +220,12 @@ Times come from `src/playback.js`; do not add others to the playback of falling 
 
 | Moment | Time | Curve |
 |---|---|---|
-| Swipe release | 220 ms | ease-out cubic, same as `SLIDE_EASING` |
+| Swipe release | 120 ms, and its match pops at once: any wait feels like lag (the owner noticed 290 ms) | ease-out cubic, same as `SLIDE_EASING` |
 | Pause before a pop | 70 k | |
-| Pop | 130 k | grow to 110% in the first 35%, then shrink to 0. A match of 5 pops from the middle out inside the same time: starts at 0, 35 k, 70 k, each 60 k |
+| Pop | 110 k | grow to 110% in the first 35%, then shrink to 0. A match of 5 pops from the middle out inside the same time: starts at 0, 30 k, 60 k, each 50 k |
 | Fall | 220 k | starts slow, `u^1.7`, rolling |
 | Land | 90 k | |
-| Row label | from 30 ms after the pop to (130 + 190) k | grows from 70% in 70 ms. For a 4 or 5: from 60% to 108% and back to 100% in 150 ms; a 5 starts 60 k after the pop |
+| Row label | from 30 ms after the pop to (110 + 190) k | grows from 70% in 70 ms. For a 4 or 5: from 60% to 108% and back to 100% in 150 ms; a 5 starts 60 k after the pop |
 | Combo steps, burst, end | section 6 | |
 | Row flash | 3 in The big one 500 ms, 4 450 ms, 5 620 ms | section 6 |
 | Buttons, toggles, new screens | 150 ms | ease-out |
