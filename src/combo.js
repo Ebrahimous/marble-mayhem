@@ -16,6 +16,7 @@
 
 export const BURST_EVERY = 8;   // a burst at combo 8, 16, 24...
 export const BURST_BONUS = 100; // points for each burst, on top of the marbles it clears
+export const BURST_SECONDS = 10; // it gives in TIME BLAST, as many as a timed bomb takes
 export const BURST_POWER_UP = 50; // a power-up it clears; an ordinary marble pays the usual 10
 const STEP_BONUS = 0.25;        // extra score per combo step...
 const MAX_BONUS  = 1;           // ...up to double

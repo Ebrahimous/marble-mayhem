@@ -10,7 +10,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { COLS, ROWS, MAIN_ROW } from '../constants';
-import { BURST_EVERY } from '../combo';
+import { BURST_EVERY, BURST_SECONDS } from '../combo';
 import { BOOM_COST } from '../game';
 import { DAILY_MOVES } from '../daily';
 import { INK, PAPER, WARN, FROZEN, TRACK, DISPLAY, BODY, grid } from '../look';
@@ -24,6 +24,7 @@ import { outline, placeWords, widthOf } from './words';
 const TAP_THRESHOLD = 10; // px: a press that moves less is a tap
 const DRAG_START = 6;     // px before a drag picks its direction
 const number = n => n.toLocaleString('en-US');
+const MORE_TIME = `Burst! +${BURST_SECONDS} seconds`;
 const clock = (sec) => { const s = Math.max(0, sec ?? 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 function lessMotion() {
@@ -276,7 +277,7 @@ export default function PlayBoard({
   const [note, setNote] = useState(null); // a burst or the end of a combo, for a moment
   useEffect(() => {
     if (!event?.burst) { setNote(null); return undefined; }
-    const on = setTimeout(() => setNote('Burst!'), 200);
+    const on = setTimeout(() => setNote(mode === 'mayhem' ? MORE_TIME : 'Burst!'), 200);
     const off = setTimeout(() => setNote(null), 1400);
     return () => { clearTimeout(on); clearTimeout(off); };
   }, [event]);
@@ -307,7 +308,7 @@ export default function PlayBoard({
   // ── Score and time ─────────────────────────────────────────────────────────
   const side = Math.max(0, (width - 450) / 2);
   const headSize = Math.min(40, (L.head - L.top) / 2);
-  const timeWords = frozen > 0 ? `Frozen ${frozen}` : daily ? (movesLeft === 1 ? 'Move left' : 'Moves left') : 'Time left';
+  const timeWords = frozen > 0 ? `Frozen ${frozen}` : daily ? (movesLeft === 1 ? 'Move left' : 'Moves left') : note === MORE_TIME ? `+${BURST_SECONDS} seconds` : 'Time left';
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: GROUND[look], overflow: 'hidden' }]}>

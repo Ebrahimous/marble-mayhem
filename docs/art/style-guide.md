@@ -115,7 +115,7 @@ One word for players: **Combo**. Never "Chain" or "Streak". The rules and the nu
 | First match | `Combo` |
 | 2 and up | `Combo 5` |
 | Last two steps before a burst | `Combo 6, 2 to go`, `Combo 7, 1 to go` |
-| Burst, from 200 to 1400 ms, or until the next match | `Burst!` (the row shows what it paid) |
+| Burst, from 200 to 1400 ms, or until the next match | `Burst!` (the row shows what it paid). In Time Blast `Burst! +10 seconds`, and `+10 seconds` under the time in Spill |
 | Combo over, 1200 ms, no bar | `Combo 5  +161` (nothing after a combo of 1) |
 
 **Steps. Both looks hold; nothing shrinks while the combo lives.**

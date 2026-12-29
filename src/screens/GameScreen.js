@@ -26,7 +26,7 @@ import {
   createInitialState, gameReducer, usesRelaxMechanics, zenXPForLevel,
 } from '../game';
 import { canSlideDown } from '../engine';
-import { comboWindow } from '../combo';
+import { BURST_SECONDS, comboWindow } from '../combo';
 import { DAILY_KEY, dailySave, dayOf, isBehind } from '../daily';
 import { useChoices } from '../settings';
 import { SLIDE_MS } from '../playback';
@@ -1624,13 +1624,14 @@ export default function GameScreen({ navigation, route }) {
     }
   }, [shownGameOver]);
 
-  const { boards, scores, gameOver, winner, lastMatch, selectedCol, paused, timeLeft } = state;
+  const { boards, scores, gameOver, winner, lastMatch, selectedCol, paused } = state;
   const zenXP         = state.zenXP         ?? 0;
   const zenLevel      = state.zenLevel      ?? 1;
   const zenXPRequired = state.zenXPRequired ?? 20;
   // These show once their marble has popped, not as soon as the move is made.
   const freezeLeft     = chain.waitingFor('freeze') ? state.playback.freezeLeft : state.freezeLeft ?? 0;
   const multiplierLeft = chain.waitingFor('multiplier') ? state.playback.multiplierLeft : state.multiplierLeft ?? 0;
+  const timeLeft = mode === 'mayhem' ? Math.max(0, state.timeLeft - chain.pendingBursts * BURST_SECONDS) : state.timeLeft;
   const shownCombo = (chain.playing ? chain.combo : state.combos[0]) ?? 0;
   const comboBar = useComboTimer({
     match: state.lastMatch?.id,

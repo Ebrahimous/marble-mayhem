@@ -31,7 +31,7 @@ import {
   getAIMove,
 } from './engine';
 
-import { BURST_EVERY, scoreCombo } from './combo';
+import { BURST_EVERY, scoreCombo, BURST_SECONDS } from './combo';
 import { DAILY_MOVES, luckOf } from './daily';
 import { rand, withRandom } from './random';
 
@@ -281,6 +281,7 @@ function applySlide(state, playerIdx, slidedBoard) {
   // the combo alone: only time ends it (COMBO_END).
   let comboBank = state.comboBank ?? 0;
   let steps = [];
+  let { timeLeft } = state;
   if (timedCombo && cleared > 0) {
     const double = (state.multiplierLeft ?? 0) > 0 ? 2 : 1;
     const scored = scoreCombo(
@@ -301,6 +302,7 @@ function applySlide(state, playerIdx, slidedBoard) {
       maxSize,
       bursts: scored.bursts,
     };
+    if (state.mode === 'mayhem') timeLeft += scored.bursts * BURST_SECONDS;
     for (let i = 0; i < scored.bursts && earns; i++) {
       ({ board: boards[playerIdx], powerUps } = addWild(boards[playerIdx], powerUps));
     }
@@ -341,7 +343,7 @@ function applySlide(state, playerIdx, slidedBoard) {
     winner,
     message,
     lastMatch,
-    ...(timedCombo && { comboBank }),
+    ...(timedCombo && { comboBank, timeLeft }),
     aiTick: playerIdx === 1 ? state.aiTick + 1 : state.aiTick,
     ...(earns && { powerUps, freezeLeft, multiplierLeft }),
     ...(state.mode === 'relax'  && { zenXP, zenLevel, zenXPRequired }),

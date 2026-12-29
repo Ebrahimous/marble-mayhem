@@ -68,6 +68,7 @@ export function useChainPlayback(playback, liveBoard) {
     kind: here.cutShort ? 'catch' : here.index === 0 ? 'slide' : 'fall',
     moveMs: here.cutShort ? CATCH_UP_DURATION : frame?.moveMs ?? SLIDE_MS,
     pending: waiting.reduce((sum, step) => sum + step.points, 0),
+    pendingBursts: waiting.filter(step => step.burst).length,
     waitingFor: type => waiting.some(step => step.effects.some(effect => effect.type === type)),
     powerUps: shown > 0 ? steps.slice(0, shown).at(-1)?.powerUps : playback?.powerUps, // while playing
     event: newest.current,

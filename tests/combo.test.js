@@ -104,6 +104,7 @@ function play(mode, games, crowded) {
         assert.equal(state.combos[0], combo, 'a move without a match leaves the combo alone');
         if (!made) assert.deepEqual([state.scores, state.comboBank], [old.scores, old.comboBank]);
         else assert.equal(state.lastMatch.bursts, bursts);
+        assert.equal(state.timeLeft, mode === 'mayhem' ? old.timeLeft + 10 * bursts : old.timeLeft, 'a burst gives time in TIME BLAST only');
         assert.ok(state.comboBank >= 0 && Number.isInteger(state.comboBank));
         const wilds = s => s.boards[0].flat().filter(ball => ball.type === 'wild');
         const before = new Set(wilds(old).map(ball => ball.id));
