@@ -94,7 +94,7 @@ export default function PlayBoard({
   const icy = frozen > 0;
   const warn = !relax && !daily && !icy && timeLeft <= 10;
   view.current = {
-    L, look, frozen, column, warn, ring: relax ? levelPart : daily ? movesLeft / DAILY_MOVES : timeLeft / 60,
+    L, look, frozen, column, warn, ring: relax ? levelPart : daily ? movesLeft / DAILY_MOVES : Math.min(1, timeLeft / 60),
     help: choices.strongShapes === 'true', score: number(score),
     time: relax ? '' : clock(timeLeft),
   };
