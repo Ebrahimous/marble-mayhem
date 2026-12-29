@@ -221,7 +221,7 @@ A combo of 1 ends with the same movement, without words. After a burst with no n
 |---|---|---|
 | Bomb | White flash, a pool of the match's colour, an ink ring and ten sharp pieces; the marbles around are pushed aside and swing back | 40 ms a cell |
 | Lightning | A jagged bolt strikes from above and flickers; its column lights up in the match's colour | 14 ms a row, from the top |
-| Freeze | A snowflake opens, small ones drift off behind the marbles, and ice (`#CDEFF9`) spreads over the ground until the clock runs again. Nothing pale lies over the marbles: the owner found that blurry | |
+| Freeze | A snowflake opens, small ones drift off behind the marbles, and ice (`#CDEFF9`) runs over the ground and melts within 750 ms. While it lasts, the clock is blue (`FROZEN`, `#0B5F8F`) in a block of ice with snow on top; Spill adds icicles and flakes, The big one turns its ring blue. The board itself looks as always. Nothing pale lies over the marbles: the owner found that blurry | |
 | x2 | Two rings; the x2 marble grows and flies to the score | |
 | Colour bomb | A ray to every marble of its colour, and a ring where it lands | 60 ms + 24 ms a cell, at most 180 |
 | Timed bomb, made safe | Its beads fly off; a green tick with a white edge above the points | |

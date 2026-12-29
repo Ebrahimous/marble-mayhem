@@ -15,7 +15,7 @@ const ICE_LINE = '#2A93BD';
 const FROST_MS = 450;
 
 /** 0 when the clock runs, 1 when Freeze has stopped it. */
-const cold = (S, now) => (S.frozen ? clamp((now - S.frozeAt) / 300) : 1 - clamp((now - S.frozeAt) / 450));
+export const cold = (S, now) => (S.frozen ? clamp((now - S.frozeAt) / 300) : 1 - clamp((now - S.frozeAt) / 450));
 
 const place = (L, e) => [L.x + e.x * L.p, L.y + e.y * L.p];
 const fade = (a, from, to) => 1 - clamp((a - from) / (to - from));
@@ -33,18 +33,55 @@ function snowflake(g, x, y, r, turn, width, colour, alpha) {
 
 // ── Behind the marbles ───────────────────────────────────────────────────────
 
-/** Ice covers the ground from the marble that was matched, and stays while the clock stands still. */
+/** Ice runs over the ground from the marble that was matched, and melts at once: only the clock stays frozen. */
 export function ice(g, L, S, now) {
+  const e = S.effects.filter(one => one.type === 'freeze').at(-1);
+  const a = e ? now - e.t : -1;
+  const alpha = fade(a, 320, 750);
+  if (a < 0 || alpha <= 0) return;
+  if (!S.still && a < FROST_MS) {
+    const [x, y] = place(L, e);
+    const r = Math.hypot(L.W, L.H) * out3(a / FROST_MS);
+    g.circle(x, y, r + 14, WHITE, alpha);
+    g.circle(x, y, r, ICE, alpha);
+  } else g.rect(0, 0, L.W, L.H, ICE, S.still ? Math.min(alpha, a / 150) : alpha);
+}
+
+/**
+ * The clock is stuck in a block of ice, with snow on top, icicles and snowflakes.
+ * box: the middle and size of its figures. `room` is how far the icicles may hang, `deep` how thick the snow is.
+ */
+export function icyClock(g, S, now, { x, y, w, h, room, deep = 0.85 }) {
   const part = cold(S, now);
   if (part <= 0) return;
-  const wave = S.effects.filter(e => e.type === 'freeze').at(-1);
-  const a = wave ? now - S.frozeAt : FROST_MS;       // a second Freeze finds the ice already there
-  if (S.frozen && !S.still && a < FROST_MS) {
-    const [x, y] = place(L, wave);
-    const r = Math.hypot(L.W, L.H) * out3(a / FROST_MS);
-    g.circle(x, y, r + 14, WHITE);
-    g.circle(x, y, r, ICE);
-  } else g.rect(0, 0, L.W, L.H, ICE, part);
+  const grow = S.still ? 1 : S.frozen ? out3(part) : part;
+  const alpha = S.still || !S.frozen ? part : 1;
+  const left = x - w / 2;
+  const u = h / 40;
+  // Everything is drawn twice: first a little bigger in blue, then in its own colour.
+  const block = (more, colour) => g.line(left + h * 0.3, y, x + w / 2 - h * 0.3, y, (h + more) * grow, colour, alpha);
+  const icicles = (more, colour) => [[0.10, 0.62], [0.21, 1], [0.32, 0.5]].forEach(([at, long]) => {
+    const X = left + w * at;
+    for (let i = 0; i <= 8; i++) g.circle(X, y + h * 0.42 + room * long * grow * i / 8, (4.6 * (1 - i / 8) + 0.5) * u + more, colour, alpha);
+  });
+  const v = deep * grow;
+  const top = y - h * 0.42 * grow;
+  const snow = (more, colour) => {
+    g.line(left + h * 0.3, top, x + w / 2 - h * 0.3, top, 7 * v + more * 2, colour, alpha);
+    [[0.13, 5], [0.25, 7], [0.38, 5], [0.56, 7.5], [0.7, 5.5], [0.84, 6.5]]
+      .forEach(([at, r]) => g.circle(left + w * at, top, r * v + more, colour, alpha));
+  };
+  if (room) icicles(1.5, ICE_LINE);
+  block(3, ICE_LINE);
+  snow(1.5, ICE_LINE);
+  if (room) icicles(0, '#A5DFF3');
+  block(0, '#E4F7FD');
+  snow(0, WHITE);
+  if (room) [[14, -6, 9], [31, 10, 6], [11, 20, 6]].forEach(([dx, dy, r], i) => {
+    const turn = i + (S.still ? 0 : now / 2600);
+    snowflake(g, left - dx * u, y + dy * u, r * grow, turn, 4.5, WHITE, alpha);
+    snowflake(g, left - dx * u, y + dy * u, r * grow, turn, 2, ICE_LINE, alpha);
+  });
 }
 
 const UNDER = {

@@ -47,6 +47,8 @@ export function grid(W, H, top = 0, bottom = 0) {
   };
 }
 
+export const FROZEN = '#0B5F8F'; // the clock while Freeze holds it
+
 /** Blend two '#rrggbb' colours: k = 0 gives a, 1 gives b. */
 export function mix(a, b, k) {
   const part = (s, i) => parseInt(s.slice(i, i + 2), 16);

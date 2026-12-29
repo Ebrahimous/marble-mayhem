@@ -6,10 +6,10 @@
  */
 import { BURST_EVERY } from '../combo';
 import { COLS } from '../constants';
-import { FLAT, INK, PAPER, BLUSH, STRIP, WARN, mix } from '../look';
+import { FLAT, INK, PAPER, BLUSH, STRIP, WARN, FROZEN, mix } from '../look';
 import { mul, rotX, rotZ, roll, random, REST, RADIUS } from './roll';
 import { clamp, out3, smooth, POP_MS } from './scene';
-import { ice, under, over, flyingDouble } from './effects';
+import { cold, ice, icyClock, under, over, flyingDouble } from './effects';
 
 const WHITE = '#FFFFFF';
 export const STYLE = { surface: 0, symbol: 1, shape: 2 };
@@ -233,6 +233,7 @@ function spill(g, L, S, now, o) {
   over(g, L, S, now);
   flyingDouble(g, L, S, now, ground, STYLE[o.style], { x: (W - Math.min(W, 450)) / 2 + 50, y: L.top + 24 });
   flyingWild(g, L, S, now, ground, o, W / 2, mid);
+  if (o.clock) icyClock(g, S, now, o.clock);
 }
 
 // ── The big one ──────────────────────────────────────────────────────────────
@@ -345,10 +346,11 @@ function big(g, L, S, now, o) {
     const at = head - size;
     if (!gone) g.shadow(cx + 6 - size * 0.14, at + drop + 8 - size * 0.2, (size + 34) / 1.26, alpha);
     const ring = size + 9;
+    const ink = o.clock && S.frozen ? mix(INK, FROZEN, cold(S, now)) : o.warn ? WARN : INK;
     let half = Math.acos(Math.max(-1, Math.min(1, -at / ring)));
     if (ring * Math.sin(half) > cx) half = Math.asin(cx / ring);
-    g.arc(cx, at, ring, 8, 0, Math.PI, o.warn ? WARN : INK, (o.warn ? 0.35 : 0.16) * alpha);
-    if (o.ring > 0.004) g.arc(cx, at, ring, 8, Math.PI / 2 + half * (1 - o.ring), half * o.ring, o.warn ? WARN : INK, alpha);
+    g.arc(cx, at, ring, 8, 0, Math.PI, ink, (o.warn ? 0.35 : 0.16) * alpha);
+    if (o.ring > 0.004) g.arc(cx, at, ring, 8, Math.PI / 2 + half * (1 - o.ring), half * o.ring, ink, alpha);
     if (!gone) g.marbles([{ x: cx, y: at + drop, r: size, c, big: true, alpha, m: mul(BIG_POSE, rotX(-turn * 1.1)) }], ground);
   };
   const turn = S.still ? 0 : S.turns - 1 + (e ? out3((now - popEnd(e)) / 200) : 1);
@@ -408,6 +410,7 @@ function big(g, L, S, now, o) {
     g.marbles(list, ground);
   }
   flyingWild(g, L, S, now, ground, o, cx, head);
+  if (o.clock) icyClock(g, S, now, o.clock);
 }
 
 export const GROUND = { spill: PAPER, big: BLUSH };

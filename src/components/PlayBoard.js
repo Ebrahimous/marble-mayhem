@@ -12,7 +12,7 @@ import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from
 import { COLS, ROWS, MAIN_ROW } from '../constants';
 import { BURST_EVERY } from '../combo';
 import { BOOM_COST } from '../game';
-import { INK, WARN, TRACK, DISPLAY, BODY, grid } from '../look';
+import { INK, WARN, FROZEN, TRACK, DISPLAY, BODY, grid } from '../look';
 import { createPainter } from '../board/painter';
 import { Scene } from '../board/scene';
 import { drawLook, rowLabel, costLabel, bigText, GROUND, STYLE } from '../board/looks';
@@ -102,10 +102,12 @@ export default function PlayBoard({
   const headline = useRef(null);   // the words on the big marble
   const painter = useRef(null);
   const view = useRef({});
-  const warn = !relax && timeLeft <= 10;
+  const icy = frozen > 0;
+  const warn = !relax && !icy && timeLeft <= 10;
   view.current = {
     L, look, frozen, column, warn, ring: relax ? levelPart : timeLeft / 60,
     style: choices.powerStyle, help: choices.strongShapes === 'true', score: number(score),
+    time: relax ? '' : clock(timeLeft),
   };
 
   const kick = useRef(() => {});
@@ -153,6 +155,9 @@ export default function PlayBoard({
         drawLook(v.look, g, v.L, S, now, {
           style: v.style, help: v.help, ring, warn: v.warn, column: v.column, light: scale < 2 && window.devicePixelRatio >= 2,
           scoreHalf: v.look === 'big' ? widthOf(v.score, Math.min(40, (v.L.head - v.L.top) / 2)) / 2 : 0,
+          clock: mode !== 'mayhem' || (!S.frozen && now - S.frozeAt > 500) ? null : v.look === 'big'
+            ? { x: v.L.W / 2, y: v.L.head - (v.L.H < 700 ? 15 : 16), w: 122, h: v.L.H < 700 ? 18 : 24, room: 0, deep: v.L.H < 700 ? 0.15 : 0.75 } // thin snow: the score is close
+            : { x: (v.L.W + Math.min(v.L.W, 450)) / 2 - 16 - widthOf(v.time, 35) / 2, y: v.L.top + 24, w: widthOf(v.time, 35) + 16, h: 34, room: 22 },
         });
         g.end();
       }
@@ -341,8 +346,8 @@ export default function PlayBoard({
               </>
             ) : (
               <>
-                <Text style={[styles.figures, warn && { color: WARN }]}>{clock(timeLeft)}</Text>
-                <Text style={styles.small}>{timeWords}</Text>
+                <Text style={[styles.figures, (warn || icy) && { color: icy ? FROZEN : WARN }]}>{clock(timeLeft)}</Text>
+                <Text style={[styles.small, icy && { color: FROZEN }]}>{timeWords}</Text>
               </>
             )}
           </View>
@@ -352,7 +357,7 @@ export default function PlayBoard({
           <View style={{ position: 'absolute', top: L.top + (L.head - L.top) * 0.37 - headSize * 0.7 }}>
             <Score value={score} pay={pay} still={still} style={[styles.onMarble, { fontSize: headSize, lineHeight: headSize * 1.4 }]} />
           </View>
-          <Text style={[styles.onMarble, styles.underScore, warn && [styles.lastSeconds, L.H < 700 && { fontSize: 18, lineHeight: 20 }]]}>
+          <Text style={[styles.onMarble, styles.underScore, warn && [styles.lastSeconds, L.H < 700 && { fontSize: 18, lineHeight: 20 }], icy && { color: FROZEN }]}>
             {relax ? `Level ${level}` : `${clock(timeLeft)} ${frozen > 0 ? 'frozen' : 'left'}`}
           </Text>
         </View>
