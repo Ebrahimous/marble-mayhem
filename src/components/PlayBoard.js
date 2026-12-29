@@ -15,6 +15,7 @@ import { INK, NOTE, WARN, TRACK, DISPLAY, BODY, grid } from '../look';
 import { createPainter } from '../board/painter';
 import { Scene } from '../board/scene';
 import { drawLook, rowLabel, bigText, GROUND } from '../board/looks';
+import * as sfx from '../sounds';
 import Icon from './Icon';
 
 const TAP_THRESHOLD = 10; // px: a press that moves less is a tap
@@ -110,7 +111,7 @@ export default function PlayBoard({
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block';
     host.current.appendChild(canvas);
-    const g = createPainter(canvas);
+    const g = createPainter(canvas, mode === 'mayhem');
     painter.current = g;
     let frame = 0;
     let last = 0;
@@ -118,8 +119,8 @@ export default function PlayBoard({
     let halo = '';
     // Sharp enough for a 3x screen; softer only if this device cannot keep up.
     let scale = Math.min(window.devicePixelRatio || 1, 3);
-    let slow = 0;
-    let fine = 0;
+    let gaps = [];
+    let tried = null;              // { scale, mean } before the last change
 
     const draw = () => {
       frame = 0;
@@ -128,10 +129,17 @@ export default function PlayBoard({
       const v = view.current;
       const gap = now - last;
       if (last && gap < 100) {
-        if (gap > 21) slow++; else fine++;
-        if (slow + fine >= 60) {
-          if (slow > 20 && scale > 1) scale = scale > 2 ? 2 : Math.max(1, scale - 0.5);
-          slow = fine = 0;
+        gaps.push(gap);
+        if (gaps.length >= 60) {
+          const mean = gaps.reduce((a, b) => a + b) / gaps.length;
+          if (tried && mean > tried.mean * 0.85) { // no help: the screen itself is slow, as in battery saving
+            scale = tried.scale;
+            tried = { scale, mean: 0, done: true };
+          } else if (!tried?.done && scale > 1 && gaps.filter(ms => ms > 21).length > 20) {
+            tried = { scale, mean };
+            scale = scale > 2 ? 2 : Math.max(1, scale - 0.5);
+          } else if (!tried?.done) tried = null;
+          gaps = [];
         }
       }
       S.tidy(now);
@@ -177,7 +185,7 @@ export default function PlayBoard({
     let open = true;
     document.fonts?.load(`20px ${DISPLAY}`).catch(() => {}).then(() => {
       if (!open) return;
-      if (mode === 'mayhem') g.loadPowerUps();
+      g.drawSymbols();
       kick.current();
     });
     kick.current();
@@ -194,11 +202,13 @@ export default function PlayBoard({
   // ── Telling the scene what happened ────────────────────────────────────────
   useLayoutEffect(() => {
     const now = performance.now();
-    scene.current.show({ board, move, kind, ms: moveMs, event: event && { ...event, gives: mode === 'mayhem' } }, now);
+    scene.current.stopped = paused || gameOver;
+    const edges = scene.current.show({ board, move, kind, ms: moveMs, event: event && { ...event, gives: mode === 'mayhem' } }, now);
     scene.current.setPowerUps(powerUps, now);
     if (frozen) scene.current.ticking = false;
+    edges.forEach(side => sfx.playSpawn(side));
     kick.current();
-  }, [board, move, kind, event, powerUps, !!frozen]);
+  }, [board, move, kind, event, powerUps, !!frozen, paused, gameOver]);
   useLayoutEffect(() => {
     if (comboOver) scene.current.endCombo(performance.now());
     kick.current();
@@ -281,7 +291,10 @@ export default function PlayBoard({
   ].filter(Boolean).join(' · ');
   const low = height < 700;
   const barWidth = low ? 142 : 170;
-  const pay = `${event?.burst ? event.id : ''}/${comboOver?.id ?? ''}`;
+  const paid = useRef({ burst: 0, end: 0 }); // the last burst and combo end that paid something
+  if (event?.burst) paid.current.burst = event.id;
+  if (comboOver?.extra) paid.current.end = comboOver.id;
+  const pay = `${paid.current.burst}/${paid.current.end}`;
 
   // ── Score and time ─────────────────────────────────────────────────────────
   const side = Math.max(0, (width - 450) / 2);

@@ -37,14 +37,6 @@ import * as sfx from '../sounds';
 import * as haptics from '../haptics';
 import { scoreQualifies, saveScore } from '../firebase';
 
-// Format whole seconds as M:SS for the Time Attack countdown
-function formatTime(sec) {
-  const s = Math.max(0, sec ?? 0);
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${String(r).padStart(2, '0')}`;
-}
-
 // ── Ball fall/clear animation ─────────────────────────────────────────────────
 
 const FALL_DURATION    = SLIDE_MS; // ms — slide into new position (the drag release uses it too)
@@ -1695,6 +1687,10 @@ export default function GameScreen({ navigation, route }) {
     onEnd: match => dispatch({ type: 'COMBO_END', match }),
   });
 
+  // If time runs out during a chain, the combo ends on screen after its last step.
+  const comboOver = useRef(null);
+  if (!chain.playing) comboOver.current = state.comboOver;
+
   // ── Score pop animation ───────────────────────────────────────────────────────
   const scorePop = useRef(new Animated.Value(1)).current;
   const prevScoreRef = useRef(0);
@@ -1777,7 +1773,7 @@ export default function GameScreen({ navigation, route }) {
           moveMs={chain.moveMs}
           event={chain.event}
           powerUps={shownPowerUps}
-          comboOver={state.comboOver}
+          comboOver={comboOver.current}
           score={shownScore}
           timeLeft={timeLeft}
           frozen={freezeLeft}
