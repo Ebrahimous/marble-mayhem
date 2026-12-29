@@ -34,6 +34,7 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 - `src/playback.js`: timing for playing a chain back step by step. The reducer's result is already final; this only affects drawing.
 - `src/look.js`: colours, fonts and the layout of the new design; `docs/art/style-guide.md` explains them.
 - `src/settings.js`: the saved choices: board look (Spill or The big one), power-up style, stronger shapes.
+- `src/board/spill.js`: the paint puddles of the menu, and the flood when a mode opens (timed in `MenuScreen.js`).
 - `src/board/`: the marbles of RELAX, TIME BLAST, Daily and TIME ATTACK, on one WebGL canvas. `scene.js` knows where every marble is, `looks.js` draws the two looks, `effects.js` draws what each power-up does, `painter.js` and `marbleShader.js` put them on the canvas.
 - `src/components/PlayBoard.js`: that canvas with the score, buttons and touch controls.
 - `src/screens/GameScreen.js`: the game screen, timers, keyboard and saving. `src/useChainPlayback.js` plays a move step by step; `src/components/GameScreens.js` is pause, leave and game over. The old board (`BoardWithControls`, `useBallAnimations`) is only for the hidden modes.

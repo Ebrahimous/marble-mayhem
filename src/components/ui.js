@@ -11,12 +11,13 @@ import Icon from './Icon';
 /** Does `fn` with the sound of a button. */
 export const click = fn => () => { sfx.playClick(); fn(); };
 
-/** A still picture. paint(g) uses the calls of board/painter.js. */
-export function Painting({ width, height, ground, paint, style }) {
-  const canvas = useRef(null);
+/** A still picture. paint(g) uses the calls of board/painter.js; for compose see board/still.js. */
+export function Painting({ width, height, ground, paint, compose, canvasRef, style }) {
+  const own = useRef(null);
+  const canvas = canvasRef ?? own;
   const drawing = useRef(null);
   const job = useRef(null);
-  job.current = { width, height, ground, paint };
+  job.current = { width, height, ground, paint, compose };
   useEffect(() => {
     drawing.current = picture(canvas.current, () => job.current);
     return drawing.current.stop;

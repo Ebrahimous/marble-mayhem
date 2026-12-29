@@ -1,7 +1,7 @@
 /**
  * MenuScreen.js: the first screen. Every mode is on it, one tap away.
  */
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +11,7 @@ import { AI_DELAY } from '../constants';
 import { DAILY_KEY, DAILY_MOVES, dayOf, readDaily } from '../daily';
 import { INK, PAPER, FLAT, DISPLAY, BODY } from '../look';
 import { pose, random } from '../board/roll';
+import { drawFlood, drawPuddle } from '../board/spill';
 import Icon from '../components/Icon';
 import TutorialModal from '../components/TutorialModal';
 import { Button, Painting, Segments, click } from '../components/ui';
@@ -25,9 +26,9 @@ const LOWEST = 520; // below this height everything shrinks together
 
 /**
  * Where everything is, for any screen. The three modes are rows that share the
- * height between the title and the difficulty switch, with their marble left,
- * right and left. Behind them lie three big pools of colour that run off the
- * screen. On a low screen, as a folded phone, the title is one line.
+ * height between the title and the difficulty switch, each in its own puddle of
+ * paint, with the marble left, right and left. The puddles run off a phone's
+ * screen, right, left and right. On a low screen the title is one line.
  */
 function layout(W, H, insets) {
   const room = H - insets.top - insets.bottom;
@@ -36,57 +37,149 @@ function layout(W, H, insets) {
   const big = W >= 390 && h >= 708;
   const line = h < 610;
   const w = Math.min(W / k, line ? 440 : big ? 400 : 360);
-  const x = (W - w * k) / 2;
-  const from = line ? 68 : big ? 140 : 118;
-  const to = h - 112;                          // the top of the switch
-  const pitch = Math.min(big ? 164 : 140, (to - from) / 3);
-  const r = pitch * 0.39;
+  const from = line ? 74 : big ? 144 : 122;
+  const to = h - 116;                          // a little above the switch
+  const pitch = Math.min(big ? 172 : 148, (to - from) / 3);
+  const r = pitch * 0.33;
   const first = from + (to - from - 3 * pitch) / 2 + pitch / 2;
-  const left = w * (big ? 0.1 : 0.07) + r;     // the marbles of Time Blast and Daily
-  const buttons = 22 + (big ? 214 : 197);      // where the two Relax buttons end
-  const right = Math.max(w - r - 20, buttons + 8 + r);
-  const side = x / k;                          // paper beside the column, on a wide screen
-  const pools = [[2, 1.15], [0, 1.3], [1, 1.15]].map(([n, size]) => { // Daily at the back, Relax in front
-    const edge = n === 1 ? buttons + 10 : w * 0.3; // where the pool begins
-    const reach = side + (n === 1 ? edge : w - edge) + 24;
-    const R = pitch * Math.max(size, Math.min(1.5, reach / 2 / pitch));
-    return { n, r: R, x: n === 1 ? edge - R : edge + R, y: Math.min(first + n * pitch, to + 48 - R) }; // above the links
-  });
+  const left = (big ? 40 : 30) + r;            // the marbles of Time Blast and Daily
+  const right = Math.max(w - r - (big ? 38 : 28), 22 + (big ? 214 : 197) + 8 + r); // clear of the two Relax buttons
   const free = w - 30 - Math.min(36, W * 0.088) * 9.5; // beside a title of one line
-  const extra = line ? { r: Math.min(38, free), x: w, y: 34 } : { r: big ? 46 : 38, x: w - 28, y: big ? 56 : 44 };
+  const extra = line ? { r: Math.min(38, free), x: w, y: 30 } : { r: big ? 46 : 38, x: w - 28, y: big ? 56 : 44 };
   return {
-    big, line, w, h, k, x, r, pools, extra, row: pitch - 6, words: left + r + 20,
-    y: insets.top + (room - h * k) / 2,
-    rows: [0, 1, 2].map(n => ({ mid: first + n * pitch, marble: n === 1 ? right : left })),
+    big, line, w, h, k, r, extra, row: pitch - 8, words: left + r + 18,
+    x: (W - w * k) / 2, y: insets.top + (room - h * k) / 2,
+    rows: [0, 1, 2].map((n) => {
+      const mid = first + n * pitch;
+      const [a, b] = n === 1 ? [-44, Math.max(w - 8, right + r + 12)] : [14, w + 44]; // the ends of the puddle
+      return { mid, marble: n === 1 ? right : left, pool: { x: (a + b) / 2, y: mid, rx: (b - a) / 2, ry: pitch * 0.47 } };
+    }),
   };
 }
 
 const COLOURS = [3, 2, 1]; // amber, green and blue
-function background(L) {
-  return (g) => {
-    const rand = random(5);
-    const at = (x, y) => [L.x + x * L.k, L.y + y * L.k];
-    L.pools.forEach(q => g.circle(...at(q.x, q.y), q.r * L.k, FLAT[COLOURS[q.n]]));
-    const marble = (mx, my, r, colour) => {
-      const [x, y] = at(mx, my);
-      return { x, y, r: r * L.k, c: colour, m: pose(rand) };
-    };
-    const list = L.rows.map((q, i) => marble(q.marble, q.mid, L.r, COLOURS[i]));
-    list.push(marble(L.extra.x, L.extra.y, L.extra.r, 0)); // a red one looks in at the corner
-    list.forEach(q => g.shadow(q.x, q.y, q.r));
-    g.marbles(list, PAPER);
+// bulges: angle, length, width. runs: where, which way, length, bead. drops: where, how far, size.
+const PUDDLES = [{
+  waves: 1,
+  bulges: [[-0.95, 0.62, 0.42], [2.55, 0.16, 0.3]],
+  runs: [[2.35, 2.0, 0.34, 0.1], [-2.55, -2.5, 0.22, 0.085]],
+  drops: [[2.75, 0.2, 0.09], [-2.2, 0.2, 0.05], [-1.98, 0.14, 0.07], [2.2, 0.5, 0.045]],
+  shine: [-2.75, -2.1],
+}, {
+  waves: 1.4,
+  bulges: [[-2.35, 0.3, 0.4], [2.2, 0.26, 0.4], [0.15, 0.1, 0.4]],
+  runs: [[0.62, 0.75, 0.26, 0.1], [-0.55, -0.75, 0.2, 0.08]],
+  drops: [[0.3, 0.14, 0.06], [0.85, 0.34, 0.085], [-0.85, 0.24, 0.06]],
+  shine: [-1.75, -1.25],
+}, {
+  waves: 2.1,
+  bulges: [[0.95, 0.42, 0.42], [-0.8, 0.22, 0.35], [2.7, 0.1, 0.3]],
+  runs: [[2.25, 1.9, 0.3, 0.1], [-2.6, -2.7, 0.2, 0.085]],
+  drops: [[2.6, 0.24, 0.09], [-2.2, 0.16, 0.055]],
+  shine: [-2.75, -2.1],
+}];
+
+/** From the layout to the screen. */
+const place = (L, { x, y, ...sizes }) => ({
+  x: L.x + x * L.k, y: L.y + y * L.k, ...Object.fromEntries(Object.entries(sizes).map(([n, v]) => [n, v * L.k])),
+});
+
+/** The marbles of the menu; the last is a red one that looks in at the corner. */
+function marbles(L) {
+  const rand = random(5);
+  return [...L.rows.map((q, i) => ({ x: q.marble, y: q.mid, r: L.r, c: COLOURS[i] })), { ...L.extra, c: 0 }]
+    .map(({ c, ...q }) => ({ ...place(L, q), c, m: pose(rand) }));
+}
+
+/** One marble out of a picture of them, with its shadow. */
+function putMarble(c, picture, q, W) {
+  const s = picture.width / W;
+  const glow = c.createRadialGradient(q.x + q.r * 0.14, q.y + q.r * 0.2, q.r * 0.7, q.x + q.r * 0.14, q.y + q.r * 0.2, q.r * 1.26);
+  glow.addColorStop(0, 'rgba(52,34,30,0.42)');
+  glow.addColorStop(1, 'rgba(52,34,30,0)');
+  c.fillStyle = glow;
+  c.fillRect(q.x - q.r * 1.3, q.y - q.r * 1.3, q.r * 3, q.r * 3);
+  c.save();
+  c.beginPath(); c.arc(q.x, q.y, q.r - 0.5, 0, 7); c.clip();
+  const d = q.r + 1;
+  c.drawImage(picture, (q.x - d) * s, (q.y - d) * s, d * 2 * s, d * 2 * s, q.x - d, q.y - d, d * 2, d * 2);
+  c.restore();
+}
+
+const FLOOD_MS = 360;
+const lessMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * The paint of mode i runs over the whole screen, then `go` opens the game under
+ * a sheet of the same colour, which fades away. Without motion it opens at once.
+ */
+function flood(canvas, picture, L, W, H, i, go, done) {
+  if (lessMotion()) { go(); setTimeout(done, 500); return; } // a second tap does nothing
+  const colour = FLAT[COLOURS[i]];
+  const c = canvas.getContext('2d');
+  const s = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(W * s);
+  canvas.height = Math.round(H * s);
+  c.scale(s, s);
+  const pool = place(L, L.rows[i].pool);
+  const marble = marbles(L)[i];
+  const sheet = document.createElement('div');
+  sheet.style.cssText = `position:fixed;inset:0;z-index:50;background:${colour};opacity:0;transition:opacity 110ms linear`;
+  document.body.appendChild(sheet);
+  let over = false;
+  const open = async () => {
+    if (over) return;
+    over = true;
+    sheet.style.transition = 'none';
+    sheet.style.opacity = 1;
+    try { await go(); } finally {
+      setTimeout(() => { // the game has drawn itself by now
+        sheet.style.transition = 'opacity 220ms ease-out';
+        sheet.style.opacity = 0;
+        setTimeout(() => { sheet.remove(); done(); }, 240);
+      }, 80);
+    }
   };
+  let start = 0; // counts from the first frame on the screen
+  const frame = () => {
+    if (over) return;
+    const now = performance.now();
+    const u = start ? (now - start) / FLOOD_MS : 0;
+    start = start || now;
+    drawFlood(c, PUDDLES[i], pool, colour, W, H, u);
+    putMarble(c, picture, marble, W);
+    if (u > 0.74) sheet.style.opacity = 1;
+    if (u < 1) requestAnimationFrame(frame); else open();
+  };
+  frame();
+  setTimeout(open, FLOOD_MS + 400); // a hidden page draws no frames
 }
 
 export default function MenuScreen({ navigation }) {
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const L = layout(W, H, insets);
+  const L = useMemo(() => layout(W, H, insets), [W, H, insets]);
+  const picture = useRef(null);
+  // Painted once for a size: the flood must not wait for it.
+  const painting = useMemo(() => (
+    <Painting
+      canvasRef={picture} width={W} height={H} paint={g => g.marbles(marbles(L), PAPER)}
+      compose={(c, made) => {
+        c.fillStyle = PAPER;
+        c.fillRect(0, 0, W, H);
+        L.rows.forEach((q, i) => drawPuddle(c, PUDDLES[i], place(L, q.pool), FLAT[COLOURS[i]], c.canvas.width / W));
+        marbles(L).forEach(q => putMarble(c, made, q, W));
+      }}
+    />
+  ), [L, W, H]);
   const [best, setBest] = useState({}); // for each mode
   const [ballCount, setBallCount] = useState(5);
   const [saved, setSaved] = useState(null);   // the RELAX game to go on with
   const [daily, setDaily] = useState(null);   // today's Daily Challenge, once started
   const [showHelp, setHelp] = useState(false);
+  const [chosen, setChosen] = useState(null); // the mode whose paint is running over the screen
+  const cover = useRef(null);
+  const busy = useRef(false);
 
   useEffect(() => {
     AsyncStorage.getItem('ballCount').then(v => v && setBallCount(parseInt(v, 10)));
@@ -111,6 +204,18 @@ export default function MenuScreen({ navigation }) {
   }, [read]);
 
   const play = (mode, extra) => navigation.navigate('Game', { mode, ballCount, ...extra });
+  /** Open a mode through its paint. */
+  const enter = (i, go) => {
+    if (busy.current) return;
+    busy.current = true;
+    setChosen(i);
+    flood(cover.current, picture.current, L, W, H, i, go, () => {
+      busy.current = false;
+      setChosen(null);
+      if (cover.current) cover.current.width = 0;
+    });
+  };
+  const resume = () => play('relax', { resumeData: saved });
   const newRelax = () => {
     AsyncStorage.removeItem(`savedRelaxGame_${ballCount}`).catch(() => {});
     play('relax');
@@ -123,15 +228,16 @@ export default function MenuScreen({ navigation }) {
 
   const name = [styles.name, !L.big && { fontSize: 29, lineHeight: 31 }];
   const note = [styles.note, !L.big && { fontSize: 16, lineHeight: 19, marginTop: 3 }];
+  const hide = i => ({ opacity: chosen === null || chosen === i ? 1 : 0, transitionProperty: 'opacity', transitionDuration: '140ms' });
   const row = (i) => {
     const q = L.rows[i];
     const left = i === 1;
-    return { top: q.mid - L.row / 2, height: L.row, left: left ? 22 : L.words, right: left ? L.w * 0.3 : 0 };
+    return { top: q.mid - L.row / 2, height: L.row, left: left ? 22 : L.words, right: left ? L.w * 0.3 : 0, ...hide(i) };
   };
-  /** The whole row is the button, its marble included. */
+  /** The whole puddle is the button. */
   const Mode = (i, title, text, onPress) => (
     <TouchableOpacity
-      style={[styles.row, { ...row(i), left: 8, paddingLeft: row(i).left - 8 }]} onPress={click(onPress)}
+      style={[styles.row, { ...row(i), left: 8, paddingLeft: row(i).left - 8 }]} onPress={click(() => enter(i, onPress))}
       accessibilityRole="button" accessibilityLabel={`${title.replace('\n', ' ')}. ${text}`}
     >
       <Text style={name}>{title}</Text>
@@ -144,25 +250,30 @@ export default function MenuScreen({ navigation }) {
   return (
     <View style={{ flex: 1, backgroundColor: PAPER, overflow: 'hidden' }}>
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Painting width={W} height={H} paint={background(L)} />
+        {painting}
+        <canvas ref={cover} width={0} height={0} aria-hidden="true" style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }} />
       </View>
       <View style={{ position: 'absolute', left: L.x, top: L.y, width: L.w, height: L.h, transform: [{ scale: L.k }], transformOrigin: '0% 0%' }}>
-        <Text style={[styles.title, !L.big && styles.titleSmall, L.line && styles.titleLine]} accessibilityRole="header">
+        <Text style={[styles.title, !L.big && styles.titleSmall, L.line && styles.titleLine, hide()]} accessibilityRole="header">
           {L.line ? 'Marble\u00a0Mayhem' : 'Marble\nMayhem'}
         </Text>
         {best.mayhem > 0 && (
-          <Text style={[styles.best, { top: L.line ? 45 : L.big ? 110 : 94 }]}>Time Blast best <Text style={{ fontWeight: '700' }}>{number(best.mayhem)}</Text></Text>
+          <Text style={[styles.best, hide(), { top: L.line ? 45 : L.big ? 110 : 94 }]}>Time Blast best <Text style={{ fontWeight: '700' }}>{number(best.mayhem)}</Text></Text>
         )}
 
         {Mode(0, 'Time\nBlast', '1 minute, power-ups', () => play('mayhem'))}
 
-        <View style={[styles.row, row(1)]}>
+        <TouchableOpacity
+          style={[styles.row, { ...row(1), left: 0, right: 0 }]} activeOpacity={1} tabIndex={-1} aria-hidden
+          onPress={click(() => enter(1, saved ? resume : newRelax))}
+        />
+        <View style={[styles.row, row(1)]} pointerEvents="box-none">
           <Text style={name}>Relax</Text>
           <Text style={note}>No timer{best.relax > 0 ? `, best ${number(best.relax)}` : ''}</Text>
           <View style={[styles.pair, { marginTop: L.big ? 12 : 8 }]}>
-            {saved && <Button label="Resume" tight={!L.big} onPress={() => play('relax', { resumeData: saved })} accessibilityLabel="Resume Relax" />}
+            {saved && <Button label="Resume" tight={!L.big} onPress={() => enter(1, resume)} accessibilityLabel="Resume Relax" />}
             <Button
-              label={saved ? 'New game' : 'Play'} outline={!!saved} tight={!L.big && !!saved} onPress={newRelax}
+              label={saved ? 'New game' : 'Play'} outline={!!saved} tight={!L.big && !!saved} onPress={() => enter(1, newRelax)}
               accessibilityLabel={saved ? 'New Relax game' : 'Play Relax'}
             />
           </View>
@@ -171,10 +282,10 @@ export default function MenuScreen({ navigation }) {
         {Mode(2, 'Daily', dailyWords, playDaily)}
 
         <Segments
-          label="Difficulty" plain options={[[5, 'Easy'], [6, 'Hard']]} value={ballCount} style={styles.difficulty}
+          label="Difficulty" plain options={[[5, 'Easy'], [6, 'Hard']]} value={ballCount} style={[styles.difficulty, hide()]}
           onPick={(n) => { setBallCount(n); AsyncStorage.setItem('ballCount', String(n)).catch(() => {}); }}
         />
-        <View style={styles.foot}>
+        <View style={[styles.foot, hide()]}>
           {[['board', 'Leaderboard', () => navigation.navigate('Leaderboard')], ['help', 'How to play', () => setHelp(true)],
             ['settings', 'Settings', () => navigation.navigate('Settings')]].map(([icon, label, go]) => (
               <TouchableOpacity key={label} style={styles.link} onPress={click(go)} accessibilityRole="button" accessibilityLabel={label}>
