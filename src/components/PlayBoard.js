@@ -13,7 +13,7 @@ import { COLS, ROWS, MAIN_ROW } from '../constants';
 import { BURST_EVERY } from '../combo';
 import { BOOM_COST } from '../game';
 import { DAILY_MOVES } from '../daily';
-import { INK, WARN, FROZEN, TRACK, DISPLAY, BODY, grid } from '../look';
+import { INK, PAPER, WARN, FROZEN, TRACK, DISPLAY, BODY, grid } from '../look';
 import { createPainter } from '../board/painter';
 import { Scene } from '../board/scene';
 import { drawLook, rowLabel, costLabel, bigText, GROUND, STYLE } from '../board/looks';
@@ -191,6 +191,13 @@ export default function PlayBoard({
       g.canvas.remove();
     };
   }, []);
+
+  // Some phones show a strip of the page itself under the game: same colour.
+  const covered = paused || gameOver;
+  useEffect(() => {
+    document.body.style.background = covered ? PAPER : GROUND[look];
+    return () => { document.body.style.background = PAPER; };
+  }, [look, covered]);
 
   // ── Telling the scene what happened ────────────────────────────────────────
   useLayoutEffect(() => {
