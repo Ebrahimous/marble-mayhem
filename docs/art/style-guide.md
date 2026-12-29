@@ -78,7 +78,7 @@ buttonsY = min(H - bar - 44, boardY + 9p + 16)
 | Mode names | Dela | 35 (29) |
 | Score and time in Spill | Dela | 35 |
 | Score in The big one | Dela | half the header, at most 40 |
-| "Combo 3", "+30" in the row | Dela | 0.72 `p`, shrinks to fit the matched marbles |
+| "Combo 3", "+30" in the row | Dela | 0.72 `p`; "+60" 0.95 `p`; "+100" 1.06 `p`. All shrink to fit the matched marbles |
 | Page headings | Dela | 26 |
 | Row names, buttons | Familjen Grotesk 700 | 16-17 |
 | Notes | Familjen 400 | 14 at least |
@@ -124,11 +124,36 @@ One word for players: **Combo**. Never "Chain" or "Streak". The rules and the nu
 | Size at step `s` | Flood radius `full x (0.34 + 0.54 f)`. `full` = from the row centre to the farthest corner. | `r = r0 (1.12 + 1.18 f^1.3)`, `r0 = round(88 + h/2)`. Largest: 2.3 `r0`. |
 | Colour | Newest match: inner 78% of the radius, 100% for 80 ms, then 55% within 200 ms. Match before: the rest, 30%. Never more than two colours. | The newest match's colour, on the marble only |
 | Moves | 340 ms, ease-out cubic. Starts at the matched marbles, centres in 500 ms. | 200 ms from the end of the pop, turning 63 degrees |
-| How far to go | The paper that is left | One small marble per match rests inside the lower edge, left and right in turn: radius 0.11 `p` (6 to 8 px), 1.5 px white rim, first one 16 px from the score, then at most 26 px apart |
-| Match of 4, 5 | 6 or 12 white drops, 400 ms, within 3.2 cells | Overshoot 4% or 6% (2% for a match of 3) |
+| How far to go | The paper that is left | One small marble per match rests inside the lower edge, left and right in turn: radius 0.11 `p` (6 to 8 px), 1.5 px white rim, first one 16 px from the score, then at most 26 px apart. A match of 4 leaves one 1.3 times as big, a 5 one 1.6 times. |
 | Last two steps | The edge breathes 1.2%, once in 900 ms | The marble breathes 0.8%, once in 900 ms |
 
 At 55% the flood has less than half the colourfulness of a marble (17-36 against 63-81).
+
+**Matches of 3, 4 and 5.** Every match adds 1 to the combo; size changes only the moment. 0 = the pop. These effects run on their own clock, not scaled by `k`, and sit behind the board marbles. (The matched marbles' own beads in The big one still run over the board at 36%.) Colours are the flat colours; drops are white.
+
+| | 3 | 4 | 5 |
+|---|---|---|---|
+| Row label | `+30` first, then `Combo 3` | `+60`, always | `+100`, always |
+| Label look | 0.72 `p`, ink | 0.95 `p`, ink with a 6 px white outline | 1.06 `p`, same outline |
+| Pop | All together, 130 k | All together, 130 k | Middle first, next two at 35 k, outer two at 70 k; each takes 60 k. Total still 130 k. |
+| Row, both looks | Spill: nothing. The big one: the three emptied cells take the colour and fade in 500 ms. | The whole row, screen edge to edge, at 100% for 140 ms, gone at 450 ms | A wave, 1.7 `p` high, runs from the middle to both screen edges in 300 ms, with an 18 px white front and 6 px white edges above and below. From 330 ms it narrows to the row and fades, gone at 620 ms. |
+| Spill, drops | none | 8, radius 8-14 px, 1.2-2.6 cells, 30-480 ms | 16, radius 10-18 px, 1.6-4.2 cells, 30-590 ms |
+| The big one, small marbles in the matched colour | none | 8, radius 0.13-0.17 `p`, same path | 16, radius 0.16-0.21 `p`, same path |
+| The big one, overshoot | 2% | 4% | 6% |
+| Buzz, ms (Android) | `30` | `45` | `[30, 40, 90]` |
+| Shake | none | none | none |
+
+Drop sizes are for `p` = 71 and scale with `p`.
+
+- **One label, never two.** A 3 shows the combo in the row, because its points are the usual ones. A 4 or 5 shows its points in the row at any combo; the combo number is already in the status line.
+- **`+` is what this match added at once:** 60 or 100, doubled by x2 (`+120`, `+200`). Never the bank or the burst bonus. Careful: on a burst, `points` from `scoreCombo` already includes both, so take the match's points before they are added.
+- **A 4 at the left or right:** the label sits in the middle of the emptied cells. The flash still fills the whole row, and the fifth marble rests on top of it.
+- **Wild marbles:** the flash, drops, small marbles and the resting marble use the matched colour, never white or many colours. The size counts the wilds.
+- **Falling marbles:** exactly the same effects at any step. The label and pops follow `k`. A new match stops the older row effect; only one shows at a time. The buzz is by size, instead of today's double pulse for a chain.
+- **Relax:** the same, without x2.
+- **When it is also the burst (8th, 16th match): the burst wins.** Kept: the large `+60` or `+100` and the pop from the middle out. Skipped: the row flash or wave, the drops or small marbles, the bigger resting marble and its buzz. The burst's own colour, shake and buzz `[40, 40, 60, 40, 140]` play once. A 3 as the burst shows `Combo 8`.
+- **Strength:** a 5 lasts 620 ms in one band of the screen, with 16 drops. The burst lasts up to 900 ms over the whole screen, with about 60, a shake and a new ground.
+- **Reduced motion:** all five pop together. The flash (4) or the full-width 1.7 `p` band (5) fades in over 150 ms and out at the times above, without moving. The label appears at full size. No drops or small marbles. The bigger resting marble simply appears. The buzz has its own setting and stays.
 
 **The burst.** 0 = the pop of the last match. All of it is over by 900 ms, and it is behind the board marbles. The only thing that passes over them is the small wild marble.
 
@@ -166,6 +191,7 @@ A combo of 1 ends with the same movement, without words. After a burst with no n
 **Sound, for phase 5.**
 
 - Step: one short glass "tock", one note higher at each step.
+- Match of 4: the tock with a second note above it. Match of 5: five quick tocks from the middle out, then one longer ring.
 - Near the burst: the same tock with a soft held note under it for the last two steps, stopping when the combo ends.
 - Burst: a deep, soft pop, then a quick shower of small glass clicks, and one bright note when the wild marble lands.
 - End: two or three quick clicks going up into the score, never a falling sound.
@@ -196,19 +222,21 @@ Times come from `src/playback.js`; do not add others to the playback of falling 
 |---|---|---|
 | Swipe release | 220 ms | ease-out cubic, same as `SLIDE_EASING` |
 | Pause before a pop | 70 k | |
-| Pop | 130 k | grow to 110% in the first 35%, then shrink to 0 |
+| Pop | 130 k | grow to 110% in the first 35%, then shrink to 0. A match of 5 pops from the middle out inside the same time: starts at 0, 35 k, 70 k, each 60 k |
 | Fall | 220 k | starts slow, `u^1.7`, rolling |
 | Land | 90 k | |
-| Row label | from 30 ms after the pop to (130 + 190) k | grows from 70% in 70 ms |
+| Row label | from 30 ms after the pop to (130 + 190) k | grows from 70% in 70 ms. For a 4 or 5: from 60% to 108% and back to 100% in 150 ms; a 5 starts 60 k after the pop |
 | Combo steps, burst, end | section 6 | |
-| Row flash in The big one | 500 ms | fades evenly |
+| Row flash | 3 in The big one 500 ms, 4 450 ms, 5 620 ms | section 6 |
 | Buttons, toggles, new screens | 150 ms | ease-out |
 
 | Event | Level | Row label | Shake |
 |---|---|---|---|
-| Match of 3, 4, 5 | small, medium, large (section 6) | `+30` for the first match, then `Combo 2`, `Combo 3` | none |
-| Burst | peak, the biggest moment in the game | `Combo 8` | 5 px |
-| Bomb | large: Spill, drops from the bomb as for a match of 5; The big one, 5% swell | | 6 px |
+| Match of 3 | small | `+30` for the first match, then `Combo 2`, `Combo 3` | none |
+| Match of 4 | medium: row flash (section 6) | `+60` | none |
+| Match of 5 | large, about half a burst: row wave (section 6) | `+100` | none |
+| Burst | peak, the biggest moment in the game | `Combo 8`, or `+60`, `+100` | 5 px |
+| Bomb | large: the drops or small marbles of a match of 5, from the bomb, without the wave | | 6 px |
 | Lightning, colour bomb | medium: the marbles' own pop | | none |
 | Timed bomb goes off | end | game over screen | 8 px |
 
@@ -265,6 +293,7 @@ Spill's icon: a red marble on amber, blue and coral pools over paper. Full-bleed
 | Let big events look big | Shake for ordinary matches |
 | Keep what the player has built until the combo ends, then pay it out | Shrink it back with nothing to show |
 | Say Combo | Say Chain or Streak |
+| Show one label in the row | Show the combo and the points there together |
 | Draw one picture from one light | Mix flat stickers with wet marbles |
 
 ## 13. Cost and risk

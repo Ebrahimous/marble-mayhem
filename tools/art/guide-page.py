@@ -8,6 +8,8 @@ def phone(cap,k,extra=''): return f'<figure><figcaption>{cap}</figcaption><div c
 def ctl(s): return f'<p class="ctl">{s}</p>'
 def look(k,name,text): return f'''<section id="{k}"><div class="txt"><h2>{name}</h2>{text}</div><div class="phones">{phone('In play','play '+k,ctl(f'<button data-relax="{k}">Show Relax</button>'))}{phone('Combo clips','clip '+k+' A n6+900',ctl(f'<button data-play="{k} A" data-name="Combo to the burst">Combo to the burst</button><button data-play="{k} B" data-name="Ends at 5">Ends at 5</button>'))}</div></section>'''
 def strip(k,name): return f'<h3 class="txt" style="margin:28px 0 0">{name}</h3><div class="strip" tabindex="0" role="group" aria-label="{name}: key moments">'+''.join(phone(c,f'still {k} {m}') for c,m in MOMENTS)+'</div>'
+def sized(k,name): return phone(name+': 3, 4 and 5 in turn','size '+k+' C n3+150',ctl(f'<button data-play="{k} C" data-name="Play 3, 4, 5">Play 3, 4, 5</button>'))
+def sizestrip(k,name): return f'<h3 class="txt" style="margin:28px 0 0">{name}, 0.15 s after the pop starts</h3><div class="strip" tabindex="0" role="group" aria-label="{name}: 3, 4 and 5">'+''.join(phone(f'Match of {n+2}',f'still {k} C n{n}+150') for n in (1,2,3))+'</div>'
 def pw(v,name,text): return f'<figure><figcaption><b>{name}</b></figcaption><canvas class="sheet" data-sheet="{v}" role="img" aria-label="{name} power-ups"></canvas><div class="txt"><p>{text}</p></div></figure>'
 exec(rd('guide-text.py'))
 html=f'''<!doctype html>
@@ -19,6 +21,7 @@ html=f'''<!doctype html>
 <section id="shared"><div class="txt"><h2>Menu and Settings</h2>{SHARED}</div><div class="phones">{phone('Menu, for both looks','menu')}{phone('Settings','settings')}</div></section>
 {look('spill','Spill',SPILL)}{look('big','The big one',BIG)}
 <section id="combo"><div class="txt"><h2>Combo and burst</h2>{COMBO}</div>{strip('spill','Spill')}{strip('big','The big one')}</section>
+<section id="sizes"><div class="txt"><h2>Matches of 3, 4 and 5</h2>{SIZES}</div><div class="phones">{sized('spill','Spill')}{sized('big','The big one')}</div>{sizestrip('spill','Spill')}{sizestrip('big','The big one')}</section>
 <section id="power"><div class="txt"><h2>Power-ups</h2>{POWER}</div><div class="phones">{pw(1,'Symbol (default)',SYMBOL)}{pw(2,'Shape',SHAPE)}{pw(0,'Surface',SURFACE)}</div></section>
 <section id="icon"><div class="txt"><h2>App icon</h2>{ICON}<p class="icons"><canvas data-icon="180" style="width:160px;height:160px;border-radius:36px"></canvas><canvas data-icon="60" style="width:60px;height:60px;border-radius:14px"></canvas></p></div></section><p style="height:48px"></p></div>
 <script>{rd('marble.js')}</script><script>{rd('guide.js')}</script></body></html>
