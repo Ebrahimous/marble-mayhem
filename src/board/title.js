@@ -31,6 +31,38 @@ const BLOT = {
   shine: [-1.95, -1.6],
 };
 
+// The opening: the marble falls, bounces once and lies still, while its paint splashes out.
+export const OPENING_MS = 800;
+const LAND = 0.35;   // when it lands, and where the bounce ends, as parts of the whole
+const REST = 0.6;
+const BOUNCE = 0.28; // how high, in radii
+const part = (t, from, to) => Math.min(1, Math.max(0, (t - from) / (to - from)));
+
+/** At t, from 0 to 1. fall: how much of the fall is left. bounce: how high it is after that, in radii. splash: how far the paint is. */
+export function openingAt(t) {
+  const down = part(t, 0, LAND);
+  const up = part(t, LAND, REST);
+  return { fall: 1 - down * down, bounce: BOUNCE * 4 * up * (1 - up), splash: part(t, LAND, 1) };
+}
+
+/** The blot on its way out from under the marble; u goes from 0 to 1, and 1 is the blot itself. */
+export function blotAt(u) {
+  const whole = { shape: BLOT, x: O.x + 130, rx: 900, ry: 540 };
+  if (u >= 1) return whole;
+  const v = part(u, 0, 0.7) - 1;
+  const k = 1 + 2.4 * v ** 3 + 1.4 * v ** 2;    // a little too far, and back
+  const fly = 1 - (1 - part(u, 0, 0.8)) ** 3;   // the drops
+  const flow = 1 - (1 - part(u, 0.2, 1)) ** 2;  // the runs come last
+  return {
+    shape: {
+      ...BLOT,
+      runs: BLOT.runs.map(([a, turn, long, bead]) => [a, turn, long * flow, bead * flow]),
+      drops: BLOT.drops.map(([a, away, r]) => [a, away * fly, r * fly]),
+    },
+    x: O.x + 130 * k, rx: 900 * k, ry: 540 * k,
+  };
+}
+
 /** Where the marble goes, when the word starts at x and stands on the line y. */
 export const titleMarble = ({ x, y, size }) => ({ x: x + O.x * size / 1000, y: y - O.y * size / 1000, r: O.r * size / 1000 });
 
@@ -46,10 +78,14 @@ function run(path, { x, top, half, down, r }) { // the same way round as the let
   path.arc(x, end, r, 0, 2 * Math.PI, true);
 }
 
-/** Everything but the marble. scale: canvas px in one CSS px. runs: whether there is room for ink under the l. */
-export function drawTitle(c, { x, y, size }, scale, runs = true) {
+/** Everything but the marble. scale: canvas px in one CSS px. runs: whether there is room for ink under the l.
+ * splash: how far the blot is, in the opening. */
+export function drawTitle(c, { x, y, size }, scale, runs = true, splash = 1) {
   const e = size / 1000;
-  drawPuddle(c, BLOT, { x: x + (O.x + 130) * e, y: y - 350 * e, rx: 900 * e, ry: 540 * e }, FLAT[0], scale);
+  if (splash > 0) {
+    const blot = blotAt(splash);
+    drawPuddle(c, blot.shape, { x: x + blot.x * e, y: y - 350 * e, rx: blot.rx * e, ry: blot.ry * e }, FLAT[0], scale);
+  }
   const word = new Path2D();
   LETTERS.forEach(([at, d]) => word.addPath(new Path2D(d), new DOMMatrix([1, 0, 0, 1, at, 0])));
   if (runs) run(word, RUN);

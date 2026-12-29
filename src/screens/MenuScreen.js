@@ -12,7 +12,7 @@ import { DAILY_KEY, DAILY_MOVES, dayOf, readDaily } from '../daily';
 import { INK, PAPER, FLAT, DISPLAY, BODY } from '../look';
 import { pose, random } from '../board/roll';
 import { drawFlood, drawPuddle } from '../board/spill';
-import { drawTitle, titleMarble, WIDTH } from '../board/title';
+import { drawTitle, openingAt, OPENING_MS, titleMarble, WIDTH } from '../board/title';
 import Icon from '../components/Icon';
 import TutorialModal from '../components/TutorialModal';
 import { Button, Painting, Segments, click } from '../components/ui';
@@ -92,15 +92,19 @@ function marbles(L) {
     .map(({ c, ...q }) => ({ ...place(L, q), c, m: pose(rand) }));
 }
 
-/** One marble out of a picture of them, with its shadow. */
-function putMarble(c, picture, q, W) {
+/** One marble out of a picture of them, with its shadow. up: how high above its place it is. */
+function putMarble(c, picture, q, W, up = 0) {
   const s = picture.width / W;
   const glow = c.createRadialGradient(q.x + q.r * 0.14, q.y + q.r * 0.2, q.r * 0.7, q.x + q.r * 0.14, q.y + q.r * 0.2, q.r * 1.26);
   glow.addColorStop(0, 'rgba(52,34,30,0.42)');
   glow.addColorStop(1, 'rgba(52,34,30,0)');
+  c.save();
+  c.globalAlpha = Math.max(0, 1 - up / (q.r * 3));
   c.fillStyle = glow;
   c.fillRect(q.x - q.r * 1.3, q.y - q.r * 1.3, q.r * 3, q.r * 3);
+  c.restore();
   c.save();
+  c.translate(0, -up);
   c.beginPath(); c.arc(q.x, q.y, q.r - 0.5, 0, 7); c.clip();
   const d = q.r + 1;
   c.drawImage(picture, (q.x - d) * s, (q.y - d) * s, d * 2 * s, d * 2 * s, q.x - d, q.y - d, d * 2, d * 2);
@@ -109,6 +113,54 @@ function putMarble(c, picture, q, W) {
 
 const FLOOD_MS = 360;
 const lessMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/** The top of a picture, down to `height` canvas px. */
+function topOf(picture, height) {
+  const top = document.createElement('canvas');
+  top.width = picture.width;
+  top.height = height;
+  top.getContext('2d').drawImage(picture, 0, 0);
+  return top;
+}
+
+let opening = null; // what the opening is drawn from, while it plays
+let opened = false; // once in a launch
+
+/**
+ * The marble drops into the title. It plays on `canvas`, over the finished menu,
+ * and its last frame is that menu itself: the canvas is emptied.
+ * parts: { ground, made, L, W, H }, the menu without its title and the marbles.
+ * When the menu is painted again meanwhile, the new parts take over.
+ */
+function playOpening(canvas, parts) {
+  const first = !opening;
+  opening = parts;
+  let start = 0; // counts from the first frame on the screen
+  const draw = (t) => {
+    const { ground, made, L, W, H } = opening;
+    const red = marbles(L)[3];
+    const { fall, bounce, splash } = openingAt(t);
+    canvas.width = ground.width;
+    canvas.height = ground.height;
+    canvas.style.height = `${ground.height / ground.full * H}px`;
+    const c = canvas.getContext('2d');
+    c.drawImage(ground, 0, 0);
+    c.scale(ground.width / W, ground.full / H);
+    drawTitle(c, place(L, L.title), ground.width / W, !L.line, splash);
+    putMarble(c, made, red, W, fall * (red.y + red.r * 1.3) + bounce * red.r);
+  };
+  const frame = () => {
+    const now = performance.now();
+    start = start || now;
+    const t = (now - start) / OPENING_MS;
+    if (t >= 1) { opening = null; canvas.width = 0; return; }
+    draw(t);
+    requestAnimationFrame(frame);
+  };
+  if (!first) return;
+  draw(0); // at once, or the finished title would show for a moment
+  requestAnimationFrame(frame);
+}
 
 /**
  * The paint of mode i runs over the whole screen, then `go` opens the game under
@@ -161,6 +213,7 @@ export default function MenuScreen({ navigation }) {
   const insets = useSafeAreaInsets();
   const L = useMemo(() => layout(W, H, insets), [W, H, insets]);
   const picture = useRef(null);
+  const stage = useRef(null); // the opening plays here
   // Painted once for a size: the flood must not wait for it.
   const painting = useMemo(() => (
     <Painting
@@ -169,8 +222,16 @@ export default function MenuScreen({ navigation }) {
         c.fillStyle = PAPER;
         c.fillRect(0, 0, W, H);
         L.rows.forEach((q, i) => drawPuddle(c, PUDDLES[i], place(L, q.pool), FLAT[COLOURS[i]], c.canvas.width / W));
-        drawTitle(c, place(L, L.title), c.canvas.width / W, !L.line);
-        marbles(L).forEach(q => putMarble(c, made, q, W));
+        const [red, ...others] = marbles(L).reverse();
+        others.forEach(q => putMarble(c, made, q, W));
+        const title = place(L, L.title);
+        const plays = opening || (!opened && !lessMotion());
+        const top = Math.ceil((title.y + title.size) * c.canvas.height / H);
+        const ground = plays && Object.assign(topOf(c.canvas, top), { full: c.canvas.height });
+        drawTitle(c, title, c.canvas.width / W, !L.line);
+        putMarble(c, made, red, W);
+        opened = true;
+        if (plays) playOpening(stage.current, { ground, made: topOf(made, top), L, W, H });
       }}
     />
   ), [L, W, H]);
@@ -253,6 +314,7 @@ export default function MenuScreen({ navigation }) {
     <View style={{ flex: 1, backgroundColor: PAPER, overflow: 'hidden' }}>
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         {painting}
+        <canvas ref={stage} width={0} height={0} aria-hidden="true" style={{ position: 'absolute', left: 0, top: 0, width: W, height: 0 }} />
         <canvas ref={cover} width={0} height={0} aria-hidden="true" style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }} />
       </View>
       <View style={{ position: 'absolute', left: L.x, top: L.y, width: L.w, height: L.h, transform: [{ scale: L.k }], transformOrigin: '0% 0%' }}>
