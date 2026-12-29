@@ -16,7 +16,7 @@ See it live: `docs/art/style-guide.html`. Code to port: `tools/art/marble.js` (m
 | First board look: **Spill** | It matches the menu, so the first tap feels like one game. |
 | Power-ups: **Symbol** | Known symbols need no learning. |
 | Stronger shapes: **off** | The normal marble is calmer. |
-| App icon: **Spill's** | It matches the menu and the first board. |
+| App icon: **marble in a blot** | It shows the name, in the menu's paint. |
 | One display font: **Dela Gothic One**, also in The big one and in the numbers inside marbles | One voice in every screen. 0 KB extra; keeping Bagel Fat One would add 17 KB. |
 | Sixth colour: **ice** | The owner was told and has not objected. |
 
@@ -300,7 +300,7 @@ Buttons: 44 high at least, fully rounded, 18 px side padding. Main: ink with whi
 
 ## 11. App icon
 
-Spill's icon: a red marble on amber, blue and coral pools over paper. Full-bleed square, no text and no built-in corners. Export 180, 192 and 512 px. `tools/icon/make.js` draws all four. For the "maskable" version, use marble radius 26% in the middle, so it stays inside the round safe area. Set `background_color` and `theme_color` to `#F6F1E8`.
+A red marble in a blot of wet amber paint (`#FFC22E`) on blue (`#2F86FF` to `#0B57D0`): marble + blot. Full-bleed square, no text and no built-in corners. Export 180, 192 and 512 px. The "maskable" version is drawn at 74%, so the whole blot stays inside the round safe area. The browser tab gets a 48 px version, a little larger and without the loose drops. Set `background_color` and `theme_color` to `#F6F1E8`.
 
 ## 12. Do and don't
 
