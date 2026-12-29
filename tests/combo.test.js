@@ -31,13 +31,6 @@ test('a burst pays the bank and the bonus, and the combo goes on', () => {
   assert.equal(at16.steps.at(-1).burst, 2);
 });
 
-test('bombs do not add to the combo, but matches after them do', () => {
-  const { steps, combo } = scoreCombo([match(), { kind: 'bomb', points: 90 }, match()], 3, 0, 1);
-  assert.deepEqual(steps.map(s => s.combo), [4, 4, 5]);
-  assert.equal(combo, 5);
-  assert.equal(scoreCombo([match(), { kind: 'bomb', points: 90 }], BURST_EVERY - 1, 0, 1).bursts, 1, 'one burst, not two');
-});
-
 test('the x2 power-up doubles match points and extras, not the burst bonus', () => {
   const one = scoreCombo([match(100)], BURST_EVERY - 1, 0, 1).gain;
   const two = scoreCombo([match(100)], BURST_EVERY - 1, 0, 2).gain;
@@ -124,8 +117,6 @@ test('nothing is lost when the game ends during a combo', () => {
   const ready = (mode, extra) => ({ ...game.createInitialState(mode, 5), scores: [500], combos: [4], comboBank: 90, ...extra });
   const time = game.gameReducer(ready('mayhem', { timeLeft: 1, powerUps: {} }), { type: 'TICK' });
   assert.deepEqual([time.gameOver, time.scores[0], time.comboBank], [true, 590, 0]);
-  const bomb = game.gameReducer(ready('mayhem', { powerUps: { x: { type: 'tbomb', timer: 1 } } }), { type: 'TICK' });
-  assert.deepEqual([bomb.mayhemOverReason, bomb.scores[0]], ['bomb', 590]);
   const relax = game.gameReducer(ready('relax'), { type: 'ZEN_END_SESSION' });
   assert.deepEqual([relax.gameOver, relax.scores[0]], [true, 590]);
   assert.equal(game.gameReducer(ready('relax', { paused: true, lastMatch: { id: 5 } }), { type: 'COMBO_END', match: 5 }).combos[0], 4);

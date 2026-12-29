@@ -11,10 +11,11 @@ import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from
 
 import { COLS, ROWS, MAIN_ROW } from '../constants';
 import { BURST_EVERY } from '../combo';
+import { BOOM_COST } from '../game';
 import { INK, WARN, TRACK, DISPLAY, BODY, grid } from '../look';
 import { createPainter } from '../board/painter';
 import { Scene } from '../board/scene';
-import { drawLook, rowLabel, bigText, GROUND } from '../board/looks';
+import { drawLook, rowLabel, costLabel, bigText, GROUND } from '../board/looks';
 import * as sfx from '../sounds';
 import Icon from './Icon';
 
@@ -84,7 +85,7 @@ export default function PlayBoard({
   board, move, kind, moveMs, event, powerUps, comboOver,
   score, timeLeft, frozen, double, level, levelPart,
   combo, comboBar, playing,
-  disabled, paused, gameOver, exploded, tapToMove, column,
+  disabled, paused, gameOver, boom, tapToMove, column,
   onColSlide, onRowSlide, onCenterTap, onDragStart, onBack, onRestart, onPause,
 }) {
   const L = useMemo(() => grid(width, height, insets.top, insets.bottom), [width, height, insets.top, insets.bottom]);
@@ -97,6 +98,7 @@ export default function PlayBoard({
   // ── Drawing ────────────────────────────────────────────────────────────────
   const host = useRef(null);
   const label = useRef(null);
+  const cost = useRef(null);       // what a timed bomb took
   const headline = useRef(null);   // the words on the big marble
   const painter = useRef(null);
   const view = useRef({});
@@ -166,6 +168,16 @@ export default function PlayBoard({
           word.style.transform = `translate(${w.x}px, ${w.y}px) translate(-50%, -50%) scale(${w.scale})`;
         }
       }
+      if (cost.current) {
+        const c = costLabel(v.L, S, now);
+        const { style } = cost.current;
+        style.visibility = c ? 'visible' : 'hidden';
+        if (c) {
+          style.fontSize = `${c.size}px`;
+          style.opacity = c.alpha;
+          style.transform = `translate(${c.x}px, ${c.y}px) translate(-50%, -50%) scale(${c.scale})`;
+        }
+      }
       if (headline.current) {
         const t = bigText(v.L, S, now);
         const next = `${t.dark}${t.bare}${t.ground}`;
@@ -206,6 +218,7 @@ export default function PlayBoard({
     const edges = scene.current.show({ board, move, kind, ms: moveMs, event: event && { ...event, gives: mode === 'mayhem' } }, now);
     scene.current.setPowerUps(powerUps, now);
     if (frozen) scene.current.ticking = false;
+    scene.current.setFrozen(frozen > 0, now);
     edges.forEach(side => sfx.playSpawn(side));
     kick.current();
   }, [board, move, kind, event, powerUps, !!frozen, paused, gameOver]);
@@ -213,7 +226,10 @@ export default function PlayBoard({
     if (comboOver) scene.current.endCombo(performance.now());
     kick.current();
   }, [comboOver]);
-  useEffect(() => { if (exploded) scene.current.jolt(performance.now()); kick.current(); }, [exploded]);
+  useLayoutEffect(() => {
+    if (boom) scene.current.boom(boom, performance.now());
+    kick.current();
+  }, [boom]);
   useEffect(() => { kick.current(); });
 
   // ── Touch ──────────────────────────────────────────────────────────────────
@@ -284,6 +300,12 @@ export default function PlayBoard({
     const off = setTimeout(() => setNote(null), 1200);
     return () => clearTimeout(off);
   }, [comboOver]);
+  useEffect(() => {
+    if (!boom) { setNote(null); return undefined; } // a new game
+    setNote(`Boom! \u2212${BOOM_COST} seconds`);
+    const off = setTimeout(() => setNote(null), 1600);
+    return () => clearTimeout(off);
+  }, [boom]);
   const left = BURST_EVERY - (combo % BURST_EVERY);
   const words = note ?? [
     combo === 0 ? '' : combo === 1 ? 'Combo' : `Combo ${combo}${left < 3 ? `, ${left} to go` : ''}`,
@@ -337,6 +359,9 @@ export default function PlayBoard({
       )}
 
       <Text ref={label} style={styles.rowLabel} pointerEvents="none" accessible={false} />
+      {mode === 'mayhem' && (
+        <Text ref={cost} style={[styles.rowLabel, styles.cost]} pointerEvents="none" accessible={false}>{`\u2212${BOOM_COST}`}</Text>
+      )}
 
       <View
         {...responder.current.panHandlers}
@@ -381,6 +406,7 @@ const styles = StyleSheet.create({
   underScore: { position: 'absolute', bottom: 6, fontFamily: BODY, fontWeight: '700', fontSize: 16, lineHeight: 20 },
 
   lastSeconds: { fontSize: 22, lineHeight: 26, bottom: 5 },
+  cost: { color: WARN, textShadow: outline('#FFFFFF', 3), visibility: 'hidden' },
   rowLabel: { position: 'absolute', left: 0, top: 0, fontFamily: DISPLAY, color: INK, whiteSpace: 'nowrap', lineHeight: '1', willChange: 'transform' },
 
   bar: { position: 'absolute', height: 44, flexDirection: 'row', alignItems: 'center' },

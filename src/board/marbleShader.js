@@ -36,7 +36,8 @@ vec3 ico(int i){float g=.8507,h=.5257;int j=i>5?i-6:i;vec3 v=j==0?vec3(0,h,g):j=
 float tri(float x){return abs(fract(x)-.5)*4.-1.;}
 float seg(vec2 p,vec2 a,vec2 b){p-=a;b-=a;return length(p-b*clamp(dot(p,b)/dot(b,b),0.,1.));}
 float bolt(vec2 p){return min(seg(p,vec2(.40,-1.1),vec2(-.24,.13)),min(seg(p,vec2(-.24,.13),vec2(.24,-.13)),seg(p,vec2(.24,-.13),vec2(-.40,1.1))));}
-float glyph(vec2 u,float n){if(max(abs(u.x),abs(u.y))>.98)return 0.;float r=n>7.5?1.:0.;return texture2D(S,vec2((n-r*8.+u.x*.5+.5)/8.,(r+u.y*.5+.5)/2.)).a;}
+float glyph(vec2 u,float n){if(max(abs(u.x),abs(u.y))>.98)return 0.;float r=floor((n+.5)/8.);return texture2D(S,vec2((n-r*8.+u.x*.5+.5)/8.,(r+u.y*.5+.5)/4.)).a;}
+float digit(){return cnt<8.5?cnt-1.:cnt+5.;} // 9 to 12 come after the signs
 vec3 deep(){return K==3?vec3(.36,.085,.0):K==5?vec3(.015,.19,.26):A*.16+vec3(.004);}
 vec3 pale(){return K==3||K==5?deep():mix(B,vec3(1.),.66);}
 vec4 shade(vec2 p){
@@ -53,7 +54,7 @@ vec4 shade(vec2 p){
     if(U==3){ // a dark shell with eight round windows, one at each corner of a cube, so some always face you
       float d=dot(abs(q),vec3(.57735))-.885;float in_=smoothstep(-w*.45,w*.45,d);
       vec3 s=lit(N,INK*2.4,p,1.,.35),c=lit(N,mix(A,B,K==4?.85:.35),p,.0,.0)*mix(.45,1.12,smoothstep(.0,.05,d));return vec4(mix(s,c,in_),1.);}
-    if(U==4){float u=clamp((8.-cnt)/7.,0.,1.);bool last=cnt<1.5;vec3 c=lit(N,mark(q,w,K,A,mix(A,B,.45)),p,1.,.6);float g=glyph(p/(mix(.56,.74,u)*(1.+.05*beat)),cnt-1.);
+    if(U==4){float u=clamp((8.-cnt)/7.,0.,1.);bool last=cnt<1.5;vec3 c=lit(N,mark(q,w,K,A,mix(A,B,.45)),p,1.,.6);float g=glyph(p/(mix(.56,.74,u)*(1.+.05*beat)),digit());
       if(last)c=mix(c,vec3(.97),smoothstep(t,-t,r-.68-.03*beat));else c+=mix(A,B,.6)*.5*beat*step(cnt,3.5);
       float an=fract(atan(p.x,-p.y)/6.28318+1.)*8.,on=step(an,cnt)*smoothstep(.05,.05+2.*t,abs(fract(an+.5)-.5)*1.0);
       c=mix(c,lit(N,INK*2.2,p,1.,.2),on*smoothstep(.76-t,.76+t,r));return vec4(mix(c,last?INK:(K==3||K==5)?deep():vec3(1.),smoothstep(.45,.55,g)),1.);}
@@ -69,7 +70,7 @@ vec4 shade(vec2 p){
   }
   if(V==1){ // ---- a symbol moulded into the enamel; it faces you, like the shine, while the marble rolls under it
     if(r>1.)return vec4(0);float un=clamp((8.-cnt)/7.,0.,1.);vec3 base=U==7?vec3(.93):mark(q,w,K,A,mix(A,B,.40));float n=U==1?8.:U==2?9.:U==3?10.:U==5?11.:U==6?12.:13.;
-    float s=U==4?mix(.76,.96,un)*(1.+.05*beat):U==5?.88:.76;if(U==4)n=cnt-1.;vec2 u=(p-vec2(.03,.09))/s/(1.-.10*(1.-N.z));
+    float s=U==4?mix(.76,.96,un)*(1.+.05*beat):U==5?.88:.76;if(U==4)n=digit();vec2 u=(p-vec2(.03,.09))/s/(1.-.10*(1.-N.z));
     float g=glyph(u,n),h=.045;vec2 gr=vec2(glyph(u+vec2(h,0.),n)-glyph(u-vec2(h,0.),n),glyph(u+vec2(0.,h),n)-glyph(u-vec2(0.,h),n));float m=smoothstep(.42,.58,g);vec3 in_=pale();
     if(U==7){float an=mod(atan(u.y,u.x)/1.0472+6.5,6.);int i=int(an);in_=length(u)<.30?INK*3.:i==0?CA[0]:i==1?CA[1]:i==2?CA[2]:i==3?CA[3]:i==4?CA[4]:CB[5]*.7;}
     if(U==4&&cnt<3.5){base=mix(base,vec3(1.),(cnt<1.5?.95:.80)*smoothstep(-t,t,r-(cnt<1.5?.84-.05*beat:.90)));if(K!=3&&K!=5)in_=vec3(1.);}
@@ -87,7 +88,7 @@ vec4 shade(vec2 p){
     return hit?vec4(lit(n,a,p,1.,.4)*mix(.5,1.,smoothstep(-.1,.5,z)),1.):vec4(0);}
   if(U==4){float u=clamp((8.-cnt)/7.,0.,1.);bool last=cnt<1.5;vec4 o=vec4(0);const float C=.80;
     for(int i=0;i<8;i++){if(float(i)+.5>cnt)continue;float an=float(i)*.7854;vec2 k=(p-vec2(sin(an),-cos(an))*.845)/(.165*(1.+(cnt<3.5?.16*beat:0.)));float l=length(k);if(l<1.)o=vec4(lit(vec3(k,sqrt(1.-l*l)),INK*2.2,k,1.,0.),1.);}
-    if(r<C){vec3 n=vec3(p,sqrt(C*C-r*r))/C;vec3 c=lit(n,mark(n*M,w*1.3,K,A,mix(A,B,.45)),p/C,1.,.0);if(last)c=mix(c,vec3(.97),smoothstep(t,-t,r-.57-.04*beat));float g=glyph(p/(mix(.54,.66,u)*(1.+.05*beat)),cnt-1.);o=vec4(mix(c,last?INK:(K==3||K==5)?deep():vec3(1.),smoothstep(.45,.55,g)),1.);}
+    if(r<C){vec3 n=vec3(p,sqrt(C*C-r*r))/C;vec3 c=lit(n,mark(n*M,w*1.3,K,A,mix(A,B,.45)),p/C,1.,.0);if(last)c=mix(c,vec3(.97),smoothstep(t,-t,r-.57-.04*beat));float g=glyph(p/(mix(.54,.66,u)*(1.+.05*beat)),digit());o=vec4(mix(c,last?INK:(K==3||K==5)?deep():vec3(1.),smoothstep(.45,.55,g)),1.);}
     return o;}
   if(U==7){ // wild: six big balls, one of each colour; the colour bomb is twelve small ones
     float z=-9.;vec3 n=N,a=INK;for(int i=0;i<6;i++){vec3 v=i==0?vec3(1,0,0):i==1?vec3(-1,0,0):i==2?vec3(0,1,0):i==3?vec3(0,-1,0):i==4?vec3(0,0,1):vec3(0,0,-1),k=M*v*.47;vec2 o=p-k.xy;float l=length(o);
@@ -109,7 +110,7 @@ export function drawSymbols() {
   const n = 128;
   const canvas = document.createElement('canvas');
   canvas.width = n * 8;
-  canvas.height = n * 2;
+  canvas.height = n * 4;
   const x = canvas.getContext('2d');
   const font = size => `400 ${size}px Dela, system-ui, sans-serif`;
   const TURN = Math.PI / 3;
@@ -128,11 +129,11 @@ export function drawSymbols() {
     points.forEach(([a, b], i) => (i ? x.lineTo(a, b) : x.moveTo(a, b)));
   };
 
-  for (let i = 1; i < 9; i++) {
-    at(i - 1, () => {
+  for (let i = 1; i <= 12; i++) {
+    at(i < 9 ? i - 1 : i + 5, () => {
       x.textAlign = 'center';
       x.scale(0.01, 0.01);
-      x.font = font(172);
+      x.font = font(i < 10 ? 172 : 118);
       const m = x.measureText(i);
       x.fillText(i, (m.actualBoundingBoxLeft - m.actualBoundingBoxRight) / 2, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
     });

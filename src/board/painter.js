@@ -23,7 +23,8 @@ varying vec2 e; varying vec4 colour; varying vec4 kind;
 void main(){ e = q; colour = c; kind = k; gl_Position = vec4(p.x / size.x * 2. - 1., 1. - p.y / size.y * 2., 0., 1.); }`;
 const FLAT_FRAGMENT = `precision highp float; varying vec2 e; varying vec4 colour; varying vec4 kind;
 void main(){ float a = 1., r = length(e);
-  if (kind.x > 2.5) { // arc: radius y, half its width z, half its angle w; its middle points along +x
+  if (kind.x > 3.5) a = clamp(kind.z - length(vec2(max(abs(e.x) - kind.y, 0.), e.y)) + .5, 0., 1.); // line: half its length y, half its width z
+  else if (kind.x > 2.5) { // arc: radius y, half its width z, half its angle w; its middle points along +x
     float an = abs(atan(e.y, e.x));
     float d = an < kind.w ? abs(r - kind.y) : length(vec2(e.x, abs(e.y)) - kind.y * vec2(cos(kind.w), sin(kind.w)));
     a = clamp(kind.z - d + .5, 0., 1.);
@@ -135,19 +136,21 @@ class GLPainter {
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
-  quad(x, y, hw, hh, qx, qy, colour, alpha, k0, k1, k2, k3, turn) {
+  quad(x, y, hw, hh, qx, qy, colour, alpha, k0, k1, k2, k3, turn, spin = 0) {
     if (alpha <= 0) return;
     if (this.count === 400) this.flush();
     const s = this.scale;
     const c = rgb(colour);
     const cos = turn ? Math.cos(turn) : 1;
     const sin = turn ? Math.sin(turn) : 0;
+    const sc = Math.cos(spin);
+    const ss = Math.sin(spin);
     let i = this.count * 6 * FLOATS;
     const f = this.flat;
     for (let n = 0; n < 6; n++) {
       const a = n === 1 || n === 3 || n === 4 ? 1 : -1;
       const b = n === 2 || n === 4 || n === 5 ? 1 : -1;
-      f[i++] = x * s + a * hw; f[i++] = y * s + b * hh;
+      f[i++] = x * s + a * hw * sc - b * hh * ss; f[i++] = y * s + a * hw * ss + b * hh * sc;
       f[i++] = a * qx * cos + b * qy * sin; f[i++] = b * qy * cos - a * qx * sin;
       f[i++] = c[0]; f[i++] = c[1]; f[i++] = c[2]; f[i++] = Math.min(1, alpha);
       f[i++] = k0; f[i++] = k1; f[i++] = k2; f[i++] = k3;
@@ -177,6 +180,15 @@ class GLPainter {
     const d = r * this.scale;
     const w = width * this.scale / 2;
     this.quad(x, y, d + w + 1, d + w + 1, d + w + 1, d + w + 1, colour, alpha, 3, d, w, Math.min(half, Math.PI), middle);
+  }
+
+  /** A straight line with round ends. */
+  line(x1, y1, x2, y2, width, colour, alpha = 1) {
+    if (width <= 0) return;
+    const s = this.scale;
+    const long = Math.hypot(x2 - x1, y2 - y1) * s / 2;
+    const w = width * s / 2;
+    this.quad((x1 + x2) / 2, (y1 + y2) / 2, long + w + 1, w + 1, long + w + 1, w + 1, colour, alpha, 4, long, w, 0, 0, Math.atan2(y2 - y1, x2 - x1));
   }
 
   flush() {
@@ -298,6 +310,13 @@ class FlatPainter {
     const c = this.x;
     c.globalAlpha = alpha; c.strokeStyle = colour; c.lineWidth = width; c.lineCap = 'round';
     c.beginPath(); c.arc(x, y, r, middle - half, middle + half); c.stroke();
+  }
+
+  line(x1, y1, x2, y2, width, colour, alpha = 1) {
+    if (width <= 0) return;
+    const c = this.x;
+    c.globalAlpha = Math.max(0, Math.min(1, alpha)); c.strokeStyle = colour; c.lineWidth = width; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(x1, y1); c.lineTo(x2, y2); c.stroke();
   }
 
   marbles(list) {

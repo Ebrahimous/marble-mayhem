@@ -218,6 +218,23 @@ export function playTbombDefuse() {
   ping(4186, { dur: 0.35, gain: 0.12, delay: 0.30, harmonics: [1, 2] });
 }
 
+/** A sharp falling crackle: lightning runs down its column. */
+export function playLightning() {
+  [3200, 2300, 2750, 1500, 1900, 800].forEach((f, i) =>
+    ping(f, { dur: 0.10, gain: 0.13, delay: i * 0.022, harmonics: [1, 2.7, 5.3] }));
+}
+
+/** Quick rising drops, one after the other: a colour bomb reaches its marbles. */
+export function playColourBomb() {
+  [523, 659, 784, 988, 1175, 1397].forEach((f, i) =>
+    ping(f, { dur: 0.22, gain: 0.13, delay: i * 0.035, harmonics: [1, 2] }));
+}
+
+/** The same bright note twice, the second one higher: x2. */
+export function playDouble() {
+  [988, 1976].forEach((f, i) => ping(f, { dur: 0.35, gain: 0.16, delay: i * 0.11, harmonics: [1, 2, 3] }));
+}
+
 /** Low explosion thud + debris scatter — played when a bomb power-up fires. */
 export function playBomb() {
   ensureLoaded();

@@ -25,10 +25,15 @@ export { POP_MS };
 const TURN_MS = 280;                     // a marble turning into a power-up
 const MARK = { lightning: 1, freeze: 2, bomb: 3, tbomb: 4, multiplier: 5, colorbomb: 6, wild: 7 };
 export const SPLASH_MS = 620;            // the longest effect of a single match
+export const EFFECT_MS = 900;            // the longest effect of a power-up
+const MADE_MS = 200;                     // a marble that becomes a power-up comes back when the points have faded
 
 export class Scene {
   constructor(still = false) {
     this.still = still;                  // the player asked for less motion
+    this.effects = [];                   // power-ups that are going off
+    this.frozen = false;
+    this.frozeAt = -1e9;
     this.stopped = false;                // paused or over: nothing pulses
     this.rand = random(7);
     this.reset();
@@ -108,6 +113,7 @@ export class Scene {
     }
     const fresh = event && event.id > this.eventId ? event : null;
     if (fresh) this.eventId = fresh.id;
+    fresh?.made?.forEach((id) => { const b = this.balls.get(id); if (b) b.made = now; });
     const newMove = move !== this.move;
     this.move = move;
     this.place(board, newMove || kind !== 'slide' ? kind : 'fall', ms, fresh, now);
@@ -132,6 +138,7 @@ export class Scene {
       this.balls.clear();
       this.pops = [];
       this.splashes = [];
+      this.effects = [];
       this.shake = null;
       this.clearCombo();
     }
@@ -142,15 +149,16 @@ export class Scene {
       this.balls.delete(id);
       const [x, y] = this.offset(b, now);
       const k = event?.k ?? 1;
+      const blown = event?.waits?.[id];
       const five = event?.matches.some(m => m.size === 5) && b.row === MAIN_ROW && !this.still;
       this.pops.push({
         ...b, m: roll(b.m, x, y), px: b.col + x + 0.5, py: b.row + y + 0.5, at: now,
-        wait: five ? 25 * k * Math.abs(b.col - 2) : 0,
-        len: (five ? 40 : POP_MS) * k,
-        match: b.row === MAIN_ROW && !!event?.matches.length,
+        wait: blown != null ? blown * k : five ? 25 * k * Math.abs(b.col - 2) : 0,
+        len: (five && blown == null ? 40 : POP_MS) * k,
+        match: b.row === MAIN_ROW && !!event?.matches.length && blown == null, // not hit by a power-up
         bead: this.beadColour(b, event),
       });
-      this.stir(now + 320);
+      this.stir(now + 320 + (blown ?? 0));
     });
 
     board.forEach((cells, row) => cells.forEach((ball, col) => {
@@ -227,12 +235,36 @@ export class Scene {
       }
       this.stir(now + 950);
     });
-    event.centres.forEach(({ row, col }) => {
-      this.splashes.push({ t: now, size: 5, x: col + 0.5, y: row + 0.5, c: this.colour });
-      this.shake = { t: now, by: 6 };
-      this.stir(now + SPLASH_MS);
+    event.effects.forEach((effect) => {
+      const t = now + effect.at * event.k;
+      const x = effect.col + 0.5;
+      const y = effect.row + 0.5;
+      this.effects.push({ ...effect, x, y, t, k: event.k, c: effect.target ? colourOf(effect.target) : this.colour });
+      if (effect.type === 'bomb') {
+        this.splashes.push({ t, size: 5, x, y, c: this.colour });
+        this.shake = { t, by: 6 };
+      }
+      this.stir(t + EFFECT_MS);
     });
     this.splashes = this.splashes.filter(s => now - s.t < SPLASH_MS);
+  }
+
+  /** The clock stands still, or runs again. */
+  setFrozen(frozen, now) {
+    if (frozen === this.frozen) return;
+    this.frozen = frozen;
+    this.frozeAt = now;
+    this.stir(now + 500);
+  }
+
+  /** A timed bomb went off. */
+  boom({ ball, row, col }, now) {
+    // While a chain plays, its marble may still be somewhere else on the screen.
+    const shown = [...this.balls.values()].find(b => String(b.id) === String(ball));
+    if (shown) ({ row, col } = shown);
+    this.effects.push({ type: 'boom', row, col, x: col + 0.5, y: row + 0.5, t: now, k: 1, c: 0, cells: [] });
+    this.jolt(now);
+    this.stir(now + EFFECT_MS);
   }
 
   /** The combo ran out: what it built goes home. */
@@ -270,6 +302,7 @@ export class Scene {
   tidy(now) {
     if (this.over && now - this.over >= 700) this.clearCombo();
     if (this.splashes.length) this.splashes = this.splashes.filter(s => now - s.t < SPLASH_MS);
+    if (this.effects.length) this.effects = this.effects.filter(e => now - e.t < EFFECT_MS);
   }
 
   // ── What the drawing asks ──────────────────────────────────────────────────
@@ -302,10 +335,19 @@ export class Scene {
         if (!this.still && a < TURN_MS) turn = a < 0 ? 1 : a < 80 ? 1 - a / 80 : a < 200 ? 1.12 * out3((a - 80) / 120) : 1.12 - 0.12 * (a - 200) / 80;
         if (!this.still && a >= 0 && a < 350 && b.u) halo = a / 350;
       }
+      if (b.made != null) { // it pops with its match, then comes back as a power-up
+        const a = now - b.made;
+        if (a >= MADE_MS + 350) b.made = null;
+        if (this.still) turn = 1;
+        else if (a < 90) { turn = 1 - smooth(a / 90); u = 0; } else if (a < MADE_MS) turn = 0;
+        else turn = a < MADE_MS + 140 ? 1.15 * out3((a - MADE_MS) / 140) : 1 + 0.15 * (1 - clamp((a - MADE_MS - 140) / 90));
+        halo = !this.still && a >= MADE_MS && a < MADE_MS + 350 ? (a - MADE_MS) / 350 : null;
+      }
+      const [kx, ky] = this.kick(x, y, now);
       const add = (X, Y) => {
         // Never bigger than the distance to the edge, so nothing sticks out of the board.
-        const s = clamp(Math.min(X, COLS - X, Y, ROWS - Y) / RADIUS) * Math.max(0.02, turn);
-        if (s > 0.03) list.push({ id: b.id, x: X, y: Y, s, c: b.c, m, u, n: b.n, halo });
+        const s = clamp(Math.min(X, COLS - X, Y, ROWS - Y) / RADIUS) * Math.max(b.made != null ? 0 : 0.02, turn);
+        if (s > 0.03) list.push({ id: b.id, x: X + kx, y: Y + ky, s, c: b.c, m, u, n: b.n, halo });
       };
       add(x, y);
       // Going round the edge, it leaves on one side and comes in on the other.
@@ -317,8 +359,30 @@ export class Scene {
     return list;
   }
 
+  /**
+   * How far a blast pushes a marble at x, y aside, in cells. It always comes back.
+   * It goes on under a finger: stopping it there would make the marbles jump.
+   */
+  kick(x, y, now) {
+    let kx = 0;
+    let ky = 0;
+    if (this.still) return [0, 0];
+    this.effects.forEach((e) => {
+      const reach = e.type === 'boom' ? 7 : e.type === 'bomb' ? 3.4 : 0;
+      const dx = x - e.x;
+      const dy = y - e.y;
+      const far = Math.hypot(dx, dy);
+      const u = (now - e.t - far * 22) / 260;
+      if (!reach || far < 0.1 || far > reach || u <= 0 || u >= 1) return;
+      const by = (e.type === 'boom' ? 0.34 : 0.24) * (1 - far / reach) * Math.sin(u * Math.PI) * (1 - u * 0.4) / far;
+      kx += dx * by;
+      ky += dy * by;
+    });
+    return [kx, ky];
+  }
+
   popping(now) {
-    this.pops = this.pops.filter(p => now - p.at < 320);
+    this.pops = this.pops.filter(p => now - p.at < p.wait + 320);
     return this.pops;
   }
 
@@ -326,6 +390,6 @@ export class Scene {
   shaking(now) {
     if (!this.shake || this.still || this.drag) return 0;
     const u = (now - this.shake.t) / 240;
-    return u >= 1 ? 0 : this.shake.by * (1 - u) * Math.sin(u * 6 * Math.PI);
+    return u < 0 || u >= 1 ? 0 : this.shake.by * (1 - u) * Math.sin(u * 6 * Math.PI);
   }
 }

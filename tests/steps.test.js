@@ -32,6 +32,7 @@ function check(mode, games, crowded) {
             if (rand() > 0.2) return;
             const type = TYPES[Math.floor(rand() * TYPES.length)];
             powerUps[ball.id] = { type, timer: 8, targetColor: ball.type };
+            if (type === 'wild') ball.type = 'wild';
           });
           state = { ...state, powerUps, multiplierLeft: rand() < 0.3 ? 5 : 0 };
         }
@@ -49,6 +50,9 @@ function check(mode, games, crowded) {
           assert.equal(step.cleared.length, step.entered.length);
           assert.ok(step.cleared.length > 0 && Number.isInteger(step.points));
           kinds[step.kind] = (kinds[step.kind] ?? 0) + 1;
+          step.effects.forEach(({ type }) => { kinds[type] = (kinds[type] ?? 0) + 1; });
+          if (step.made) kinds.made = (kinds.made ?? 0) + 1;
+          assert.ok(!step.made || step.board[4].some(ball => ball.id === step.made), 'the reward stays in the row');
         });
         assert.deepEqual(grid, ids(state.boards[0]), 'last step is the final board');
         assert.equal(steps.reduce((sum, step) => sum + step.points, 0), state.scores[0] - old.scores[0]);
@@ -66,5 +70,5 @@ test('relax: steps rebuild every move', t => t.diagnostic(JSON.stringify(check('
 test('mayhem with many power-ups: steps rebuild every move', t => {
   const seen = check('mayhem', 2000, true);
   t.diagnostic(JSON.stringify(seen));
-  ['match', 'bomb', 'lightning', 'colorbomb'].forEach(kind => assert.ok(seen[kind] > 50, kind));
+  ['match', 'made', ...TYPES].forEach(kind => assert.ok(seen[kind] > 50, kind));
 });

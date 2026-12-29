@@ -5,9 +5,11 @@
  *   o : { style, help, ring (0 to 1), warn }
  */
 import { BURST_EVERY } from '../combo';
+import { COLS } from '../constants';
 import { FLAT, INK, PAPER, BLUSH, STRIP, WARN, mix } from '../look';
 import { mul, rotX, rotZ, roll, random, REST, RADIUS } from './roll';
 import { clamp, out3, smooth, POP_MS } from './scene';
+import { cold, ice, under, over, flyingDouble } from './effects';
 
 const WHITE = '#FFFFFF';
 const STYLE = { surface: 0, symbol: 1, shape: 2 };
@@ -23,10 +25,11 @@ const beat = (n, now, still) => (still || n > 3 || n < 1 ? 0 : 0.5 - 0.5 * Math.
 
 function board(g, L, S, now, ground, o, shrink) {
   const shake = S.shaking(now);
+  const frost = 0.14 * cold(S, now);
   const at = q => ({ x: L.x + q.x * L.p + shake, y: L.y + q.y * L.p });
   const list = S.marbles(now).map(q => ({
     ...at(q), r: L.p * RADIUS * q.s, c: q.c, m: q.m, u: q.u, n: q.n, v: STYLE[o.style],
-    beat: q.u === 4 ? beat(q.n, now, S.still) : 0, halo: q.halo,
+    dim: frost, beat: q.u === 4 ? beat(q.n, now, S.still) : 0, halo: q.halo,
   }));
   list.forEach((q) => {
     if (q.halo != null) g.arc(q.x, q.y, L.p * (0.5 + 0.25 * out3(q.halo)), 3, 0, Math.PI, INK, 1 - q.halo);
@@ -115,6 +118,17 @@ const allThrown = (L, S, now, kind) => {
     .flatMap(s => thrown(L, S, s, now, kind));
 };
 
+/** What a timed bomb took, where it stood: { x, y, size, scale, alpha }, or null. */
+export function costLabel(L, S, now) {
+  const e = S.effects.filter(one => one.type === 'boom').at(-1);
+  const a = e ? now - e.t : -1;
+  if (a < 130 || a >= 800) return null;
+  return {
+    x: L.x + Math.min(COLS - 1, Math.max(1, e.x)) * L.p, y: L.y + e.y * L.p, size: L.p * 0.95,
+    scale: S.still ? 1 : 0.7 + 0.3 * clamp((a - 130) / 70), alpha: 1 - clamp((a - 650) / 150),
+  };
+}
+
 /** Words in the row: a 4 or 5 shows its points, a 3 shows the combo. Null when there are none. */
 export function rowLabel(L, S, now) {
   const e = S.last;
@@ -127,7 +141,8 @@ export function rowLabel(L, S, now) {
   return {
     text: hot || e.combo < 2 ? `+${e.points}` : `Combo ${e.combo}`,
     x: L.x + e.middle * L.p, y: L.mid,
-    size: L.p * (e.size >= 5 ? 1.06 : hot ? 0.95 : 0.72), room: e.size * L.p - 14, outline: hot,
+    size: L.p * (e.size >= 5 ? 1.06 : hot ? 0.95 : 0.72), room: e.size * L.p - 14,
+    outline: hot || S.effects.length > 0, // readable over a bolt or rays
     scale: S.still ? 1 : hot ? 0.6 + 0.4 * clamp(u * 2) + 0.08 * Math.sin(clamp(u * 1.4 - 0.4) * Math.PI) : 0.7 + 0.3 * clamp(u),
   };
 }
@@ -206,14 +221,18 @@ function spill(g, L, S, now, o) {
     if (wave > 0) g.circle(W / 2, mid, wave + 22, WHITE);
     g.circle(W / 2, mid, wave, ground);
   }
+  ice(g, L, S, now);
   flood(g, L, S, S.run, now, ground);
   if (S.steps) rowEffect(g, L, S, S.run.at(-1), now);
   allThrown(L, S, now, 'drop').forEach((q) => { // the rim shows them on the flood, the colour on paper
     g.circle(q.x, q.y, q.r + Math.min(3, q.r * 0.4), WHITE);
     g.circle(q.x, q.y, q.r, FLAT[q.c]);
   });
+  under(g, L, S, now);
   [4, 5].forEach(row => g.rect(0, L.y + row * L.p - 1.5, W, 3, INK));
   board(g, L, S, now, ground, o, true);
+  over(g, L, S, now);
+  flyingDouble(g, L, S, now, ground, STYLE[o.style], { x: (W - Math.min(W, 450)) / 2 + 50, y: L.top + 24 });
   flyingWild(g, L, S, now, ground, o, W / 2, mid);
 }
 
@@ -279,6 +298,7 @@ function big(g, L, S, now, o) {
     ground = tint;
   }
 
+  ice(g, L, S, now);
   g.rect(0, mid - p / 2, W, p, STRIP);
   if (e && !S.over) {
     const glow = clamp(1 - (now - e.t) / 500);
@@ -286,6 +306,8 @@ function big(g, L, S, now, o) {
     else if (e.size === 3) g.rect(L.x + (e.middle - 1.5) * p, mid - p / 2, 3 * p, p, FLAT[e.c], glow);
     else rowEffect(g, L, S, e, now);
   }
+
+  under(g, L, S, now);                               // behind the big marble, so the score stays readable
 
   // Size and colour change as the beads arrive. The last match of a round bursts it instead.
   const rest = bigSize(L, 0);
@@ -357,6 +379,8 @@ function big(g, L, S, now, o) {
   g.marbles(thrownOut, ground);
 
   board(g, L, S, now, ground, o, S.still);
+  over(g, L, S, now);
+  flyingDouble(g, L, S, now, ground, STYLE[o.style], { x: cx, y: L.top + (head - L.top) * 0.37 });
 
   // Matched marbles shrink to small beads at once, then run up into the big one, so they hide nothing.
   if (!S.still && !gone) {

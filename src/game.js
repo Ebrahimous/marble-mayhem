@@ -4,8 +4,8 @@
  */
 
 import {
-  COLS, ROWS,
-  CHAIN_BONUS, SCORE_PER_BALL, MAIN_ROW,
+  COLS,
+  CHAIN_BONUS, MAIN_ROW,
   BALL_TYPES_5, BALL_TYPES_6,
   BALL_ADD_COUNT,
 } from './constants';
@@ -14,10 +14,7 @@ import {
   createInitialBoard,
   createFullBoard,
   cloneBoard,
-  makeBall,
-  makeStep,
   withFreshIds,
-  applyGravity,
   slideColumnUp,
   slideColumnDown,
   slideColumnUpWrap,
@@ -34,7 +31,25 @@ import {
   getAIMove,
 } from './engine';
 
-import { BURST_EVERY, scoreCombo } from './combo';
+import { scoreCombo } from './combo';
+
+// ── Power-ups of TIME BLAST ───────────────────────────────────────────────────
+
+const FREEZE_SECONDS = 5;
+const DOUBLE_SECONDS = 8;
+const TIMED_BOMB_SECONDS = 12;
+export const BOOM_COST = 10; // seconds a timed bomb takes when it goes off
+
+// Bombs, lightning and colour bombs are earned with matches of 4 and 5. These
+// turn up by themselves, each as often as its number says.
+const ARRIVAL_SECONDS = 12;
+const ARRIVALS = [['freeze', 35], ['tbomb', 25], ['wild', 22], ['multiplier', 18]];
+
+function pickArrival(allowTimedBomb) {
+  const list = ARRIVALS.filter(([type]) => allowTimedBomb || type !== 'tbomb');
+  let roll = Math.random() * list.reduce((sum, [, weight]) => sum + weight, 0);
+  return (list.find(([, weight]) => (roll -= weight) < 0) ?? list[0])[0];
+}
 
 // ── Initial state ─────────────────────────────────────────────────────────────
 
@@ -95,10 +110,9 @@ export function createInitialState(mode, ballCount = 5, resumeData = null) {
     });
     base.powerUps = startPowerUps;
     base.freezeLeft = 0;
+    base.arrivesIn = ARRIVAL_SECONDS; // counted in ticks, so a pause does not start it again
     base.multiplierLeft = 0;    // seconds remaining on the 2× score power-up
-    base.mayhemOverReason = null;
-    base.lastBombBlast    = null; // { id, row, col } — set when a bomb PU fires
-    base.lastTbombDefuse  = 0;   // incremented each time a tbomb is defused by a match
+    base.boom = null;           // { id, ball, row, col }: the last timed bomb that went off
   }
 
   if (mode === 'relax') {
@@ -170,8 +184,9 @@ function applySlide(state, playerIdx, slidedBoard) {
   // its own resolver — the board is always full, so cleared balls are
   // replaced by a fresh ball dropping in from the top of the column instead
   // of the usual gravity + main-row top-up.
-  const { board: settled, cleared, chains, rawScore, sizes, steps: matchSteps = [] } =
-    usesRelaxMechanics(state.mode) ? resolveMatchesRelax(slidedBoard) : settleBoard(slidedBoard);
+  const mayhem = state.mode === 'mayhem';
+  const { board: settled, cleared, chains, rawScore, sizes, steps: matchSteps = [], powerUps: left } =
+    usesRelaxMechanics(state.mode) ? resolveMatchesRelax(slidedBoard, state.powerUps, mayhem) : settleBoard(slidedBoard);
   boards[playerIdx] = settled;
 
   // The full-board modes score with a timed combo instead, once power-ups have
@@ -227,222 +242,15 @@ function applySlide(state, playerIdx, slidedBoard) {
     gameOver = true;
   }
 
-  // ── Mayhem power-up effects ───────────────────────────────────────────────────
-  // After settling, find which power-up balls were matched (cleared) and apply
-  // their effects: freeze the timer, bomb-blast 3×3, or defuse a timed bomb.
-  let powerUps = state.powerUps ?? {};
+  // Bombs, lightning and colour bombs have already cleared their marbles (see
+  // resolveMatchesRelax). What is left to do is what freeze and x2 change.
+  let powerUps = left ?? {};
   let freezeLeft = state.freezeLeft ?? 0;
   let multiplierLeft = state.multiplierLeft ?? 0;
-  const mayhemOverReason = state.mayhemOverReason ?? null;
-  let lastBombBlast    = state.lastBombBlast ?? null;
-  let lastTbombDefuse  = state.lastTbombDefuse ?? 0;
-
-  const blastSteps = []; // what bombs, lightning and colour bombs did, in order
-  let blastGain = 0; // raw points from bomb blasts, shared out over blastSteps
-
-  if (state.mode === 'mayhem' && Object.keys(powerUps).length > 0) {
-    // Record each PU ball's position in the post-slide (pre-settle) board
-    const puPos = {};
-    slidedBoard.forEach((rowArr, ri) => rowArr.forEach((ball, ci) => {
-      if (ball && powerUps[ball.id]) puPos[String(ball.id)] = { row: ri, col: ci };
-    }));
-
-    // Which PU balls survived settling?
-    const stillAlive = new Set();
-    settled.forEach(rowArr => rowArr.forEach(ball => {
-      if (ball && powerUps[ball.id]) stillAlive.add(String(ball.id));
-    }));
-
-    const newPowerUps = { ...powerUps };
-    let blastBoard = boards[playerIdx];
-
-    for (const [idStr, pu] of Object.entries(powerUps)) {
-      if (stillAlive.has(idStr) || !puPos[idStr]) continue; // still on board
-
-      delete newPowerUps[idStr]; // consume this power-up
-
-      if (pu.type === 'freeze') {
-        freezeLeft += 5; // pause the countdown for 5 s
-
-      } else if (pu.type === 'bomb') {
-        const { row: br, col: bc } = puPos[idStr];
-
-        // Queue-based blast — supports chain reactions if a bomb is in the blast area.
-        // We accumulate all destroyed cell coords first, then clear at once.
-        const blastQueue = [{ row: br, col: bc }];
-        const destroyedKeys = new Set(); // "row,col" strings to avoid double-processing
-        const centres = []; // every bomb that went off, for the shockwave rings
-        const boardBefore = blastBoard;
-        const gainBefore = blastGain;
-
-        while (blastQueue.length > 0) {
-          const { row: qr, col: qc } = blastQueue.shift();
-          // Record position for the visual shockwave ring
-          lastBombBlast = { id: (lastBombBlast?.id ?? 0) + 1, row: qr, col: qc };
-          centres.push({ row: qr, col: qc });
-
-          for (let r = Math.max(0, qr - 1); r <= Math.min(ROWS - 1, qr + 1); r++) {
-            for (let c = Math.max(0, qc - 1); c <= Math.min(COLS - 1, qc + 1); c++) {
-              const key = `${r},${c}`;
-              if (destroyedKeys.has(key)) continue;
-              destroyedKeys.add(key);
-              const ball = blastBoard[r][c];
-              if (!ball) continue;
-              // Every ball destroyed by the blast earns score (combo/×2
-              // multipliers are applied to the step — see scoreCombo)
-              blastGain += SCORE_PER_BALL;
-              // If it's a power-up ball, trigger its effect
-              if (newPowerUps[ball.id]) {
-                const chainPu = newPowerUps[ball.id];
-                delete newPowerUps[ball.id]; // consume it
-                if (chainPu.type === 'freeze') {
-                  freezeLeft += 5;
-                } else if (chainPu.type === 'bomb') {
-                  blastQueue.push({ row: r, col: c }); // chain explosion
-                } else if (chainPu.type === 'tbomb') {
-                  lastTbombDefuse += 1;
-                } else if (chainPu.type === 'multiplier') {
-                  multiplierLeft = 8; // activate 2× multiplier
-                } else if (chainPu.type === 'lightning') {
-                  // Clear entire column directly into destroyedKeys
-                  for (let lr = 0; lr < ROWS; lr++) {
-                    const lKey = `${lr},${c}`;
-                    if (!destroyedKeys.has(lKey)) {
-                      destroyedKeys.add(lKey);
-                      if (blastBoard[lr][c]) { blastGain += SCORE_PER_BALL; }
-                    }
-                  }
-                } else if (chainPu.type === 'colorbomb') {
-                  // Destroy all balls of the target color
-                  for (let cbR = 0; cbR < ROWS; cbR++) {
-                    for (let cbC = 0; cbC < COLS; cbC++) {
-                      const cbBall = blastBoard[cbR][cbC];
-                      if (cbBall && cbBall.type === chainPu.targetColor) {
-                        const cbKey = `${cbR},${cbC}`;
-                        if (!destroyedKeys.has(cbKey)) {
-                          destroyedKeys.add(cbKey);
-                          blastGain += SCORE_PER_BALL;
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        // Clear all blast-affected cells at once
-        let blasted = blastBoard.map(row => [...row]);
-        for (const key of destroyedKeys) {
-          const [r, c] = key.split(',').map(Number);
-          blasted[r][c] = null;
-        }
-        blasted = applyGravity(blasted);
-        // Refill every null cell with a fresh ball so the board stays packed
-        for (let r = 0; r < ROWS; r++) {
-          for (let c = 0; c < COLS; c++) {
-            if (!blasted[r][c]) {
-              const b = makeBall(); b.spawnSide = 'top'; blasted[r][c] = b;
-            }
-          }
-        }
-        blastSteps.push(makeStep('bomb', boardBefore, blasted, blastGain - gainBefore, { centres }));
-        const { board: blastSettled, rawScore: blastRaw, steps: afterBlast } = resolveMatchesRelax(blasted);
-        blastSteps.push(...afterBlast);
-        blastBoard = blastSettled;
-        blastGain += blastRaw; // bonus from any chain matches formed after blast
-
-      } else if (pu.type === 'tbomb') {
-        // Defused! Increment so GameScreen's useEffect can play the triumph sound.
-        lastTbombDefuse += 1;
-
-      } else if (pu.type === 'wild') {
-        // Wild ball participated in a normal match — no extra effect needed.
-        // The match already cleared it along with its run.
-
-      } else if (pu.type === 'lightning') {
-        // Clear every ball in the column the lightning ball occupied.
-        const { col: lCol } = puPos[idStr];
-        let bonus = 0;
-        let lightBoard = blastBoard.map(row => [...row]);
-        for (let r = 0; r < ROWS; r++) {
-          const lBall = lightBoard[r][lCol];
-          if (lBall) {
-            bonus += SCORE_PER_BALL;
-            if (newPowerUps[lBall.id]) {
-              const lPu = newPowerUps[lBall.id];
-              delete newPowerUps[lBall.id];
-              if (lPu.type === 'freeze')      freezeLeft += 5;
-              else if (lPu.type === 'multiplier') multiplierLeft = 8;
-              else if (lPu.type === 'tbomb')   lastTbombDefuse += 1;
-            }
-            lightBoard[r][lCol] = null;
-          }
-        }
-        // Gravity collapses the remaining balls, then refill from top
-        lightBoard = applyGravity(lightBoard);
-        for (let r = 0; r < ROWS; r++) {
-          if (!lightBoard[r][lCol]) { const b = makeBall(); b.spawnSide = 'top'; lightBoard[r][lCol] = b; }
-        }
-        blastSteps.push(makeStep('lightning', blastBoard, lightBoard, bonus, { col: lCol }));
-        blastBoard = lightBoard;
-        blastGain += bonus;
-
-      } else if (pu.type === 'multiplier') {
-        // Activate 8-second 2× score multiplier.
-        multiplierLeft = 8;
-
-      } else if (pu.type === 'colorbomb') {
-        // Remove every ball on the board that matches the bomb's stored colour.
-        const target = pu.targetColor;
-        let bonus = 0;
-        let cbBoard = blastBoard.map(row =>
-          row.map(ball => {
-            if (ball && ball.type === target) {
-              bonus += SCORE_PER_BALL;
-              if (newPowerUps[ball.id]) {
-                const cbPu = newPowerUps[ball.id];
-                delete newPowerUps[ball.id];
-                if (cbPu.type === 'freeze')      freezeLeft += 5;
-                else if (cbPu.type === 'multiplier') multiplierLeft = 8;
-                else if (cbPu.type === 'tbomb')   lastTbombDefuse += 1;
-              }
-              return null;
-            }
-            return ball;
-          })
-        );
-        cbBoard = applyGravity(cbBoard);
-        // Refill so the board stays packed
-        for (let r = 0; r < ROWS; r++) {
-          for (let c = 0; c < COLS; c++) {
-            if (!cbBoard[r][c]) { const b = makeBall(); b.spawnSide = 'top'; cbBoard[r][c] = b; }
-          }
-        }
-        // Nothing of that colour may be left by now, and then there is nothing to show.
-        if (bonus > 0) blastSteps.push(makeStep('colorbomb', blastBoard, cbBoard, bonus, { target }));
-        blastBoard = cbBoard;
-        blastGain += bonus;
-      }
-    }
-
-    // Chained blasts and follow-up matches can remove a power-up ball without
-    // passing through the branches above. Drop every power-up whose ball is
-    // gone, or an invisible timed bomb keeps counting down and ends the game.
-    const onBoard = new Set();
-    blastBoard.forEach(rowArr => rowArr.forEach(ball => { if (ball) onBoard.add(String(ball.id)); }));
-    for (const [idStr, pu] of Object.entries(newPowerUps)) {
-      if (onBoard.has(idStr)) continue;
-      delete newPowerUps[idStr];
-      if (pu.type === 'freeze')          freezeLeft += 5;
-      else if (pu.type === 'multiplier') multiplierLeft = 8;
-      else if (pu.type === 'tbomb')      lastTbombDefuse += 1;
-    }
-
-    boards[playerIdx] = blastBoard;
-    powerUps = newPowerUps;
-  }
+  matchSteps.forEach(step => step.effects?.forEach(({ type }) => {
+    if (type === 'freeze') freezeLeft += FREEZE_SECONDS;
+    if (type === 'multiplier') multiplierLeft = DOUBLE_SECONDS;
+  }));
 
   // ── Timed combo ─────────────────────────────────────────────────────────────
   // Score every step in the order it happened. A move without a match leaves
@@ -451,12 +259,10 @@ function applySlide(state, playerIdx, slidedBoard) {
   let steps = [];
   if (timedCombo && cleared > 0) {
     const double = (state.multiplierLeft ?? 0) > 0 ? 2 : 1;
-    // `chain` counts rounds the way the chain bonus does; it is 0 for power-up
-    // steps and the matches they cause, which earn no chain bonus.
-    const scored = scoreCombo([
-      ...matchSteps.map((step, i) => ({ ...step, chain: i + 1, points: step.points + (i > 0 ? CHAIN_BONUS : 0) })),
-      ...blastSteps.map(step => ({ ...step, chain: 0 })),
-    ], combos[playerIdx], comboBank, double);
+    const scored = scoreCombo(
+      matchSteps.map((step, i) => ({ ...step, chain: i + 1, points: step.points + (i > 0 ? CHAIN_BONUS : 0) })),
+      combos[playerIdx], comboBank, double,
+    );
     ({ steps, bank: comboBank } = scored);
     scores[playerIdx] += scored.gain;
     combos[playerIdx] = scored.combo;
@@ -470,12 +276,8 @@ function applySlide(state, playerIdx, slidedBoard) {
       combo: scored.combo,
       maxSize,
       bursts: scored.bursts,
-      // Good play earns an extra power-up: a chain, a match of 5, or getting
-      // halfway to a burst.
-      earnsPowerUp: chains > 1 || maxSize >= 5
-        || steps.some(step => step.kind === 'match' && step.combo % BURST_EVERY === BURST_EVERY / 2),
     };
-    for (let i = 0; i < scored.bursts && state.mode === 'mayhem'; i++) {
+    for (let i = 0; i < scored.bursts && mayhem; i++) {
       ({ board: boards[playerIdx], powerUps } = addWild(boards[playerIdx], powerUps));
     }
   }
@@ -517,7 +319,7 @@ function applySlide(state, playerIdx, slidedBoard) {
     lastMatch,
     ...(timedCombo && { comboBank }),
     aiTick: playerIdx === 1 ? state.aiTick + 1 : state.aiTick,
-    ...(state.mode === 'mayhem' && { powerUps, freezeLeft, multiplierLeft, mayhemOverReason, lastBombBlast, lastTbombDefuse }),
+    ...(mayhem && { powerUps, freezeLeft, multiplierLeft }),
     ...(state.mode === 'relax'  && { zenXP, zenLevel, zenXPRequired }),
   };
 }
@@ -640,37 +442,31 @@ export function gameReducer(state, action) {
       if (state.paused || state.timeLeft == null) return state;
 
       if (state.mode === 'mayhem') {
-        let freezeLeft = state.freezeLeft ?? 0;
-        let timeLeft = state.timeLeft;
-        let gameOver = false;
-        let mayhemOverReason = null;
-        const wasFrozen = freezeLeft > 0;
-
-        if (freezeLeft > 0) {
-          freezeLeft = Math.max(0, freezeLeft - 1); // frozen — don't tick the clock
-        } else {
-          timeLeft = Math.max(0, timeLeft - 1);
-          if (timeLeft === 0) gameOver = true;
-        }
-
-        // Decrement timed-bomb timers; any bomb reaching 0 ends the game
-        let powerUps = { ...state.powerUps };
-        for (const [id, pu] of Object.entries(powerUps)) {
-          if (pu.type !== 'tbomb') continue;
-          if (wasFrozen) continue;
-          const newTimer = pu.timer - 1;
-          if (newTimer <= 0) {
-            gameOver = true;
-            mayhemOverReason = 'bomb';
-            powerUps = { ...powerUps, [id]: { ...pu, timer: 0 } };
-          } else {
-            powerUps = { ...powerUps, [id]: { ...pu, timer: newTimer } };
-          }
-        }
-
+        const wasFrozen = (state.freezeLeft ?? 0) > 0; // the clock and the bomb stand still
+        const freezeLeft = Math.max(0, (state.freezeLeft ?? 0) - 1);
         const multiplierLeft = Math.max(0, (state.multiplierLeft ?? 0) - 1);
-        const next = { ...state, timeLeft, freezeLeft, multiplierLeft, powerUps, gameOver, mayhemOverReason };
-        return gameOver ? endCombo(next) : next;
+        let timeLeft = wasFrozen ? state.timeLeft : Math.max(0, state.timeLeft - 1);
+        let { boom, comboBank } = state;
+        const powerUps = { ...state.powerUps };
+        for (const [id, pu] of Object.entries(state.powerUps)) {
+          if (pu.type !== 'tbomb' || wasFrozen) continue;
+          if (pu.timer > 1) { powerUps[id] = { ...pu, timer: pu.timer - 1 }; continue; }
+          // It goes off: its marble is ordinary again, but time and the unpaid
+          // points of the combo are gone.
+          delete powerUps[id];
+          timeLeft = Math.max(0, timeLeft - BOOM_COST);
+          comboBank = 0;
+          const row = state.boards[0].findIndex(cells => cells.some(ball => String(ball?.id) === id));
+          const col = state.boards[0][row]?.findIndex(ball => String(ball?.id) === id) ?? 0;
+          boom = { id: (state.boom?.id ?? 0) + 1, ball: id, row, col };
+        }
+
+        const gameOver = timeLeft === 0;
+        const next = { ...state, timeLeft, freezeLeft, multiplierLeft, powerUps, boom, comboBank, gameOver };
+        const after = gameOver || boom !== state.boom ? endCombo(next) : next;
+        return state.arrivesIn > 1
+          ? { ...after, arrivesIn: state.arrivesIn - 1 }
+          : gameReducer({ ...after, arrivesIn: ARRIVAL_SECONDS }, { type: 'SPAWN_POWERUP' });
       }
 
       const timeLeft = Math.max(0, state.timeLeft - 1);
@@ -689,59 +485,21 @@ export function gameReducer(state, action) {
       }));
       if (candidates.length === 0) return state;
       const id = candidates[Math.floor(Math.random() * candidates.length)];
-      // At most one timed bomb on the board at a time — prevent a second tbomb
-      // appearing before the player has had a chance to defuse the first.
-      const hasTbomb = Object.values(state.powerUps).some(p => p.type === 'tbomb');
-      const roll = Math.random();
-      // Weights (no tbomb): freeze 28%, bomb 22%, tbomb 20%, wild 12%, lightning 8%, multiplier 5%, colorbomb 5%
-      // Weights (tbomb active): freeze 35%, bomb 30%, wild 18%, lightning 10%, multiplier 4%, colorbomb 3%
-      let type;
-      if (hasTbomb) {
-        type = roll < 0.35 ? 'freeze'
-             : roll < 0.65 ? 'bomb'
-             : roll < 0.83 ? 'wild'
-             : roll < 0.93 ? 'lightning'
-             : roll < 0.97 ? 'multiplier'
-             :                'colorbomb';
-      } else {
-        type = roll < 0.28 ? 'freeze'
-             : roll < 0.50 ? 'bomb'
-             : roll < 0.70 ? 'tbomb'
-             : roll < 0.82 ? 'wild'
-             : roll < 0.90 ? 'lightning'
-             : roll < 0.95 ? 'multiplier'
-             :                'colorbomb';
-      }
+      // Never two timed bombs at once, nor one that could not go off in time.
+      const type = pickArrival(state.timeLeft > TIMED_BOMB_SECONDS
+        && !Object.values(state.powerUps).some(p => p.type === 'tbomb'));
 
-      // Wild ball: mark the board ball's type as 'wild' so the engine sees it.
+      // Never in the match row, where it could finish a match nobody made.
       if (type === 'wild') {
-        const newBoards = state.boards.map((brd, bi) =>
-          bi !== 0 ? brd : brd.map(row =>
-            row.map(b => (b && b.id === id) ? { ...b, type: 'wild' } : b)
-          )
-        );
-        return {
-          ...state,
-          boards: newBoards,
-          powerUps: { ...state.powerUps, [id]: { type: 'wild', timer: null } },
-        };
-      }
-
-      // Color bomb: store the ball's current colour so the effect knows what to erase.
-      if (type === 'colorbomb') {
-        let targetColor = null;
-        board.forEach(row => row.forEach(b => { if (b && b.id === id) targetColor = b.type; }));
-        return {
-          ...state,
-          powerUps: { ...state.powerUps, [id]: { type: 'colorbomb', timer: null, targetColor } },
-        };
+        const wild = addWild(board, state.powerUps);
+        return { ...state, boards: [wild.board], powerUps: wild.powerUps };
       }
 
       return {
         ...state,
         powerUps: {
           ...state.powerUps,
-          [id]: { type, timer: type === 'tbomb' ? 8 : null },
+          [id]: { type, timer: type === 'tbomb' ? TIMED_BOMB_SECONDS : null },
         },
       };
     }

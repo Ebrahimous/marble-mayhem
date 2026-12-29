@@ -46,7 +46,7 @@ function assertSettled(scene, board, now) {
 // Accepts every drawing call and checks its numbers.
 const paper = () => {
   const check = (...v) => v.forEach(n => typeof n === 'number' && assert.ok(Number.isFinite(n), `bad number ${v}`));
-  return { rect: check, circle: check, shadow: check, arc: check, marbles: l => l.forEach(q => { check(q.x, q.y, q.r, ...q.m); assert.ok(q.c >= 0 && q.c < 6); }) };
+  return { rect: check, circle: check, line: check, shadow: check, arc: check, marbles: l => l.forEach(q => { check(q.x, q.y, q.r, ...q.m); assert.ok(q.c >= 0 && q.c < 6); }) };
 };
 
 const action = ({ row, col, forward }) => (row ? { type: 'ROW_SLIDE', player: 0, dir: forward ? 'right' : 'left' }
@@ -62,7 +62,7 @@ function choose(state, rand) {
 
 for (const mode of ['relax', 'mayhem']) {
   test(`${mode}: marbles never jump, and always end in their cells`, (t) => {
-    let cuts = 0; let drags = 0; let bursts = 0; let labels = 0; let held3 = 0;
+    let cuts = 0; let drags = 0; let bursts = 0; let labels = 0; let held3 = 0; let effects = 0; let booms = 0;
     for (let seed = 1; seed <= 40; seed++) {
       const rand = seeded(seed * 77);
       withSeed(seed, () => {
@@ -104,6 +104,13 @@ for (const mode of ['relax', 'mayhem']) {
             assertNoJump(held, seen(scene, now));
           }
           if (rand() < 0.1) { now += 400; continue; } // let go without a move
+          if (mode === 'mayhem') { // plenty of power-ups, and a timed bomb that goes off now and then
+            state = game.gameReducer(state, { type: 'SPAWN_POWERUP' });
+            const old = state;
+            state = game.gameReducer({ ...state, timeLeft: 60 }, { type: 'TICK' });
+            if (state.boom !== old.boom) { booms++; scene.boom(state.boom, now); }
+            scene.setFrozen(state.freezeLeft > 0, now);
+          }
           late = null; // it belonged to the move before
           state = game.gameReducer(state, action({ row, col, forward }));
           const { playback } = state;
@@ -115,7 +122,7 @@ for (const mode of ['relax', 'mayhem']) {
             const frame = frames[f];
             while (now + 23 < start + frame.at) { now += 23; draw(); }
             now = start + frame.at;
-            if (frame.event) { event = stepEvent(playback, [frame.event], frame.event.n); bursts += event.burst ? 1 : 0; }
+            if (frame.event) { event = stepEvent([frame.event], frame.event.n); bursts += event.burst ? 1 : 0; effects += event.effects.length; }
             show({ board: frame.board ?? state.boards[0], move: playback, kind: f ? 'fall' : 'slide', ms: frame.moveMs, event });
             if (rand() < 0.15) { // the next swipe comes at once; the last boards are never shown
               cuts++;
@@ -141,8 +148,8 @@ for (const mode of ['relax', 'mayhem']) {
         assertSettled(scene, state.boards[0], now);
       });
     }
-    t.diagnostic(JSON.stringify({ cuts, drags, bursts, labels, 'boards changed under a finger': held3 }));
-    assert.ok(cuts > 50 && drags > 1000 && bursts > 5 && labels > 50);
+    t.diagnostic(JSON.stringify({ cuts, drags, bursts, labels, 'boards changed under a finger': held3, effects, booms }));
+    assert.ok(cuts > 50 && drags > 1000 && bursts > 5 && labels > 50 && (mode === 'relax' || (effects > 100 && booms > 5)));
   });
 }
 
@@ -155,4 +162,36 @@ test('one layout: everything fits at every screen size in the style guide', () =
     assert.ok(L.buttons + 44 <= h && L.buttons >= L.y + 9 * L.p, size);
   }
   assert.equal(mix('#000000', '#ffffff', 0.5), '#808080');
+});
+
+test('a blast never makes a marble jump, with or without a finger, and shakes on time', () => {
+  const state = withSeed(4, () => game.createInitialState('mayhem', 5));
+  const board = state.boards[0];
+  const scene = new Scene(false);
+  scene.show({ board, move: null, kind: 'slide', ms: SLIDE_MS, event: null }, 0);
+  const event = {
+    id: 1, k: 1, matches: [], effects: [{ type: 'bomb', row: 4, col: 2, at: 150, cells: [] }], waits: {}, made: [],
+  };
+  scene.show({ board, move: null, kind: 'fall', ms: 90, event }, 1000);
+  scene.boom({ ball: board[2][3].id, row: 8, col: 0 }, 1500);
+  assert.deepEqual([scene.effects.at(-1).row, scene.effects.at(-1).col], [2, 3], 'from where its marble is shown');
+  let last = null;
+  let most = 0;
+  for (let now = 1000; now < 2300; now += 4) {
+    if (now === 1240 || now === 1580) scene.dragTo('col', 1, 0);
+    if (now === 1300 || now === 1620) scene.release(now);
+    const drawn = new Map(scene.marbles(now).map(m => [m.id, m]));
+    last?.forEach((was, id) => {
+      const m = drawn.get(id);
+      const step = Math.hypot(m.x - was.x, m.y - was.y);
+      most = Math.max(most, Math.hypot(m.x - Math.floor(m.x) - 0.5, m.y - Math.floor(m.y) - 0.5));
+      assert.ok(step < 0.03, `jumped ${step} at ${now}`);
+    });
+    last = drawn;
+  }
+  assert.ok(most > 0.1, 'the marbles are pushed');
+  const calm = new Scene(false);
+  calm.shake = { t: 1150, by: 6 };
+  for (let now = 1000; now < 1150; now += 5) assert.equal(calm.shaking(now), 0, 'not before the bomb goes off');
+  for (let now = 1150; now < 1500; now += 5) assert.ok(Math.abs(calm.shaking(now)) <= 6);
 });

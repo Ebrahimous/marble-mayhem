@@ -209,10 +209,26 @@ A combo of 1 ends with the same movement, without words. After a burst with no n
 | Wild | White, one dot of each colour | Six big balls, one of each colour | Rivers of every colour |
 
 - **Always upright**, like the shine: symbols, numbers, beads and rings, bolts, sparks, the x2 pair. Everything else rolls.
-- **Timed bomb:** starts at 8 with eight beads or pieces. One goes each second, anticlockwise from just left of the top; the last one is at the top. At 1 the centre turns white with an ink number (Shape, Surface).
+- **Timed bomb:** starts at 12 with eight beads or pieces. From 8 on, one goes each second, anticlockwise from just left of the top; the last one is at the top. At 1 the centre turns white with an ink number (Shape, Surface).
 - **Pulse:** only the timed bomb. Once a second at 3 and 2, twice at 1. The number grows 5% at most.
 - The number stops while Freeze is on.
 - Colour bomb shows its own colour, because that is the colour it clears.
+- **Earned:** a match of 4 leaves a bomb or lightning in the row, a match of 5 a colour bomb. That marble pops with the others and comes back as the power-up 200 ms later, as the points fade.
+
+**When one goes off** (`src/board/effects.js`, both looks). It starts at the pop of its own match, from its own cell. Flat shapes only, no glow. The points get a white edge, to stay readable. The marbles it clears pop when it reaches them.
+
+| Power-up | What you see | Reaches a marble after |
+|---|---|---|
+| Bomb | White flash, a pool of the match's colour, an ink ring and ten sharp pieces; the marbles around are pushed aside and swing back | 40 ms a cell |
+| Lightning | A jagged bolt strikes from above and flickers; its column lights up in the match's colour | 14 ms a row, from the top |
+| Freeze | A snowflake opens, small ones drift off, and ice (`#CDEFF9`) spreads over the ground. It stays, with frost on the marbles, until the clock runs again | |
+| x2 | Two rings; the x2 marble grows and flies to the score | |
+| Colour bomb | A ray to every marble of its colour, and a ring where it lands | 60 ms + 24 ms a cell, at most 180 |
+| Timed bomb, made safe | Its beads fly off; a green tick with a white edge above the points | |
+| Timed bomb, goes off | White flash, a light red pool with a deep red rim over most of the board, everything is pushed, shake 8 px, `−10` at its cell, `Boom! −10 seconds` below the board | |
+| Wild | Twelve dots in every colour, with white rims | |
+
+With less motion: the pools, bolt, rays, ice and tick fade where they stand; nothing flies or pushes.
 
 ## 8. Motion
 
@@ -237,8 +253,8 @@ Times come from `src/playback.js`; do not add others to the playback of falling 
 | Match of 5 | large, about half a burst: row wave (section 6) | `+100` | none |
 | Burst | peak, the biggest moment in the game | `Combo 8`, or `+60`, `+100` | 5 px |
 | Bomb | large: the drops or small marbles of a match of 5, from the bomb, without the wave | | 6 px |
-| Lightning, colour bomb | medium: the marbles' own pop | | none |
-| Timed bomb goes off | end | game over screen | 8 px |
+| Lightning, colour bomb | medium: section 7 | | none |
+| Timed bomb goes off | large: section 7. It costs 10 seconds and the unpaid combo points, not the game | | 8 px |
 
 Bombs, lightning and colour bombs do not add to the combo, so they never change the flood or the big marble's size.
 

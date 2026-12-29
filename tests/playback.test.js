@@ -41,17 +41,18 @@ test('frames play every step in order and end on the live board', (t) => {
 
 test('each pop carries its own combo, and later events get higher ids', () => {
   const step = (kind, combo, burst = 0) => ({
-    kind, combo, burst, chain: 1, points: 30, sizes: [3], cleared: [{ id: 7 }, { id: 8 }, { id: 9 }], board: [],
+    kind, combo, burst, chain: 1, points: 30, match: { type: 'red', size: 3, middle: 1.5 }, effects: [{ type: 'freeze', row: 4, col: 0 }],
+    cleared: [{ id: 7, row: 4, col: 0, by: -1 }, { id: 8, row: 4, col: 1, by: -1 }, { id: 9, row: 4, col: 2, by: -1 }], board: [],
   });
-  const playback = { slid: [], steps: [step('match', 7), step('match', 8, 1), step('bomb', 8)], powerUps: { 8: { type: 'freeze' } } };
+  const playback = { slid: [], steps: [step('match', 7), step('match', 8, 1), step('match', 9)] };
   const events = buildFrames(playback).filter(frame => frame.event)
-    .map(({ event }) => stepEvent(playback, [event], event.n));
-  assert.deepEqual(events.map(e => e.combo), [7, 8, 0]);
-  assert.deepEqual(events.map(e => e.label), ['COMBO 7', 'BURST!', '']);
-  assert.deepEqual(events[0].powerUps, ['freeze']);
+    .map(({ event }) => stepEvent([event], event.n));
+  assert.deepEqual(events.map(e => e.combo), [7, 8, 9]);
+  assert.deepEqual(events.map(e => e.label), ['COMBO 7', 'BURST!', 'COMBO 9']);
+  assert.deepEqual(events[0].effects.map(e => [e.type, e.at]), [['freeze', 0]]);
   assert.ok(events[1].id > events[0].id);
-  const cut = stepEvent(playback, playback.steps, 0);
-  assert.deepEqual([cut.gain, cut.count, cut.combo, cut.burst], [90, 9, 8, 1]);
+  const cut = stepEvent(playback.steps, 0);
+  assert.deepEqual([cut.gain, cut.count, cut.combo, cut.burst], [90, 9, 9, 1]);
 });
 
 test('a match pops the moment the finger has brought it home', () => {

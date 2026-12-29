@@ -12,6 +12,40 @@ export const POP_MS = 90;           // matched marbles pop, gaps stay open
 const FALL_MS  = 220;        // marbles drop into the gaps
 const LAND_MS  = 90;         // landing, before the next step begins
 
+/**
+ * How long a power-up takes to reach a marble it clears, in ms: a blast spreads
+ * out, a bolt runs down its column, a colour bomb reaches the near ones first.
+ */
+function reach(effect, { row, col }) {
+  const far = Math.hypot(row - effect.row, col - effect.col);
+  if (effect.type === 'bomb') return 40 * far;
+  if (effect.type === 'lightning') return 14 * row;
+  return Math.min(180, 60 + 24 * far);
+}
+
+/**
+ * When everything in a step happens, in ms after its pop.
+ *   waits   : { ballId: ms } for each marble that a power-up cleared
+ *   effects : the step's effects, each with `at` and the cells it cleared
+ *   length  : until the last marble has popped
+ */
+export function ripple({ cleared, effects = [] }) {
+  const waits = {};
+  const timed = [];
+  const start = ball => (ball.by >= 0 ? timed[ball.by].at + reach(effects[ball.by], ball) : 0);
+  // An effect is always listed after the one that set it off.
+  effects.forEach((effect) => {
+    const source = cleared.find(ball => ball.row === effect.row && ball.col === effect.col);
+    timed.push({ ...effect, at: Math.min(320, source ? start(source) : 0), cells: [] });
+  });
+  cleared.forEach((ball) => {
+    if (!(ball.by >= 0)) return;
+    waits[ball.id] = Math.min(400, start(ball));
+    timed[ball.by].cells.push({ row: ball.row, col: ball.col, at: waits[ball.id] });
+  });
+  return { waits, effects: timed, length: Math.max(0, ...Object.values(waits)) + POP_MS };
+}
+
 // Each step is a little quicker than the last, down to 60% of the time.
 const speed = n => Math.max(0.6, 1 - 0.1 * n);
 
@@ -37,7 +71,7 @@ export function buildFrames({ slid, steps }, left = 1) {
     const gaps = board.map(row => row.map(ball => (ball && gone.has(ball.id) ? null : ball)));
     if (n > 0) at += PAUSE_MS * k;
     frames.push({ at, moveMs: FALL_MS * k, board: gaps, event: { ...step, n, k }, shown: n + 1 });
-    at += POP_MS * k;
+    at += ripple(step).length * k;
     const last = n === steps.length - 1;
     frames.push({ at, moveMs: FALL_MS * k, board: last ? null : step.board, event: null, shown: n + 1 });
     at += (FALL_MS + LAND_MS) * k;
@@ -49,11 +83,10 @@ export function buildFrames({ slid, steps }, left = 1) {
 
 /** One match as the board shows it: its colour, size, middle and points. */
 function matchOf(step) {
-  const cols = step.cleared.map(ball => ball.col);
   return {
-    type: step.cleared.find(ball => ball.type !== 'wild')?.type ?? 'amber',
-    size: cols.length,
-    middle: (Math.min(...cols) + Math.max(...cols) + 1) / 2, // in cells from the left
+    type: step.match.type ?? 'amber', // nothing but wild marbles
+    size: step.match.size,
+    middle: step.match.middle,
     combo: step.combo,
     points: step.own,               // what it earned by itself
     burst: step.burst,
@@ -67,24 +100,25 @@ let stepEventId = 0; // unique, and always higher for a later step
  * What the screen needs to celebrate one or more steps popping together.
  * `n` is the place of the first of them in the move.
  */
-export function stepEvent(playback, steps, n) {
+export function stepEvent(steps, n) {
+  const played = steps.map(ripple);
   const cleared = steps.flatMap(step => step.cleared);
-  const matches = steps.filter(step => step.kind === 'match');
-  const combo = matches.at(-1)?.combo ?? 0; // 0 when only power-ups went off
-  const burst = Math.max(0, ...matches.map(step => step.burst));
+  const { combo } = steps.at(-1);
+  const burst = Math.max(0, ...steps.map(step => step.burst));
   return {
     id: ++stepEventId,
     n,
     k: steps[0].k ?? 1,
-    matches: matches.map(matchOf),
+    matches: steps.map(matchOf),
     gain: steps.reduce((sum, step) => sum + step.points, 0),
     chains: Math.max(...steps.map(step => step.chain)),
     combo,
     burst,
     label: burst ? 'BURST!' : combo > 1 ? `COMBO ${combo}` : '',
-    maxSize: Math.max(0, ...steps.flatMap(step => step.sizes ?? [])),
+    maxSize: Math.max(0, ...steps.map(step => step.match.size)),
     count: cleared.length,
-    centres: steps.flatMap(step => step.centres ?? []),
-    powerUps: cleared.map(ball => playback.powerUps[ball.id]?.type).filter(Boolean),
+    waits: Object.assign({}, ...played.map(r => r.waits)),
+    effects: played.flatMap(r => r.effects),
+    made: steps.map(step => step.made).filter(Boolean), // marbles that became power-ups
   };
 }

@@ -64,7 +64,7 @@ const CATCH_UP_DURATION = 90; // ms — glide to the final board when a drag cut
 function useChainPlayback(playback, liveBoard) {
   const left = useRef(1); // how much of the cell the newest swipe still has to slide
   const frames = useMemo(() => (playback ? buildFrames(playback, left.current) : []).map(frame => (
-    frame.event ? { ...frame, event: stepEvent(playback, [frame.event], frame.event.n) } : frame
+    frame.event ? { ...frame, event: stepEvent([frame.event], frame.event.n) } : frame
   )), [playback]);
   const [pos, setPos] = useState({ playback: null, index: 0, cutShort: false });
   const [cutEvent, setCutEvent] = useState(null); // the steps skipped by finish()
@@ -101,7 +101,7 @@ function useChainPlayback(playback, liveBoard) {
     now.current.playing = false;
     clearTimeout(timer.current);
     const skipped = pb.steps.slice(done);
-    if (skipped.length) setCutEvent(stepEvent(pb, skipped, done));
+    if (skipped.length) setCutEvent(stepEvent(skipped, done));
     setPos({ playback: pb, index: end, cutShort: true });
   }, []);
 
@@ -121,7 +121,8 @@ function useChainPlayback(playback, liveBoard) {
     kind: here.cutShort ? 'catch' : here.index === 0 ? 'slide' : 'fall',
     moveMs: here.cutShort ? CATCH_UP_DURATION : frame?.moveMs ?? SLIDE_MS,
     pending: waiting.reduce((sum, step) => sum + step.points, 0),
-    waitingFor: type => waiting.some(step => step.cleared.some(ball => playback.powerUps[ball.id]?.type === type)),
+    waitingFor: type => waiting.some(step => step.effects.some(effect => effect.type === type)),
+    powerUps: shown > 0 ? steps.slice(0, shown).at(-1)?.powerUps : playback?.powerUps, // while playing
     event: newest.current,
     combo: shown > 0 ? steps.slice(0, shown).at(-1)?.combo : playback?.combo, // while playing
     playing,
@@ -1270,16 +1271,24 @@ export default function GameScreen({ navigation, route }) {
   const chain = useChainPlayback(state.playback, state.boards[0]);
   const finishChain = chain.finish;
   const shownScore    = state.scores[0] - chain.pending;
-  const shownGameOver = state.gameOver && !chain.playing;
+  // A timed bomb that takes the last seconds is seen going off first.
+  const [seenBoom, setSeenBoom] = useState(state.boom);
+  useEffect(() => {
+    const timer = setTimeout(() => setSeenBoom(state.boom), 900);
+    return () => clearTimeout(timer);
+  }, [state.boom]);
+  const shownGameOver = state.gameOver && !chain.playing && seenBoom === state.boom;
   useEffect(() => { if (state.paused) finishChain(); }, [state.paused]);
 
-  // Until the last step has landed, keep the power-ups the move began with, so
-  // a bomb still looks like a bomb until it goes off.
+  // Until the last step has landed, show the power-ups as they were at this step,
+  // so a bomb still looks like a bomb until it goes off.
   const shownPowerUps = useMemo(() => {
     const live = state.powerUps ?? {};
     if (!chain.playing) return live;
-    return Object.fromEntries(Object.entries(state.playback.powerUps).map(([id, pu]) => [id, live[id] ?? pu]));
-  }, [chain.playing, state.playback, state.powerUps]);
+    return Object.fromEntries(Object.entries(chain.powerUps ?? {})
+      .filter(([id]) => id !== state.boom?.ball) // a timed bomb that went off meanwhile
+      .map(([id, pu]) => [id, live[id] ?? pu]));
+  }, [chain.playing, chain.powerUps, state.powerUps, state.boom]);
 
 
   // ── "Tap to move" setting (toggled in the Settings menu) ─────────────────────
@@ -1375,20 +1384,6 @@ export default function GameScreen({ navigation, route }) {
     const t = setInterval(() => dispatch({ type: 'TICK' }), 1000);
     return () => clearInterval(t);
   }, [mode, state.gameOver, state.paused, showTutorial]);
-
-  // ── Mayhem power-up spawning ─────────────────────────────────────────────────
-  // One random power-up every 10 s (periodic), plus an extra one for good
-  // play (see earnsPowerUp in game.js).
-  useEffect(() => {
-    if (mode !== 'mayhem' || state.gameOver || state.paused || showTutorial) return;
-    const t = setInterval(() => dispatch({ type: 'SPAWN_POWERUP' }), 10000);
-    return () => clearInterval(t);
-  }, [mode, state.gameOver, state.paused, showTutorial]);
-
-  useEffect(() => {
-    if (mode !== 'mayhem' || !state.lastMatch) return;
-    if (state.lastMatch.earnsPowerUp) dispatch({ type: 'SPAWN_POWERUP' });
-  }, [mode, state.lastMatch]);
 
   // ── Automatic ball-add timer (solo modes) ─────────────────────────────────────
   // Every BALL_ADD_INTERVAL ms, BALL_ADD_COUNT balls drop into random columns.
@@ -1635,12 +1630,24 @@ export default function GameScreen({ navigation, route }) {
     const step = chain.event;
     if (!step) return;
     sfx.playMatch(step.count, step.n);
-    if (step.centres.length) sfx.playBomb();
-    if (step.powerUps.includes('freeze')) sfx.playFreeze();
-    if (step.powerUps.includes('tbomb')) sfx.playTbombDefuse();
-    if (step.centres.length || step.powerUps.includes('tbomb')) haptics.vibratePowerUp();
+    const went = new Set(step.effects.map(effect => effect.type));
+    if (went.has('bomb')) sfx.playBomb();
+    if (went.has('lightning')) sfx.playLightning();
+    if (went.has('colorbomb')) sfx.playColourBomb();
+    if (went.has('freeze')) sfx.playFreeze();
+    if (went.has('multiplier')) sfx.playDouble();
+    if (went.has('tbomb')) sfx.playTbombDefuse();
+    went.delete('wild');
+    if (went.size) haptics.vibratePowerUp();
     else haptics.vibrateMatch(step.maxSize, step.burst > 0);
   }, [chain.event]);
+
+  // A timed bomb went off: it costs time and the unpaid points, not the game.
+  useEffect(() => {
+    if (!state.boom) return;
+    sfx.playBomb();
+    haptics.vibrateGameOver();
+  }, [state.boom]);
 
   // Show name-entry when:
   //   a) player just beat their best AND qualifies for leaderboard, OR
@@ -1680,7 +1687,6 @@ export default function GameScreen({ navigation, route }) {
   // These show once their marble has popped, not as soon as the move is made.
   const freezeLeft     = chain.waitingFor('freeze') ? state.playback.freezeLeft : state.freezeLeft ?? 0;
   const multiplierLeft = chain.waitingFor('multiplier') ? state.playback.multiplierLeft : state.multiplierLeft ?? 0;
-  const mayhemOverReason = state.mayhemOverReason ?? null;
   const shownCombo = (chain.playing ? chain.combo : state.combos[0]) ?? 0;
   const comboBar = useComboTimer({
     match: state.lastMatch?.id,
@@ -1789,7 +1795,7 @@ export default function GameScreen({ navigation, route }) {
           disabled={gameOver || paused || !!showTutorial}
           paused={paused}
           gameOver={gameOver}
-          exploded={shownGameOver && mayhemOverReason === 'bomb'}
+          boom={state.boom}
           tapToMove={tapToMove}
           column={usedKeys ? selectedCol : null}
           onColSlide={handleP1ColSlide}
@@ -1999,7 +2005,7 @@ export default function GameScreen({ navigation, route }) {
                 {mode === 'relax'
                 ? '✅  SESSION ENDED'
                 : (mode === 'solo-time' || mode === 'mayhem')
-                ? (mayhemOverReason === 'bomb' ? '💀  BOMB EXPLODED!' : "⏰  TIME'S UP!")
+                ? "⏰  TIME'S UP!"
                 : '🔒  STUCK!'}
               </Text>
 
