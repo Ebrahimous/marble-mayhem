@@ -1,0 +1,25 @@
+# Builds docs/art/style-guide.html with scripts and fonts inside it. Run from the project root: python tools/art/guide-page.py
+import base64
+A='tools/art/'
+def rd(p): return open(A+p,encoding='utf8').read()
+def font(n,f,w): return "@font-face{font-family:%s;font-weight:%s;src:url(data:font/woff2;base64,%s) format('woff2')}"%(n,w,base64.b64encode(open(A+'fonts/'+f+'.woff2','rb').read()).decode())
+CREDITS='; '.join(rd('fonts/OFL-%s.txt'%f).split('\n')[0].strip().replace('Copyright ','') for f in ('delagothicone','familjengrotesk'))
+def phone(cap,k,extra=''): return f'<figure><figcaption>{cap}</figcaption><div class="slot"><div data-phone="{k}"></div></div>{extra}</figure>'
+def ctl(s): return f'<p class="ctl">{s}</p>'
+def look(k,name,text): return f'''<section id="{k}"><div class="txt"><h2>{name}</h2>{text}</div><div class="phones">{phone('In play','play '+k,ctl(f'<button data-relax="{k}">Show Relax</button>'))}{phone('Peak of a chain of five','peak '+k,ctl(f'<button data-play="{k}">Play the clip</button>'))}</div></section>'''
+def pw(v,name,text): return f'<figure><figcaption><b>{name}</b></figcaption><canvas class="sheet" data-sheet="{v}" role="img" aria-label="{name} power-ups"></canvas><div class="txt"><p>{text}</p></div></figure>'
+exec(rd('guide-text.py'))
+html=f'''<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Style guide</title><meta name="claude:search" content="{SEARCH}">
+<!-- Fonts under the SIL Open Font License 1.1 (https://openfontlicense.org), cut down to basic letters. Copyright: {CREDITS} -->
+<style>{font('Dela','dela','400')}{font('FamiljenX','familjen','400 700')}
+{rd('guide.css')}</style></head><body><div class="wrap"><div class="txt top"><h1>Style guide</h1>{INTRO}<p class="ctl" style="padding-left:0"><select data-size aria-label="Screen size"><option value="390x844x47x34">390 x 844</option><option value="360x640x0x0">360 x 640</option><option value="443x647x0x0">443 x 647</option><option value="657x816x0x0">657 x 816</option><option value="1280x800x0x0">1280 x 800</option></select></p></div>
+<section id="shared"><div class="txt"><h2>Menu and Settings</h2>{SHARED}</div><div class="phones">{phone('Menu, for both looks','menu')}{phone('Settings','settings')}</div></section>
+{look('spill','Spill',SPILL)}{look('big','The big one',BIG)}
+<section id="power"><div class="txt"><h2>Power-ups</h2>{POWER}</div><div class="phones">{pw(1,'Symbol (default)',SYMBOL)}{pw(2,'Shape',SHAPE)}{pw(0,'Surface',SURFACE)}</div></section>
+<section id="icon"><div class="txt"><h2>App icon</h2>{ICON}<p class="icons"><canvas data-icon="180" style="width:160px;height:160px;border-radius:36px"></canvas><canvas data-icon="60" style="width:60px;height:60px;border-radius:14px"></canvas></p></div></section><p style="height:48px"></p></div>
+<script>{rd('marble.js')}</script><script>{rd('guide.js')}</script></body></html>
+'''
+assert html.count('</script>')==2
+open('docs/art/style-guide.html','w',encoding='utf8',newline='\n').write(html); print(len(html)//1024,'KB')
