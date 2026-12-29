@@ -52,12 +52,17 @@ let stepEventId = 0; // unique, and always higher for a later step
  */
 export function stepEvent(playback, steps, n) {
   const cleared = steps.flatMap(step => step.cleared);
+  const matches = steps.filter(step => step.kind === 'match');
+  const combo = matches.at(-1)?.combo ?? 0; // 0 when only power-ups went off
+  const burst = Math.max(0, ...matches.map(step => step.burst));
   return {
     id: ++stepEventId,
     n,
     gain: steps.reduce((sum, step) => sum + step.points, 0),
     chains: Math.max(...steps.map(step => step.chain)),
-    combo: n === 0 ? playback.combo : 0,
+    combo,
+    burst,
+    label: burst ? 'BURST!' : combo > 1 ? `COMBO ${combo}` : '',
     maxSize: Math.max(0, ...steps.flatMap(step => step.sizes ?? [])),
     count: cleared.length,
     centres: steps.flatMap(step => step.centres ?? []),

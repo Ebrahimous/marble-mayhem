@@ -26,6 +26,7 @@ import {
 import {
   createInitialState, gameReducer, usesRelaxMechanics, zenXPForLevel,
 } from '../game';
+import { BURST_EVERY, comboWindow } from '../combo';
 import { buildFrames, stepEvent, SLIDE_MS } from '../playback';
 
 import BallView from '../components/BallView';
@@ -115,7 +116,8 @@ function useChainPlayback(playback, liveBoard) {
     if (e && e.id > (newest.current?.id ?? 0)) newest.current = e;
   });
 
-  const waiting = (playback?.steps ?? []).slice(shown); // steps not popped yet
+  const steps = playback?.steps ?? [];
+  const waiting = steps.slice(shown); // steps not popped yet
 
   return {
     board: frame?.board ?? liveBoard,
@@ -123,9 +125,38 @@ function useChainPlayback(playback, liveBoard) {
     pending: waiting.reduce((sum, step) => sum + step.points, 0),
     waitingFor: type => waiting.some(step => step.cleared.some(ball => playback.powerUps[ball.id]?.type === type)),
     event: newest.current,
+    combo: shown > 0 ? steps.slice(0, shown).at(-1)?.combo : playback?.combo, // while playing
     playing,
     finish,
   };
+}
+
+/**
+ * Keeps the time a combo has left. It runs only once the last marble has landed
+ * and while the game is not stopped, and calls onEnd(match) when it is used up.
+ * Returns an Animated value: 1 is a full window, 0 is over.
+ */
+function useComboTimer({ match, active, stopped, windowMs, onEnd }) {
+  const left = useRef({ match: null, ms: 0 });
+  const bar = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (left.current.match !== match) left.current = { match, ms: windowMs };
+    bar.setValue(active ? left.current.ms / windowMs : 0);
+    if (!active || stopped) return undefined;
+    const start = Date.now();
+    const anim = Animated.timing(bar, {
+      toValue: 0, duration: left.current.ms, easing: Easing.linear, useNativeDriver: false,
+    });
+    anim.start();
+    const timer = setTimeout(() => onEnd(match), left.current.ms);
+    return () => {
+      anim.stop();
+      clearTimeout(timer);
+      // Pausing keeps the time that was left.
+      if (left.current.match === match) left.current.ms = Math.max(0, left.current.ms - (Date.now() - start));
+    };
+  }, [match, active, stopped]);
+  return bar;
 }
 
 /** Call `fn(ball, row, col)` for every occupied cell on the board. */
@@ -510,8 +541,9 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
         else if (lastMatch.maxSize === 4) kind = 'big4';
 
         let subText = '';
-        if (lastMatch.chains > 1) subText = `${lastMatch.chains}× CHAIN`;
-        if (lastMatch.combo > 1) {
+        if (lastMatch.label != null) subText = lastMatch.label; // full-board modes
+        else if (lastMatch.chains > 1) subText = `${lastMatch.chains}× CHAIN`;
+        if (lastMatch.label == null && lastMatch.combo > 1) {
           subText = subText ? `${subText}  ×${lastMatch.combo} COMBO` : `×${lastMatch.combo} COMBO`;
         }
 
@@ -1309,8 +1341,7 @@ export default function GameScreen({ navigation, route }) {
       const s = stateRef.current;
       const saveData = {
         board:         s.boards[0],
-        score:         s.scores[0],
-        combos:        [s.combos?.[0] ?? 0],
+        score:         s.scores[0] + s.comboBank, // a combo does not carry over, its points do
         zenXP:         s.zenXP ?? 0,
         zenLevel:      s.zenLevel ?? 1,
         zenXPRequired: s.zenXPRequired ?? zenXPForLevel(1),
@@ -1346,8 +1377,8 @@ export default function GameScreen({ navigation, route }) {
   }, [mode, state.gameOver, state.paused, showTutorial]);
 
   // ── Mayhem power-up spawning ─────────────────────────────────────────────────
-  // One random power-up every 10 s (periodic), plus an extra one when the
-  // player lands a chain, combo, or match-5.
+  // One random power-up every 10 s (periodic), plus an extra one for good
+  // play (see earnsPowerUp in game.js).
   useEffect(() => {
     if (mode !== 'mayhem' || state.gameOver || state.paused || showTutorial) return;
     const t = setInterval(() => dispatch({ type: 'SPAWN_POWERUP' }), 10000);
@@ -1356,8 +1387,7 @@ export default function GameScreen({ navigation, route }) {
 
   useEffect(() => {
     if (mode !== 'mayhem' || !state.lastMatch) return;
-    const { chains, combo, maxSize } = state.lastMatch;
-    if (chains > 1 || combo > 1 || maxSize >= 5) dispatch({ type: 'SPAWN_POWERUP' });
+    if (state.lastMatch.earnsPowerUp) dispatch({ type: 'SPAWN_POWERUP' });
   }, [mode, state.lastMatch]);
 
   // ── Mayhem danger glow — pulsing red screen border when tbomb is active ───────
@@ -1517,8 +1547,7 @@ export default function GameScreen({ navigation, route }) {
     if (mode !== 'relax' || state.gameOver) return;
     const saveData = {
       board:         state.boards[0],
-      score:         state.scores[0],
-      combos:        [state.combos?.[0] ?? 0],
+      score:         state.scores[0] + state.comboBank, // a combo does not carry over, its points do
       zenXP:         state.zenXP ?? 0,
       zenLevel:      state.zenLevel ?? 1,
       zenXPRequired: state.zenXPRequired ?? zenXPForLevel(1),
@@ -1526,7 +1555,7 @@ export default function GameScreen({ navigation, route }) {
       savedAt:       Date.now(),
     };
     AsyncStorage.setItem(`savedRelaxGame_${ballCount}`, JSON.stringify(saveData)).catch(() => {});
-  }, [mode, state.scores[0], state.zenLevel, state.gameOver]);
+  }, [mode, state.scores[0], state.comboBank, state.zenLevel, state.gameOver]);
 
   // Clear save when the session is intentionally ended (End Session / time's up)
   useEffect(() => {
@@ -1708,8 +1737,26 @@ export default function GameScreen({ navigation, route }) {
   const freezeLeft     = chain.waitingFor('freeze') ? state.playback.freezeLeft : state.freezeLeft ?? 0;
   const multiplierLeft = chain.waitingFor('multiplier') ? state.playback.multiplierLeft : state.multiplierLeft ?? 0;
   const mayhemOverReason = state.mayhemOverReason ?? null;
-  // Consecutive-matching-move streak (already drives score multiplier)
-  const streakCombo = isSolo ? (state.combos?.[0] ?? 0) : 0;
+  const timedCombo = usesRelaxMechanics(mode);
+  const shownCombo = (chain.playing ? chain.combo : state.combos[0]) ?? 0;
+  const comboBar = useComboTimer({
+    match: state.lastMatch?.id,
+    active: timedCombo && state.combos[0] > 0 && !chain.playing,
+    stopped: paused || gameOver || showTutorial !== false,
+    windowMs: comboWindow(mode),
+    onEnd: match => dispatch({ type: 'COMBO_END', match }),
+  });
+
+  // When a combo ends, say what it earned for a moment.
+  const [comboOver, setComboOver] = useState(null);
+  useEffect(() => {
+    if (!state.comboOver || state.comboOver.extra === 0) return undefined;
+    setComboOver(state.comboOver);
+    const t = setTimeout(() => setComboOver(null), 1400);
+    return () => clearTimeout(t);
+  }, [state.comboOver]);
+  const comboText = shownCombo >= 2 ? `COMBO ${shownCombo}`
+    : comboOver && shownCombo === 0 ? `COMBO ${comboOver.count}  +${comboOver.extra}` : '';
 
   // ── Score pop animation ───────────────────────────────────────────────────────
   const scorePop = useRef(new Animated.Value(1)).current;
@@ -1757,9 +1804,8 @@ export default function GameScreen({ navigation, route }) {
   const chainPopScale   = useRef(new Animated.Value(0.5)).current;
   const [chainPopLabel, setChainPopLabel] = useState('');
   useEffect(() => {
-    if (!shownMatch || shownMatch.chains <= 1) return;
-    const n = shownMatch.chains;
-    setChainPopLabel(`CHAIN ×${n}!`);
+    if (!shownMatch || !(timedCombo ? shownMatch.burst : shownMatch.chains > 1)) return;
+    setChainPopLabel(timedCombo ? 'BURST!' : `CHAIN ×${shownMatch.chains}!`);
     chainPopOpacity.setValue(0);
     chainPopScale.setValue(0.5);
     Animated.sequence([
@@ -1914,11 +1960,17 @@ export default function GameScreen({ navigation, route }) {
           </View>
         )}
 
-        {/* Streak / combo indicator — shown when the player has a consecutive matching streak */}
-        {isSolo && (
+        {/* Combo, the time it has left, and how close the next burst is */}
+        {timedCombo && (
           <View style={styles.streakRow}>
-            <Text style={[styles.streakTxt, streakCombo < 2 && { opacity: 0 }]}>
-              🔥 ×{Math.max(streakCombo, 2)} STREAK
+            <Text style={styles.streakTxt}>{comboText}</Text>
+            <View style={[styles.comboTrack, shownCombo === 0 && { opacity: 0 }]}>
+              <Animated.View style={[styles.comboFill, {
+                width: chain.playing ? '100%' : comboBar.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
+              }]} />
+            </View>
+            <Text style={[styles.streakTxt, shownCombo < BURST_EVERY / 2 && { opacity: 0 }]}>
+              BURST AT {(Math.floor(shownCombo / BURST_EVERY) + 1) * BURST_EVERY}
             </Text>
           </View>
         )}
@@ -2533,8 +2585,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     height: 24,
+    gap: 10,
   },
+  comboTrack: { width: 70, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,155,46,0.2)', overflow: 'hidden' },
+  comboFill:  { height: 5, borderRadius: 3, backgroundColor: '#FF9B2E' },
   streakTxt: {
+    minWidth: 118,
+    textAlign: 'center',
     color: '#FF9B2E',
     fontSize: 13,
     fontWeight: 'bold',

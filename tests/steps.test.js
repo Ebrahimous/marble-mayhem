@@ -55,6 +55,7 @@ function check(mode, games, crowded) {
         const chains = steps.filter(step => step.chain > 0).length;
         assert.equal(chains, state.lastMatch !== old.lastMatch ? state.lastMatch.chains : 0);
         longest = Math.max(longest, steps.length);
+        if (rand() < 0.2) state = game.gameReducer(state, { type: 'COMBO_END', match: state.lastMatch?.id });
       }
     });
   }

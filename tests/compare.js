@@ -1,6 +1,8 @@
 // Shared by the same-rules tests, which are split in two so they run side by side.
 // Plays the same seeded games with the old code and the new code and checks
-// that every board, score, combo and power-up is identical after every move.
+// that every board and power-up is identical after every move. Scores and combos
+// are compared only in the modes that did not get the timed combo; combo.test.js
+// checks the new scoring.
 const assert = require('node:assert/strict');
 const { current, before, seeded, withSeed } = require('./load');
 
@@ -39,7 +41,11 @@ function addPowerUps(state, rand) {
   return { ...state, boards, powerUps };
 }
 
-const strip = ({ playback, ...rest }) => rest;
+const strip = ({ playback, ...state }) => {
+  if (!now.usesRelaxMechanics(state.mode)) return state;
+  const { scores, combos, comboBank, comboOver, message, lastMatch, ...rest } = state;
+  return { ...rest, matched: lastMatch && { chains: lastMatch.chains, maxSize: lastMatch.maxSize } };
+};
 
 function compare(mode, ballCount, games, moves, crowded) {
   const seen = { moves: 0, matches: 0, chains: 0, blasts: 0 };
@@ -51,10 +57,18 @@ function compare(mode, ballCount, games, moves, crowded) {
         // versions have made the same number so far.
         let state = game.createInitialState(mode, ballCount);
         const log = [strip(state)];
+        let last = state.lastMatch;
         for (let i = 0; i < moves; i++) {
           if (crowded && i % 5 === 0) state = addPowerUps(state, rand);
           state = game.gameReducer(state, randomAction(rand, mode));
+          // End every combo at once, so no burst adds a wild marble to the board.
+          if (game === now) state = now.gameReducer(state, { type: 'COMBO_END', match: state.lastMatch?.id });
           log.push(strip(state));
+          if (game === now && state.lastMatch !== last) {
+            last = state.lastMatch;
+            seen.matches++;
+            if (last.chains > 1) seen.chains++;
+          }
         }
         return log;
       });
@@ -65,10 +79,6 @@ function compare(mode, ballCount, games, moves, crowded) {
     b.forEach((s, i) => {
       if (!i) return;
       seen.moves++;
-      if (s.lastMatch && s.lastMatch !== b[i - 1].lastMatch) {
-        seen.matches++;
-        if (s.lastMatch.chains > 1) seen.chains++;
-      }
       if (s.lastBombBlast && s.lastBombBlast !== b[i - 1].lastBombBlast) seen.blasts++;
     });
   }

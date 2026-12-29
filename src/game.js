@@ -5,7 +5,7 @@
 
 import {
   COLS, ROWS,
-  CHAIN_BONUS, SCORE_PER_BALL,
+  CHAIN_BONUS, SCORE_PER_BALL, MAIN_ROW,
   BALL_TYPES_5, BALL_TYPES_6,
   BALL_ADD_COUNT,
 } from './constants';
@@ -33,6 +33,8 @@ import {
   setBallTypes,
   getAIMove,
 } from './engine';
+
+import { BURST_EVERY, scoreCombo } from './combo';
 
 // ── Initial state ─────────────────────────────────────────────────────────────
 
@@ -75,6 +77,11 @@ export function createInitialState(mode, ballCount = 5, resumeData = null) {
     timeLeft:    (mode === 'solo-time' || mode === 'mayhem') ? 60 : null,
   };
 
+  if (usesRelaxMechanics(mode)) {
+    base.comboBank = 0;    // extra points the running combo has earned so far
+    base.comboOver = null; // { id, count, extra }: the last combo that ended
+  }
+
   if (mode === 'mayhem') {
     // Seed the board with 0–3 random power-ups (freeze or bomb only — no
     // tbomb at start, so the player isn't immediately under threat).
@@ -99,7 +106,6 @@ export function createInitialState(mode, ballCount = 5, resumeData = null) {
       // Restore board + progress from a previous session
       base.boards        = [withFreshIds(resumeData.board)];
       base.scores        = [resumeData.score ?? 0];
-      base.combos        = [resumeData.combos?.[0] ?? 0];
       base.zenXP         = resumeData.zenXP ?? 0;
       base.zenLevel      = resumeData.zenLevel ?? 1;
       base.zenXPRequired = resumeData.zenXPRequired ?? zenXPForLevel(1);
@@ -118,20 +124,34 @@ export function createInitialState(mode, ballCount = 5, resumeData = null) {
 // floating score popup a unique key so it animates even when the gain
 // value happens to repeat.
 let matchSeqCounter = 0;
+let comboOverCounter = 0;
+
+/** Close the running combo, if there is one, and pay its bank into the score. */
+function endCombo(state) {
+  const count = state.combos[0];
+  if (!usesRelaxMechanics(state.mode) || count === 0) return state;
+  return {
+    ...state,
+    scores: [state.scores[0] + state.comboBank],
+    combos: [0],
+    comboBank: 0,
+    comboOver: { id: ++comboOverCounter, count, extra: state.comboBank },
+  };
+}
 
 /**
- * Give each step its share of the points that were really scored. The total is
- * rounded once, so share out the running total and no point is lost or added.
+ * The reward for a burst: one ordinary marble becomes wild. Never in the match
+ * row, where it could finish a match that nobody made.
  */
-function sharePoints(steps, multiplier) {
-  let raw = 0;
-  let given = 0;
-  return steps.map(step => {
-    raw += step.points;
-    const points = Math.round(raw * multiplier) - given;
-    given += points;
-    return { ...step, points };
-  });
+function addWild(board, powerUps) {
+  const free = board.flatMap((cells, row) => (row === MAIN_ROW ? [] : cells))
+    .filter(ball => ball && ball.type !== 'wild' && !powerUps[ball.id]);
+  if (free.length === 0) return { board, powerUps };
+  const { id } = free[Math.floor(Math.random() * free.length)];
+  return {
+    board: board.map(cells => cells.map(ball => (ball?.id === id ? { ...ball, type: 'wild' } : ball))),
+    powerUps: { ...powerUps, [id]: { type: 'wild', timer: null } },
+  };
 }
 
 // ── Shared move logic ─────────────────────────────────────────────────────────
@@ -154,26 +174,23 @@ function applySlide(state, playerIdx, slidedBoard) {
     usesRelaxMechanics(state.mode) ? resolveMatchesRelax(slidedBoard) : settleBoard(slidedBoard);
   boards[playerIdx] = settled;
 
-  // Hoisted so the mayhem power-up block below can apply the same combo/×2
-  // multipliers to blast points (see Bug 5 fix): PUs are only ever consumed
-  // when a match occurred, so cleared > 0 holds whenever the PU block does work.
-  let multiplier = 1;
-  let puMult = 1;
-
-  if (cleared > 0) {
+  // The full-board modes score with a timed combo instead, once power-ups have
+  // had their turn (see below).
+  const timedCombo = usesRelaxMechanics(state.mode);
+  if (timedCombo) {
+    // Nothing to do yet.
+  } else if (cleared > 0) {
     // Consecutive matching moves build a combo streak (resets on a move
     // that clears nothing); each combo step adds +25% score, capped at
     // +100% from combo 5 onward.
     combos[playerIdx] = (combos[playerIdx] ?? 0) + 1;
     const combo = combos[playerIdx];
-    multiplier = 1 + Math.min(combo - 1, 4) * 0.25;
+    const multiplier = 1 + Math.min(combo - 1, 4) * 0.25;
 
     // rawScore already accounts for match-size (3/4/5) scaling — see
     // resolveMatches() / MATCH_SIZE_BONUS in constants.js.
     const rawGain = rawScore + (chains > 1 ? (chains - 1) * CHAIN_BONUS : 0);
-    // 2× multiplier power-up stacks with the combo multiplier
-    puMult = (state.mode === 'mayhem' && (state.multiplierLeft ?? 0) > 0) ? 2 : 1;
-    const gain = Math.round(rawGain * multiplier * puMult);
+    const gain = Math.round(rawGain * multiplier);
     scores[playerIdx] += gain;
 
     const comboTxt = combo > 1 ? ` ×${combo} COMBO` : '';
@@ -221,7 +238,7 @@ function applySlide(state, playerIdx, slidedBoard) {
   let lastTbombDefuse  = state.lastTbombDefuse ?? 0;
 
   const blastSteps = []; // what bombs, lightning and colour bombs did, in order
-  let blastGain = 0; // extra score from bomb blasts — added to popup at the end
+  let blastGain = 0; // raw points from bomb blasts, shared out over blastSteps
 
   if (state.mode === 'mayhem' && Object.keys(powerUps).length > 0) {
     // Record each PU ball's position in the post-slide (pre-settle) board
@@ -272,7 +289,7 @@ function applySlide(state, playerIdx, slidedBoard) {
               const ball = blastBoard[r][c];
               if (!ball) continue;
               // Every ball destroyed by the blast earns score (combo/×2
-              // multipliers applied once at the end — see blastGain below)
+              // multipliers are applied to the step — see scoreCombo)
               blastGain += SCORE_PER_BALL;
               // If it's a power-up ball, trigger its effect
               if (newPowerUps[ball.id]) {
@@ -425,11 +442,41 @@ function applySlide(state, playerIdx, slidedBoard) {
 
     boards[playerIdx] = blastBoard;
     powerUps = newPowerUps;
-    // Apply combo + ×2 multipliers to blast points, once, at the end
-    if (blastGain > 0) {
-      const blastTotal = Math.round(blastGain * multiplier * puMult);
-      scores[playerIdx] += blastTotal;
-      if (lastMatch) lastMatch = { ...lastMatch, gain: lastMatch.gain + blastTotal };
+  }
+
+  // ── Timed combo ─────────────────────────────────────────────────────────────
+  // Score every step in the order it happened. A move without a match leaves
+  // the combo alone: only time ends it (COMBO_END).
+  let comboBank = state.comboBank ?? 0;
+  let steps = [];
+  if (timedCombo && cleared > 0) {
+    const double = (state.multiplierLeft ?? 0) > 0 ? 2 : 1;
+    // `chain` counts rounds the way the chain bonus does; it is 0 for power-up
+    // steps and the matches they cause, which earn no chain bonus.
+    const scored = scoreCombo([
+      ...matchSteps.map((step, i) => ({ ...step, chain: i + 1, points: step.points + (i > 0 ? CHAIN_BONUS : 0) })),
+      ...blastSteps.map(step => ({ ...step, chain: 0 })),
+    ], combos[playerIdx], comboBank, double);
+    ({ steps, bank: comboBank } = scored);
+    scores[playerIdx] += scored.gain;
+    combos[playerIdx] = scored.combo;
+    message = `+${scored.gain}`;
+    const maxSize = Math.max(...sizes);
+    lastMatch = {
+      id: ++matchSeqCounter,
+      player: playerIdx,
+      gain: scored.gain,
+      chains,
+      combo: scored.combo,
+      maxSize,
+      bursts: scored.bursts,
+      // Good play earns an extra power-up: a chain, a match of 5, or getting
+      // halfway to a burst.
+      earnsPowerUp: chains > 1 || maxSize >= 5
+        || steps.some(step => step.kind === 'match' && step.combo % BURST_EVERY === BURST_EVERY / 2),
+    };
+    for (let i = 0; i < scored.bursts && state.mode === 'mayhem'; i++) {
+      ({ board: boards[playerIdx], powerUps } = addWild(boards[playerIdx], powerUps));
     }
   }
 
@@ -448,22 +495,14 @@ function applySlide(state, playerIdx, slidedBoard) {
 
   // How the move looked, step by step, for the screen to play back. The boards
   // and scores above are already final; nothing here feeds back into the rules.
-  // `chain` counts rounds the way the chain bonus does; it is 0 for power-up
-  // steps and the matches they cause, which earn no chain bonus.
   const playback = usesRelaxMechanics(state.mode) ? {
     base: state.boards[playerIdx],
     slid: slidedBoard,
     powerUps: state.powerUps ?? {},
     freezeLeft: state.freezeLeft ?? 0,
     multiplierLeft: state.multiplierLeft ?? 0,
-    combo: combos[playerIdx],
-    steps: [
-      ...sharePoints(
-        matchSteps.map((step, i) => ({ ...step, chain: i + 1, points: step.points + (i > 0 ? CHAIN_BONUS : 0) })),
-        multiplier * puMult
-      ),
-      ...sharePoints(blastSteps.map(step => ({ ...step, chain: 0 })), multiplier * puMult),
-    ],
+    combo: state.combos[playerIdx], // before the move; each step has its own
+    steps,
   } : null;
 
   return {
@@ -476,6 +515,7 @@ function applySlide(state, playerIdx, slidedBoard) {
     winner,
     message,
     lastMatch,
+    ...(timedCombo && { comboBank }),
     aiTick: playerIdx === 1 ? state.aiTick + 1 : state.aiTick,
     ...(state.mode === 'mayhem' && { powerUps, freezeLeft, multiplierLeft, mayhemOverReason, lastBombBlast, lastTbombDefuse }),
     ...(state.mode === 'relax'  && { zenXP, zenLevel, zenXPRequired }),
@@ -588,7 +628,13 @@ export function gameReducer(state, action) {
 
     case 'ZEN_END_SESSION':
       if (state.mode !== 'relax') return state;
-      return { ...state, gameOver: true, paused: false };
+      return endCombo({ ...state, gameOver: true, paused: false });
+
+    // The combo ran out of time. `match` is the match the time was measured
+    // from, so a late timer can never end a combo that has just grown.
+    case 'COMBO_END':
+      if (state.paused || action.match !== state.lastMatch?.id) return state;
+      return endCombo(state);
 
     case 'TICK': {
       if (state.paused || state.timeLeft == null) return state;
@@ -623,12 +669,13 @@ export function gameReducer(state, action) {
         }
 
         const multiplierLeft = Math.max(0, (state.multiplierLeft ?? 0) - 1);
-        return { ...state, timeLeft, freezeLeft, multiplierLeft, powerUps, gameOver, mayhemOverReason };
+        const next = { ...state, timeLeft, freezeLeft, multiplierLeft, powerUps, gameOver, mayhemOverReason };
+        return gameOver ? endCombo(next) : next;
       }
 
       const timeLeft = Math.max(0, state.timeLeft - 1);
       return timeLeft === 0
-        ? { ...state, timeLeft, gameOver: true }
+        ? endCombo({ ...state, timeLeft, gameOver: true })
         : { ...state, timeLeft };
     }
 
