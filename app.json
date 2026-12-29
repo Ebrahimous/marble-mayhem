@@ -6,7 +6,7 @@
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
     "splash": {
-      "backgroundColor": "#0F0F1A"
+      "backgroundColor": "#F6F1E8"
     },
     "ios": {
       "supportsTablet": false,
@@ -17,8 +17,8 @@
     },
     "web": {
       "bundler": "metro",
-      "themeColor": "#0F0F1A",
-      "backgroundColor": "#0F0F1A",
+      "themeColor": "#F6F1E8",
+      "backgroundColor": "#F6F1E8",
       "display": "standalone",
       "orientation": "portrait"
     },
