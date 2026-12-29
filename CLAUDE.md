@@ -20,6 +20,7 @@ npm run web                          # run locally
 node --check public/sw.js            # check the service worker
 npx expo export --platform web       # test build, goes to dist/ (gitignored)
 node tools/playtest-server.js        # serve that build safely at http://localhost:8770
+node tools/perf.js                   # measure frame times on that copy, at a 4x slower processor
 ```
 
 `npm test` checks the rules: it replays thousands of seeded games against the old code (13b8ecc), and checks the chain steps and the combo. Scores are compared only in the hidden modes, because the timed combo changed scoring in the others. If the rules change on purpose, update or retire the comparison. For play-testing, use the `playtester` agent with the server above; it blocks the online leaderboard.
@@ -30,7 +31,11 @@ node tools/playtest-server.js        # serve that build safely at http://localho
 - `src/game.js`: game state (`gameReducer`, `applySlide`). No React.
 - `src/combo.js`: the timed combo: what it pays, when it bursts, how long it waits. Tune its numbers there.
 - `src/playback.js`: timing for playing a chain back step by step. The reducer's result is already final; this only affects drawing.
-- `src/screens/GameScreen.js`: chain playback (`useChainPlayback`), animation (`useBallAnimations`), touch controls and the game screen.
+- `src/look.js`: colours, fonts and the layout of the new design; `docs/art/style-guide.md` explains them.
+- `src/settings.js`: the saved choices: board look (Spill or The big one), power-up style, stronger shapes.
+- `src/board/`: the marbles of RELAX, TIME BLAST and TIME ATTACK, on one WebGL canvas. `scene.js` knows where every marble is, `looks.js` draws the two looks, `painter.js` and `marbleShader.js` put them on the canvas.
+- `src/components/PlayBoard.js`: that canvas with the score, buttons and touch controls.
+- `src/screens/GameScreen.js`: the game screen, timers, keyboard, chain playback (`useChainPlayback`) and pop-ups. The old board (`BoardWithControls`, `useBallAnimations`) is only for the hidden modes.
 - `src/screens/MenuScreen.js`, `LeaderboardScreen.js`: menu and leaderboard.
 - `src/components/TutorialModal.js`: "How to Play".
 - `src/firebase.js`: leaderboard storage (Firestore). Its rules live in the Firebase console, not in this repo.
@@ -39,17 +44,13 @@ node tools/playtest-server.js        # serve that build safely at http://localho
 Mode names in code: TIME BLAST = `mayhem`, RELAX = `relax`, TIME ATTACK = `solo-time` (not in the menu at the moment).
 VS Computer and 2 Players are hidden by `SHOW_MULTIPLAYER_MODES` in `MenuScreen.js`.
 
-On release of a swipe, the board tween and `dragOffset` must keep the same duration and easing (`FALL_DURATION`, `SLIDE_EASING`), or marbles visibly jump.
+In `scene.js` a marble has a cell and one offset from it. Swipes, falls and fingers must all go through that offset, or marbles visibly jump; `tests/scene.test.js` checks this.
 
 ## Open work
 
 Full details and acceptance checks are in `docs/HANDOFF-2026-07.md`, section 3. Its editing and deploy workarounds are out of date; this file wins.
 
-Bugs 1-6 and 10-19 are fixed and were play-tested on 2026-12-28 on a local build. Sound and the feel on a real phone are unchecked.
-
-Minor, found while play-testing:
-
-- Bug 20: touching the board within about 200 ms of a swipe leaves a brief gap at the edge. The marble wrapping round loses its preview copy, because the interrupted `resetDrag` clears `dragInfo`.
+Bugs 1-6 and 10-20 are fixed and were play-tested on 2026-12-28 on a local build. Sound and the feel on a real phone are unchecked.
 
 Older items:
 
