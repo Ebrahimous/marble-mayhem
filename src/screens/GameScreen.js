@@ -2313,7 +2313,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     zIndex: 100,
   },
-  goTitle:      { color: '#FFD700', fontSize: 32, fontWeight: 'bold', letterSpacing: 2, marginBottom: 20 },
+  goTitle:      { color: '#FFD700', fontSize: 'min(32px, 7.4vw)', fontWeight: 'bold', letterSpacing: 2, marginBottom: 20, textAlign: 'center' },
   leaveMsg:     { color: '#999', fontSize: 14, textAlign: 'center', marginBottom: 28, marginTop: -8 },
 
   // Power-up overlay on balls (Mayhem mode)
