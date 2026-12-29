@@ -16,7 +16,7 @@ import { DAILY_MOVES } from '../daily';
 import { INK, PAPER, WARN, FROZEN, TRACK, DISPLAY, BODY, grid } from '../look';
 import { createPainter } from '../board/painter';
 import { Scene } from '../board/scene';
-import { drawLook, rowLabel, costLabel, bigText, GROUND, STYLE } from '../board/looks';
+import { drawLook, rowLabel, costLabel, bigText, GROUND } from '../board/looks';
 import * as sfx from '../sounds';
 import Icon from './Icon';
 import { outline, placeWords, widthOf } from './words';
@@ -94,7 +94,7 @@ export default function PlayBoard({
   const warn = !relax && !daily && !icy && timeLeft <= 10;
   view.current = {
     L, look, frozen, column, warn, ring: relax ? levelPart : daily ? movesLeft / DAILY_MOVES : timeLeft / 60,
-    style: choices.powerStyle, help: choices.strongShapes === 'true', score: number(score),
+    help: choices.strongShapes === 'true', score: number(score),
     time: relax ? '' : clock(timeLeft),
   };
 
@@ -103,7 +103,7 @@ export default function PlayBoard({
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block';
     host.current.appendChild(canvas);
-    const g = createPainter(canvas, mode === 'mayhem' || daily ? STYLE[choices.powerStyle] ?? 1 : null);
+    const g = createPainter(canvas, mode === 'mayhem' || daily);
     let frame = 0;
     let last = 0;
     let ring = view.current.ring;
@@ -140,7 +140,7 @@ export default function PlayBoard({
       if (!g.lost) {
         g.begin(v.L.W, v.L.H, scale, GROUND[v.look]);
         drawLook(v.look, g, v.L, S, now, {
-          style: v.style, help: v.help, ring, warn: v.warn, column: v.column, light: scale < 2 && window.devicePixelRatio >= 2,
+          help: v.help, ring, warn: v.warn, column: v.column, light: scale < 2 && window.devicePixelRatio >= 2,
           scoreHalf: v.look === 'big' ? widthOf(v.score, Math.min(40, (v.L.head - v.L.top) / 2)) / 2 : 0,
           clock: mode !== 'mayhem' || (!S.frozen && now - S.frozeAt > 500) ? null : v.look === 'big'
             ? { x: v.L.W / 2, y: v.L.head - (v.L.H < 700 ? 15 : 16), w: 122, h: v.L.H < 700 ? 18 : 24, room: 0, deep: v.L.H < 700 ? 0.15 : 0.75 } // thin snow: the score is close

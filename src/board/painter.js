@@ -101,29 +101,28 @@ class GLPainter {
     const { gl } = this;
     checked(gl, id);
     const at = {};
-    ['px', 'dim', 'fade', 'help', 'M', 'A', 'B', 'G', 'K', 'cnt', 'beat', 'T', 'D', 'Q', 'CA', 'CB'].forEach((n) => { at[n] = gl.getUniformLocation(id, n); });
+    ['px', 'dim', 'fade', 'M', 'A', 'B', 'G', 'K', 'cnt', 'beat', 'T', 'D', 'Q', 'CA', 'CB'].forEach((n) => { at[n] = gl.getUniformLocation(id, n); });
     gl.useProgram(id);
     gl.uniform3fv(at.CA, A.flat());
     gl.uniform3fv(at.CB, B.flat());
     return { id, at };
   }
 
-  /** Get the power-ups of one style ready, so none has to wait when it first appears. */
-  loadPowerUps(style) {
-    for (let u = 1; u <= 7; u++) this.powerUp(u, style);
+  /** Get the power-ups ready, so none has to wait when it first appears. */
+  loadPowerUps() {
+    for (let u = 1; u <= 7; u++) this.powerUp(u);
   }
 
   /**
    * The shader of one power-up, or null while the browser still prepares it:
    * until then it is drawn as a plain marble, and the game never waits.
    */
-  powerUp(u, v) {
+  powerUp(u) {
     const { gl, parallel } = this;
-    const key = `${u}/${v}`;
-    let one = this.special.get(key);
+    let one = this.special.get(u);
     if (!one) {
-      one = { id: prepare(gl, VERTEX, fragment(u, v)), made: null };
-      this.special.set(key, one);
+      one = { id: prepare(gl, VERTEX, fragment(u)), made: null };
+      this.special.set(u, one);
       if (!this.symbols) {
         this.symbols = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, this.symbols);
@@ -237,7 +236,7 @@ class GLPainter {
   }
 
   /**
-   * list: { x, y, r, c, m, u, v, n (timer), beat, dim, big, alpha (not for power-ups) }.
+   * list: { x, y, r, c, m, u, n (timer), beat, dim, big, alpha (not for power-ups) }.
    * near: cells this far apart light each other, 0 for none. help: Stronger shapes.
    */
   marbles(list, ground, near = 0, help = false) {
@@ -251,7 +250,7 @@ class GLPainter {
     const groups = new Map([[this.plain, []]]);       // marbles with the same shader together
     list.forEach((q) => {
       if (q.r <= 0.3) return;
-      const made = (q.u && this.powerUp(q.u, q.v || 0)) || this.plain;
+      const made = (q.u && this.powerUp(q.u)) || this.plain;
       if (!groups.has(made)) groups.set(made, []);
       groups.get(made).push(q);
     });
@@ -263,15 +262,13 @@ class GLPainter {
         gl.uniform3fv(at.T, this.near);
         gl.uniform4fv(at.D, this.where);
         const u = q.u || 0;
-        const v = q.v || 0;
-        const strong = help && !q.big && (u === 0 || u === 1 || u === 2 || u === 4 || (v === 1 && u !== 7));
+        const strong = help && !q.big;
         gl.uniform1i(at.K, q.c);
         gl.uniform3fv(at.A, (q.big ? BIG_A : A)[q.c]);
         gl.uniform3fv(at.B, (q.big ? BIG_B : strong ? HELP : B)[q.c]);
         if (u) {
           gl.uniform1f(at.cnt, Math.max(1, q.n ?? 8)); // there is no picture for 0
           gl.uniform1f(at.beat, q.beat || 0);
-          gl.uniform1f(at.help, help ? 1 : 0);
         }
         gl.uniform1f(at.dim, q.dim || 0);
         gl.uniform1f(at.fade, q.alpha ?? 1);
@@ -371,13 +368,13 @@ class FlatPainter {
   close() {}
 }
 
-/** style: the power-ups to get ready now (0 to 2), or null for none. */
-export function createPainter(canvas, style = null) {
+/** powerUps: get them ready now. */
+export function createPainter(canvas, powerUps = false) {
   const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
   if (!gl) return new FlatPainter(canvas);
   try {
     const painter = new GLPainter(canvas, gl);
-    if (style != null) painter.loadPowerUps(style);
+    if (powerUps) painter.loadPowerUps();
     return painter;
   } catch (e) {
     console.warn('Marbles: using the plain drawing.', e);

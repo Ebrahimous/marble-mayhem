@@ -2,7 +2,7 @@
  * looks.js: draws a Scene in one of the two board looks, Spill or The big one.
  * Ported from tools/art/guide.js; the numbers are in docs/art/style-guide.md.
  *   g : painter   L : grid()   S : Scene
- *   o : { style, help, ring (0 to 1), warn }
+ *   o : { help, ring (0 to 1), warn }
  */
 import { BURST_EVERY } from '../combo';
 import { COLS } from '../constants';
@@ -12,7 +12,6 @@ import { clamp, out3, smooth, POP_MS } from './scene';
 import { cold, ice, icyClock, under, over, flyingDouble } from './effects';
 
 const WHITE = '#FFFFFF';
-export const STYLE = { surface: 0, symbol: 1, shape: 2 };
 
 /** 0 at the first match, 1 one step before the burst. */
 const fullness = s => (s < 1 ? 0 : Math.min(1, (s - 1) / Math.max(1, BURST_EVERY - 2)));
@@ -27,7 +26,7 @@ function board(g, L, S, now, ground, o, shrink) {
   const shake = S.shaking(now);
   const at = q => ({ x: L.x + q.x * L.p + shake, y: L.y + q.y * L.p });
   const list = S.marbles(now).map(q => ({
-    ...at(q), r: L.p * RADIUS * q.s, c: q.c, m: q.m, u: q.u, n: q.n, v: STYLE[o.style],
+    ...at(q), r: L.p * RADIUS * q.s, c: q.c, m: q.m, u: q.u, n: q.n,
     beat: q.u === 4 ? beat(q.n, now, S.still) : 0, halo: q.halo,
   }));
   list.forEach((q) => {
@@ -39,14 +38,9 @@ function board(g, L, S, now, ground, o, shrink) {
     const u = clamp(age / b.len);
     if (u >= 1) return;
     const r = L.p * RADIUS * (1 - smooth(u));      // it goes at once: growing first looks like lag
-    list.push({ x: L.x + b.px * L.p, y: L.y + b.py * L.p, r, c: b.c, m: b.m, u: b.u, n: b.n, v: STYLE[o.style], dim: 0.35 * clamp(age / 30) });
+    list.push({ x: L.x + b.px * L.p, y: L.y + b.py * L.p, r, c: b.c, m: b.m, u: b.u, n: b.n, dim: 0.35 * clamp(age / 30) });
   });
-  list.forEach((q) => {
-    if (q.v === 2 && q.u === 5) {                  // x2 as two marbles
-      g.shadow(q.x + q.r * 0.46, q.y - q.r * 0.16, q.r * 0.54);
-      g.shadow(q.x - q.r * 0.46, q.y + q.r * 0.16, q.r * 0.54);
-    } else g.shadow(q.x, q.y, q.r * (q.v === 2 && q.u > 1 ? 0.9 : 1));
-  });
+  list.forEach(q => g.shadow(q.x, q.y, q.r));
   g.marbles(list, ground, L.p, o.help);
 }
 
@@ -224,7 +218,7 @@ function spill(g, L, S, now, o) {
   [4, 5].forEach(row => g.rect(0, L.y + row * L.p - 1.5, W, 3, INK));
   board(g, L, S, now, ground, o, true);
   over(g, L, S, now);
-  flyingDouble(g, L, S, now, ground, STYLE[o.style], { x: (W - Math.min(W, 450)) / 2 + 50, y: L.top + 24 });
+  flyingDouble(g, L, S, now, ground, { x: (W - Math.min(W, 450)) / 2 + 50, y: L.top + 24 });
   if (o.clock) icyClock(g, S, now, o.clock);
 }
 
@@ -373,7 +367,7 @@ function big(g, L, S, now, o) {
 
   board(g, L, S, now, ground, o, S.still);
   over(g, L, S, now);
-  flyingDouble(g, L, S, now, ground, STYLE[o.style], { x: cx, y: L.top + (head - L.top) * 0.37 });
+  flyingDouble(g, L, S, now, ground, { x: cx, y: L.top + (head - L.top) * 0.37 });
 
   // Matched marbles shrink to small beads at once, then run up into the big one, so they hide nothing.
   if (!S.still && !gone) {

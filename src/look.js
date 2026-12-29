@@ -27,7 +27,6 @@ export const colourOf = type => Math.max(0, BALL_TYPES_6.indexOf(type));
 // The choices in Settings; the first value is the one a new player gets.
 export const CHOICES = {
   boardLook:    ['spill', 'big'],
-  powerStyle:   ['symbol', 'shape', 'surface'],
   strongShapes: ['false', 'true'],
 };
 

@@ -12,7 +12,7 @@ import { LESSONS, POWER_UPS, lessonMove, lessonState } from '../lessons';
 import { INK, PAPER, TRACK, DISPLAY, mix } from '../look';
 import { useChoices } from '../settings';
 import { useChainPlayback } from '../useChainPlayback';
-import { GROUND, STYLE, drawLook, rowLabel } from '../board/looks';
+import { GROUND, drawLook, rowLabel } from '../board/looks';
 import { createPainter } from '../board/painter';
 import { REST } from '../board/roll';
 import { MARK, Scene } from '../board/scene';
@@ -33,7 +33,7 @@ function Demo({ width, height, games, bar, choices }) {
   const [state, dispatch] = useReducer(load, games[0], game => lessonState(game, createInitialState));
   const chain = useChainPlayback(state.playback, state.boards[0]);
   const live = useRef({});
-  live.current = { state, chain, L, look, style: STYLE[choices.powerStyle] ?? 1, help: choices.strongShapes === 'true' };
+  live.current = { state, chain, L, look, help: choices.strongShapes === 'true' };
 
   const host = useRef(null);
   const label = useRef(null);
@@ -46,7 +46,7 @@ function Demo({ width, height, games, bar, choices }) {
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block';
     host.current.appendChild(canvas);
-    const g = createPainter(canvas, live.current.style);
+    const g = createPainter(canvas, true);
     let frame = 0;
     const draw = () => {
       frame = 0;
@@ -61,7 +61,7 @@ function Demo({ width, height, games, bar, choices }) {
       if (f) S.dragTo(row ? 'row' : 'col', row ? MAIN_ROW : f.move.col, by);
       if (!g.lost) {
         g.begin(v.L.W, v.L.H, Math.min(window.devicePixelRatio || 1, 3), GROUND[v.look]);
-        drawLook(v.look, g, v.L, S, now, { style: choices.powerStyle, help: v.help, ring: 1, scoreHalf: 0, column: null, clock: null });
+        drawLook(v.look, g, v.L, S, now, { help: v.help, ring: 1, scoreHalf: 0, column: null, clock: null });
         if (f) {
           const x = v.L.x + (row ? 2.5 + by : f.move.col + 0.5) * v.L.p;
           const y = v.L.y + (row ? MAIN_ROW + 0.5 : MAIN_ROW + 1.5 + by) * v.L.p;
@@ -136,14 +136,14 @@ function Demo({ width, height, games, bar, choices }) {
   );
 }
 
-/** One marble of each power-up, in the player's own style. */
-function PowerUps({ style, help }) {
+/** One marble of each power-up. */
+function PowerUps({ help }) {
   return POWER_UPS.map(([type, text], i) => (
     <View key={type} style={styles.power}>
       <Painting
         width={50} height={50}
         paint={(g) => {
-          const q = { x: 24, y: 23, r: 20, c: [0, 1, 2, 0, 1, 4, 3][i], u: MARK[type], n: 9, v: STYLE[style], m: REST };
+          const q = { x: 24, y: 23, r: 20, c: [0, 1, 2, 0, 1, 4, 3][i], u: MARK[type], n: 9, m: REST };
           g.shadow(q.x, q.y, q.r);
           g.marbles([q], PAPER, 0, help);
         }}
@@ -180,7 +180,7 @@ export default function TutorialModal({ onClose }) {
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
             <Text style={[words.strong, { fontSize: 19, lineHeight: 24 }]}>Power-ups</Text>
             <Text style={[words.body, { marginBottom: 6 }]}>Match one to set it off. Relax has none.</Text>
-            <PowerUps style={choices.powerStyle} help={choices.strongShapes === 'true'} />
+            <PowerUps help={choices.strongShapes === 'true'} />
           </ScrollView>
         )}
         <View style={styles.nav}>

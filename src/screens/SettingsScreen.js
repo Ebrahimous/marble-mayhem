@@ -5,7 +5,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { INK, PAPER, BLUSH, STRIP, FLAT, BODY, mix } from '../look';
 import { setChoice, useChoices } from '../settings';
-import { STYLE } from '../board/looks';
 import { pose, random, RADIUS } from '../board/roll';
 import Icon from '../components/Icon';
 import { Button, Page, Painting, click, words } from '../components/ui';
@@ -47,13 +46,6 @@ function paintLook(look, w) {
 }
 const TRACK_FLAT = mix(BLUSH, INK, 0.16);
 
-const POWER_H = 84;
-function paintPower(style, w) {
-  const r = Math.min(20, w / 5);
-  return g => marbles(g, [[1, 0, -1, -1], [4, 1, 1, -1], [3, 2, -1, 1], [7, 0, 1, 1]].map(([u, c, x, y]) => (
-    { x: w / 2 + x * (r + 1), y: POWER_H / 2 + y * r * 0.98, r: r * 0.95, c, u, n: 3, v: STYLE[style] }
-  )), PAPER);
-}
 const paintShapes = help => g => marbles(g, [0, 1, 2, 3, 4, 5].map(c => ({ x: 15 + c * 34.5, y: 16, r: 14, c })), PAPER, 0, help);
 
 /** A choice with a picture of it. The chosen one has a tick, not only a colour. */
@@ -124,11 +116,6 @@ export default function SettingsScreen({ navigation }) {
         label="Board look" options={[['spill', 'Spill'], ['big', 'The big one']]} value={choices.boardLook}
         onPick={v => setChoice('boardLook', v)} width={Math.floor((inner - 10) / 2)} height={LOOK_H}
         ground={id => (id === 'big' ? BLUSH : PAPER)} paint={paintLook}
-      />
-      <Cards
-        label="Power-ups" options={[['symbol', 'Symbol'], ['shape', 'Shape'], ['surface', 'Surface']]} value={choices.powerStyle}
-        onPick={v => setChoice('powerStyle', v)} width={Math.floor((inner - 16) / 3)} height={POWER_H}
-        ground={() => PAPER} paint={paintPower}
       />
       <View style={{ height: 8 }} />
       <Switch

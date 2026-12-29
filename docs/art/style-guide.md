@@ -9,7 +9,7 @@ See it live: `docs/art/style-guide.html`. Code to port: `tools/art/marble.js` (m
 | Marble | New rolling Wet enamel. Rolls exactly with the finger. One swipe = one step. |
 | Board looks | Spill and The big one, separate, picked in Settings. |
 | Shared screens | Spill's menu for both. All other screens follow it. |
-| Power-ups | Symbol, Shape, Surface, picked in Settings. |
+| Power-ups | Symbol. The owner dropped Shape and Surface on 2026-12-29. |
 
 | Defaults, easy to change | Why |
 |---|---|
@@ -200,18 +200,18 @@ A combo of 1 ends with the same movement, without words. After a burst with no n
 
 ## 7. Power-ups
 
-| | Symbol | Shape | Surface |
-|---|---|---|---|
-| Lightning | Moulded bolt | Split by a bright bolt | A white spark, with two short branches |
-| Freeze | Snowflake | 12-sided crystal | Frosted shell, clear middle |
-| Bomb | Round bomb | Dark ball, colour bulging out | Dark shell, eight round windows |
-| Timed bomb | Number; it grows, and a white rim closes in from 3 | Number in a ring of beads | Number in a dark ring of eight pieces |
-| x2 | Bold x2 | Two marbles | Two small marbles in a clear shell |
-| Colour bomb | Seven dots in its own tone | Twelve small balls, own colour | Twelve domes, own colour |
-| Wild | White, one dot of each colour | Six big balls, one of each colour | Rivers of every colour |
+| | Symbol |
+|---|---|
+| Lightning | Moulded bolt |
+| Freeze | Snowflake |
+| Bomb | Round bomb |
+| Timed bomb | Number; it grows, and a white rim closes in from 3 |
+| x2 | Bold x2 |
+| Colour bomb | Seven dots in its own tone |
+| Wild | White, one dot of each colour |
 
-- **Always upright**, like the shine: symbols, numbers, beads and rings, bolts, sparks, the x2 pair. Everything else rolls.
-- **Timed bomb:** starts at 12 with eight beads or pieces. From 8 on, one goes each second, anticlockwise from just left of the top; the last one is at the top. At 1 the centre turns white with an ink number (Shape, Surface).
+- **Always upright**, like the shine: the symbols and numbers. The marble under them rolls.
+- **Timed bomb:** starts at 12. The number grows as time runs out, and a white rim closes in from 3.
 - **Pulse:** only the timed bomb. Once a second at 3 and 2, twice at 1. The number grows 5% at most.
 - The number stops while Freeze is on.
 - Colour bomb shows its own colour, because that is the colour it clears.
@@ -271,14 +271,13 @@ Full screen on paper, Back at the top left. 16 px side margins, 14 px between gr
 | Row | Words | Control | Suggested key: values |
 |---|---|---|---|
 | Board look | "Spill", "The big one" | 2 cards, preview 96 high, name bar 34 high, 10 px gap | `boardLook`: `spill`, `big` |
-| Power-ups | "Symbol", "Shape", "Surface" | 3 cards, preview 84 high with lightning, timed bomb 3, bomb and wild, 8 px gap | `powerStyle`: `symbol`, `shape`, `surface` |
 | Stronger shapes | "Makes the shape in each colour easier to see. Helps with colour blindness." | Switch 52 x 32, with the six marbles at 28 px showing the result | `strongShapes`: `true`, `false` |
 | Sound, Vibration, Tap to move | As on the page | Switch | keep today's keys |
 
 - Card: 16 px corners, 1.5 px grey edge. Chosen: 3 px ink edge, ink name bar, white name and a tick, so it does not depend on colour.
 - Previews are drawn once by the marble code, not images. Rows are at least 56 high, and the whole row is the button.
 - An unknown saved value means the default.
-- "Stronger shapes" makes each shape stand out more. The marbles' average colours come slightly closer together, so it stays an option. Bombs and clusters do not carry the shape; brightness tells those apart.
+- "Stronger shapes" makes each shape stand out more. The marbles' average colours come slightly closer together, so it stays an option.
 
 ## 10. Other shared screens
 

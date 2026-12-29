@@ -26,7 +26,7 @@ export function setChoice(key, value) {
   tell();
 }
 
-/** { boardLook, powerStyle, strongShapes }, always up to date. */
+/** { boardLook, strongShapes }, always up to date. */
 export function useChoices() {
   const [now, setNow] = useState({ ...values });
   useEffect(() => {

@@ -249,7 +249,7 @@ export const under = (g, L, S, now) => each(UNDER, g, L, S, now);
 export const over = (g, L, S, now) => each(OVER, g, L, S, now);
 
 /** x2: its marble grows, then flies to the score it doubles. */
-export function flyingDouble(g, L, S, now, ground, style, score) {
+export function flyingDouble(g, L, S, now, ground, score) {
   if (S.still) return;
   S.effects.forEach((e) => {
     const a = now - e.t;
@@ -260,6 +260,6 @@ export function flyingDouble(g, L, S, now, ground, style, score) {
     const y = y0 + (score.y - y0) * u - L.p * 0.8 * out3(a / 200) * (1 - u);
     const r = L.p * RADIUS * (0.6 + 0.6 * out3(a / 200)) * (1 - 0.55 * u);
     g.shadow(x, y, r);
-    g.marbles([{ x, y, r, c: e.c, u: 5, v: style, m: roll(REST, u * 2, 0) }], ground);
+    g.marbles([{ x, y, r, c: e.c, u: 5, m: roll(REST, u * 2, 0) }], ground);
   });
 }
