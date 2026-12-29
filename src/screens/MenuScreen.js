@@ -24,16 +24,17 @@ const number = n => n.toLocaleString('en-US');
 
 /** Where everything is. The three modes are rows, with their marble left, right and left. */
 function layout(W, H, insets) {
-  const tall = H >= 790 && W >= 390;
+  const tall = H >= 834 && W >= 390;
   const w = Math.min(W, tall ? 390 : 360);
   const top = tall ? 0 : insets.top;
   const h = Math.min(H - top - (tall ? 0 : insets.bottom), tall ? 844 : 700);
   const y = top + (H - top - (tall ? 0 : insets.bottom) - h) / 2;
+  const lift = [0, 0, tall ? 24 : 6]; // Daily's pool ends where the difficulty switch begins
   const rows = tall ? [281, 441, 601] : [185, 306, 427];
   return {
     tall, w, h, x: (W - w) / 2, y,
     pool: tall ? 124 : 94, r: tall ? 56 : 44, row: tall ? 150 : 114,
-    rows: rows.map((mid, i) => ({ mid, marble: w * (i === 1 ? 0.8 : 0.2), pool: w * (i === 1 ? 0.2 : 0.78) })),
+    rows: rows.map((mid, i) => ({ mid, poolMid: mid - lift[i], marble: w * (i === 1 ? 0.8 : 0.2), pool: w * (i === 1 ? 0.2 : 0.78) })),
   };
 }
 
@@ -41,7 +42,7 @@ const COLOURS = [3, 2, 1]; // amber, green and blue
 function background(L) {
   return (g) => {
     const rand = random(5);
-    L.rows.forEach((q, i) => g.circle(L.x + q.pool, L.y + q.mid, L.pool, FLAT[COLOURS[i]]));
+    L.rows.forEach((q, i) => g.circle(L.x + q.pool, L.y + q.poolMid, L.pool, FLAT[COLOURS[i]]));
     const list = L.rows.map((q, i) => ({ x: L.x + q.marble, y: L.y + q.mid, r: L.r, c: COLOURS[i], m: pose(rand) }));
     list.forEach(q => g.shadow(q.x, q.y, q.r));
     g.marbles(list, PAPER);

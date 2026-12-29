@@ -119,11 +119,11 @@ export function rowLabel(L, S, now) {
   const a = now - e.t;
   if (e.burst) { // what it paid, over the empty board
     const v = (a - 110) / 180;
-    if (v <= 0 || a >= 850) return null;
+    if (v <= 0 || a >= 720) return null;
     return {
       text: `+${(e.points + e.pay).toLocaleString('en-US')}`, x: L.x + COLS / 2 * L.p, y: L.mid,
       size: L.p * 1.5, room: COLS * L.p - 20, outline: true,
-      scale: S.still ? 1 : (0.5 + 0.5 * out3(v) + 0.12 * Math.sin(clamp(v) * Math.PI)) * (1 - smooth((a - 720) / 130)),
+      scale: S.still ? 1 : (0.5 + 0.5 * out3(v) + 0.12 * Math.sin(clamp(v) * Math.PI)) * (1 - smooth((a - 600) / 120)),
     };
   }
   const hot = e.size > 3;
@@ -134,7 +134,7 @@ export function rowLabel(L, S, now) {
     text: hot || e.combo < 2 ? `+${e.points}` : `Combo ${e.combo}`,
     x: L.x + e.middle * L.p, y: L.mid,
     size: L.p * (e.size >= 5 ? 1.06 : hot ? 0.95 : 0.72), room: e.size * L.p - 14,
-    outline: hot || S.effects.length > 0, // readable over a bolt or rays
+    outline: true, // readable over the marbles that fall in
     scale: S.still ? 1 : hot ? 0.6 + 0.4 * clamp(u * 2) + 0.08 * Math.sin(clamp(u * 1.4 - 0.4) * Math.PI) : 0.7 + 0.3 * clamp(u),
   };
 }

@@ -22,6 +22,7 @@ export const LESSONS = [
   },
   {
     title: 'Keep the combo going', text: 'Match again before the bar runs out. Every match pays more, and the 8th bursts the whole board.',
+    bar: true,
     games: [{ luck: 'combo648', moves: 7 }],
   },
   {

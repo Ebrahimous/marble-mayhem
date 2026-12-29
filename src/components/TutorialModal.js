@@ -9,7 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { COLS, ROWS, MAIN_ROW } from '../constants';
 import { createInitialState, gameReducer } from '../game';
 import { LESSONS, POWER_UPS, lessonMove, lessonState } from '../lessons';
-import { INK, PAPER, DISPLAY, mix } from '../look';
+import { INK, PAPER, TRACK, DISPLAY, mix } from '../look';
 import { useChoices } from '../settings';
 import { useChainPlayback } from '../useChainPlayback';
 import { GROUND, STYLE, drawLook, rowLabel } from '../board/looks';
@@ -23,7 +23,7 @@ const SWIPE_MS = 460;
 const lessMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const load = (state, action) => (action.type === 'LOAD' ? action.state : gameReducer(state, action));
 
-function Demo({ width, height, games, choices }) {
+function Demo({ width, height, games, bar, choices }) {
   const look = choices.boardLook;
   const L = useMemo(() => {
     const y = look === 'big' ? 72 : 6;
@@ -86,6 +86,16 @@ function Demo({ width, height, games, choices }) {
     kick.current();
   });
 
+  // The time a combo has left: full at each match, then it drains.
+  const left = useRef(null);
+  const draining = state.combos[0] > 0 && !chain.playing;
+  useLayoutEffect(() => {
+    if (!left.current) return;
+    const { style } = left.current;
+    style.transition = draining ? 'transform 4s linear' : 'none';
+    style.transform = `scaleX(${draining || !state.combos[0] ? 0 : 1})`;
+  }, [draining, state.combos[0]]);
+
   useEffect(() => {
     let open = true;
     const wait = ms => new Promise(done => setTimeout(done, ms));
@@ -116,10 +126,13 @@ function Demo({ width, height, games, choices }) {
   }, [games]);
 
   return (
+    <>
     <View style={{ width, height, borderRadius: 20, overflow: 'hidden', backgroundColor: GROUND[look] }} accessibilityLabel="A board that shows the move">
       <View ref={host} style={StyleSheet.absoluteFill} />
       <Text ref={label} style={styles.rowLabel} accessible={false} />
     </View>
+    {bar && <View style={styles.bar}><View ref={left} style={styles.barLeft} /></View>}
+    </>
   );
 }
 
@@ -159,7 +172,7 @@ export default function TutorialModal({ onClose }) {
         </View>
         {lesson ? (
           <View style={{ flex: 1, justifyContent: 'center' }}>
-            <Demo key={`${step}${choices.boardLook}`} width={width} height={height} games={lesson.games} choices={choices} />
+            <Demo key={`${step}${choices.boardLook}`} width={width} height={height - (lesson.bar ? 30 : 0)} games={lesson.games} bar={lesson.bar} choices={choices} />
             <Text style={[words.strong, { marginTop: 12, fontSize: 19, lineHeight: 24 }]}>{lesson.title}</Text>
             <Text style={[words.body, { minHeight: 69 }]}>{lesson.text}</Text>
           </View>
@@ -189,6 +202,8 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 50 },
   title: { fontFamily: DISPLAY, fontSize: 26, lineHeight: 34, color: INK },
   rowLabel: { position: 'absolute', left: 0, top: 0, fontFamily: DISPLAY, color: INK, whiteSpace: 'nowrap', lineHeight: '1' },
+  bar: { width: 142, height: 6, borderRadius: 3, marginTop: 14, marginBottom: 10, alignSelf: 'center', overflow: 'hidden', backgroundColor: TRACK },
+  barLeft: { width: 142, height: 6, borderRadius: 3, backgroundColor: INK, transformOrigin: '0% 50%' },
   power: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8 },
   dots: { flexDirection: 'row', gap: 8 },

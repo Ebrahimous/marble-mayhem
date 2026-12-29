@@ -74,7 +74,7 @@ buttonsY = min(H - bar - 44, boardY + 9p + 16)
 
 | Use | Font | Size |
 |---|---|---|
-| Title | Dela Gothic One | 47 (38 below 790 high or 390 wide) |
+| Title | Dela Gothic One | 47 (38 below 834 high or 390 wide) |
 | Mode names | Dela | 35 (29) |
 | Score and time in Spill | Dela | 35 |
 | Score in The big one | Dela | half the header, at most 40 |
@@ -135,7 +135,7 @@ At 55% the flood has less than half the colourfulness of a marble (17-36 against
 | | 3 | 4 | 5 |
 |---|---|---|---|
 | Row label | `+30` first, then `Combo 3` | `+60`, always | `+100`, always |
-| Label look | 0.72 `p`, ink | 0.95 `p`, ink with a 6 px white outline | 1.06 `p`, same outline |
+| Label look | 0.72 `p`, ink with a 6 px white outline | 0.95 `p`, ink with a 6 px white outline | 1.06 `p`, same outline |
 | Pop | All together, 90 k | All together, 90 k | Middle first, next two at 25 k, outer two at 50 k; each takes 40 k. Total still 90 k. |
 | Row, both looks | Spill: nothing. The big one: the three emptied cells take the colour and fade in 500 ms. | The whole row, screen edge to edge, at 100% for 140 ms, gone at 450 ms | A wave, 1.7 `p` high, runs from the middle to both screen edges in 300 ms, with an 18 px white front and 6 px white edges above and below. From 330 ms it narrows to the row and fades, gone at 620 ms. |
 | Spill, drops | none | 8, radius 8-14 px, 1.2-2.6 cells, 30-480 ms | 16, radius 10-18 px, 1.6-4.2 cells, 30-590 ms |
@@ -170,7 +170,7 @@ Drop sizes are for `p` = 71 and scale with `p`.
 **The board during a burst.** The burst clears every marble and a new board falls in. The rules are in `src/combo.js`: 10 points for a marble, 50 for a power-up, plus 100.
 
 - The marbles pop outward from the middle of the match, 40 ms a cell. Power-ups that were not matched do not go off.
-- The whole payout, `+836`, stands over the empty board from 110 to 850 ms: 1.5 `p` high, ink with a 3 px white edge.
+- The whole payout, `+836`, stands over the empty board from 110 to 720 ms: 1.5 `p` high, ink with a 3 px white edge.
 - The new marbles drop in from the top as full columns, 420 `k` ms each, every column 8% of that after the one to its left. All have landed about 0.9 s after the pop. A swipe before that starts at once.
 - A bomb, lightning or colour bomb earned by the same match stays in its cell. In TIME BLAST one of the new marbles is wild.
 
@@ -286,7 +286,7 @@ All: paper ground, ink text, flat pools, at most three large marbles, no boxes o
 
 | Screen | Layout |
 |---|---|
-| Menu | Three modes in rows of 160 (121 on small screens), each a marble and a flat pool: Time Blast amber, Relax green with its marble on the right, Daily blue. Then Easy or Hard, and Leaderboard, How to play, Settings. Two fixed layouts, 390 wide (from 790 high) and 360 wide, centred on bigger screens. No saved game: Relax shows one button, "Play". |
+| Menu | Three modes in rows of 160 (121 on small screens), each a marble and a flat pool: Time Blast amber, Relax green with its marble on the right, Daily blue. Then Easy or Hard, and Leaderboard, How to play, Settings. Two fixed layouts, 390 wide (from 834 high) and 360 wide, centred on bigger screens. No saved game: Relax shows one button, "Play". |
 | Pause | Board covered by paper at 100%, so nobody studies it with the clock stopped. "Paused" at 47, one blue pool, then Resume (ink), End session (Relax only), Main menu (outline). |
 | Game over | One pool in the last matched colour. "Time's up", "Session ended" or "That was today" at 35, score at 64, best score at 17. Name input 48 high, only after a new best that belongs on the leaderboard. Play again (ink), Main menu (outline). |
 | Daily, over | The same, with the 20 moves as small marbles in two rows: the matched colour, or a grey dot for a move without a match. Share result (ink), Main menu (outline). |
