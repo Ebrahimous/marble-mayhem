@@ -26,28 +26,38 @@ const LOWEST = 520; // below this height everything shrinks together
 /**
  * Where everything is, for any screen. The three modes are rows that share the
  * height between the title and the difficulty switch, with their marble left,
- * right and left. On a low screen, as a folded phone, the title is one line.
+ * right and left. Behind them lie three big pools of colour that run off the
+ * screen. On a low screen, as a folded phone, the title is one line.
  */
 function layout(W, H, insets) {
   const room = H - insets.top - insets.bottom;
-  const k = Math.min(1, room / LOWEST);
+  const k = room < LOWEST ? room / LOWEST : Math.max(1, Math.min(W / 460, room / 800, 1.4));
   const h = Math.min(800, room / k);
   const big = W >= 390 && h >= 708;
   const line = h < 610;
-  const w = Math.min(W / k, line ? 440 : big ? 390 : 360);
+  const w = Math.min(W / k, line ? 440 : big ? 400 : 360);
+  const x = (W - w * k) / 2;
   const from = line ? 68 : big ? 140 : 118;
-  const to = h - 118;                          // the top of the switch
-  const pitch = Math.min(big ? 160 : 136, (to - from) / 3);
-  const r = pitch * 0.35;
-  const pool = pitch * 0.775;
+  const to = h - 112;                          // the top of the switch
+  const pitch = Math.min(big ? 164 : 140, (to - from) / 3);
+  const r = pitch * 0.39;
   const first = from + (to - from - 3 * pitch) / 2 + pitch / 2;
+  const left = w * (big ? 0.1 : 0.07) + r;     // the marbles of Time Blast and Daily
+  const buttons = 22 + (big ? 214 : 197);      // where the two Relax buttons end
+  const right = Math.max(w - r - 20, buttons + 8 + r);
+  const side = x / k;                          // paper beside the column, on a wide screen
+  const pools = [[2, 1.15], [0, 1.3], [1, 1.15]].map(([n, size]) => { // Daily at the back, Relax in front
+    const edge = n === 1 ? buttons + 10 : w * 0.3; // where the pool begins
+    const reach = side + (n === 1 ? edge : w - edge) + 24;
+    const R = pitch * Math.max(size, Math.min(1.5, reach / 2 / pitch));
+    return { n, r: R, x: n === 1 ? edge - R : edge + R, y: Math.min(first + n * pitch, to + 48 - R) }; // above the links
+  });
+  const free = w - 30 - Math.min(36, W * 0.088) * 9.5; // beside a title of one line
+  const extra = line ? { r: Math.min(38, free), x: w, y: 34 } : { r: big ? 46 : 38, x: w - 28, y: big ? 56 : 44 };
   return {
-    big, line, w, h, k, r, pool, row: pitch - 6,
-    x: (W - w * k) / 2, y: insets.top + (room - h * k) / 2,
-    rows: [0, 1, 2].map((n) => {
-      const mid = first + n * pitch;
-      return { mid, marble: n === 1 ? w - r - (w < 340 ? 8 : 22) : r + 22, poolX: w * (n === 1 ? 0.2 : 0.78), poolY: Math.min(mid, to - pool) };
-    }),
+    big, line, w, h, k, x, r, pools, extra, row: pitch - 6, words: left + r + 20,
+    y: insets.top + (room - h * k) / 2,
+    rows: [0, 1, 2].map(n => ({ mid: first + n * pitch, marble: n === 1 ? right : left })),
   };
 }
 
@@ -56,11 +66,13 @@ function background(L) {
   return (g) => {
     const rand = random(5);
     const at = (x, y) => [L.x + x * L.k, L.y + y * L.k];
-    L.rows.forEach((q, i) => g.circle(...at(q.poolX, q.poolY), L.pool * L.k, FLAT[COLOURS[i]]));
-    const list = L.rows.map((q, i) => {
-      const [x, y] = at(q.marble, q.mid);
-      return { x, y, r: L.r * L.k, c: COLOURS[i], m: pose(rand) };
-    });
+    L.pools.forEach(q => g.circle(...at(q.x, q.y), q.r * L.k, FLAT[COLOURS[q.n]]));
+    const marble = (mx, my, r, colour) => {
+      const [x, y] = at(mx, my);
+      return { x, y, r: r * L.k, c: colour, m: pose(rand) };
+    };
+    const list = L.rows.map((q, i) => marble(q.marble, q.mid, L.r, COLOURS[i]));
+    list.push(marble(L.extra.x, L.extra.y, L.extra.r, 0)); // a red one looks in at the corner
     list.forEach(q => g.shadow(q.x, q.y, q.r));
     g.marbles(list, PAPER);
   };
@@ -114,7 +126,7 @@ export default function MenuScreen({ navigation }) {
   const row = (i) => {
     const q = L.rows[i];
     const left = i === 1;
-    return { top: q.mid - L.row / 2, height: L.row, left: left ? 22 : L.w * 0.42, right: left ? L.w * 0.3 : 8 };
+    return { top: q.mid - L.row / 2, height: L.row, left: left ? 22 : L.words, right: left ? L.w * 0.3 : 0 };
   };
   /** The whole row is the button, its marble included. */
   const Mode = (i, title, text, onPress) => (
@@ -159,7 +171,7 @@ export default function MenuScreen({ navigation }) {
         {Mode(2, 'Daily', dailyWords, playDaily)}
 
         <Segments
-          label="Difficulty" options={[[5, 'Easy'], [6, 'Hard']]} value={ballCount} style={styles.difficulty}
+          label="Difficulty" plain options={[[5, 'Easy'], [6, 'Hard']]} value={ballCount} style={styles.difficulty}
           onPick={(n) => { setBallCount(n); AsyncStorage.setItem('ballCount', String(n)).catch(() => {}); }}
         />
         <View style={styles.foot}>
@@ -196,7 +208,7 @@ const styles = StyleSheet.create({
   name: { fontFamily: DISPLAY, fontSize: 35, lineHeight: 37, color: INK },
   note: { fontFamily: BODY, fontSize: 17, lineHeight: 21, marginTop: 5, color: INK },
   pair: { flexDirection: 'row', gap: 6 },
-  difficulty: { position: 'absolute', left: 22, right: 22, bottom: 66 },
+  difficulty: { position: 'absolute', alignSelf: 'center', bottom: 60 },
   foot: { position: 'absolute', left: 12, right: 12, bottom: 6, flexDirection: 'row' },
   link: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 3 },
   linkWords: { fontFamily: BODY, fontWeight: '600', fontSize: 14, lineHeight: 18, color: INK },

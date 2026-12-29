@@ -46,12 +46,12 @@ export function IconButton({ icon, label, onPress }) {
 }
 
 /** Two or three choices next to each other, one of them chosen. options: [[value, name]]. */
-export function Segments({ label, options, value, onPick, style }) {
+export function Segments({ label, options, value, onPick, plain, style }) {
   return (
-    <View style={[styles.segments, style]} accessibilityRole="radiogroup" accessibilityLabel={label}>
+    <View style={[styles.segments, plain && styles.segmentsPlain, style]} accessibilityRole="radiogroup" accessibilityLabel={label}>
       {options.map(([id, name]) => (
         <TouchableOpacity
-          key={id} style={[styles.segment, id === value && { backgroundColor: INK }]} onPress={click(() => onPick(id))}
+          key={id} style={[styles.segment, plain && styles.segmentPlain, id === value && { backgroundColor: INK }]} onPress={click(() => onPick(id))}
           accessibilityRole="radio" aria-checked={id === value}
         >
           <Text style={[styles.segmentWords, id === value && { color: '#FFFFFF' }]}>{name}</Text>
@@ -88,6 +88,8 @@ const styles = StyleSheet.create({
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   segments: { flexDirection: 'row', height: 52, padding: 2, borderRadius: 26, borderWidth: 2, borderColor: INK, backgroundColor: PAPER },
   segment: { flex: 1, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  segmentsPlain: { height: 44, padding: 0, borderWidth: 0, backgroundColor: 'transparent' },
+  segmentPlain: { flexGrow: 0, flexShrink: 0, flexBasis: 92 },
   segmentWords: { fontFamily: BODY, fontWeight: '600', fontSize: 17, color: INK },
   column: { width: '100%', maxWidth: 480, alignSelf: 'center' },
   head: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8 },
