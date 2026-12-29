@@ -123,12 +123,12 @@ One word for players: **Combo**. Never "Chain" or "Streak". The rules and the nu
 | | Spill | The big one |
 |---|---|---|
 | Size at step `s` | Flood radius `full x (0.34 + 0.54 f)`. `full` = from the row centre to the farthest corner. | `r = r0 (1.12 + 1.18 f^1.3)`, `r0 = round(88 + h/2)`. Largest: 2.3 `r0`. |
-| Colour | Newest match: inner 78% of the radius, 100% for 80 ms, then 55% within 200 ms. Match before: the rest, 30%. Never more than two colours. | The newest match's colour, on the marble only |
+| Colour | Newest match: inner 78% of the radius, 100% for 80 ms, then 70% within 200 ms. Match before: the rest, 42%. Never more than two colours. | The newest match's colour, on the marble only |
 | Moves | 340 ms, ease-out cubic. Starts at the matched marbles, centres in 500 ms. | 200 ms from the end of the pop, turning 63 degrees |
 | How far to go | The paper that is left | One small marble per match rests inside the lower edge, left and right in turn: radius 0.11 `p` (6 to 8 px), 1.5 px white rim, first one 16 px from the score, then at most 26 px apart. A match of 4 leaves one 1.3 times as big, a 5 one 1.6 times. |
 | Last two steps | The edge breathes 1.2%, once in 900 ms | The marble breathes 0.8%, once in 900 ms |
 
-At 55% the flood has less than half the colourfulness of a marble (17-36 against 63-81).
+At 70% the flood is stronger than the 55% first approved, to look like paint; the marbles stay clearly brighter than it.
 
 **Matches of 3, 4 and 5.** Every match adds 1 to the combo; size changes only the moment. 0 = the pop. These effects run on their own clock, not scaled by `k`, and sit behind the board marbles. (The matched marbles' own beads in The big one still run over the board at 36%.) Colours are the flat colours; drops are the matched colour with a 3 px white rim, so they show on paper and on the flood.
 
