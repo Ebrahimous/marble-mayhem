@@ -78,6 +78,13 @@ function useMobileWebSetup() {
       appleIcon.href = '/apple-touch-icon.png';
       document.head.appendChild(appleIcon);
     }
+    if (!document.querySelector('link[rel="icon"]')) {
+      const tabIcon = document.createElement('link');
+      tabIcon.rel = 'icon';
+      tabIcon.type = 'image/png';
+      tabIcon.href = '/favicon.png';
+      document.head.appendChild(tabIcon);
+    }
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('/sw.js').catch(() => {});
     }
