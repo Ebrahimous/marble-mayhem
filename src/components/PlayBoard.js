@@ -11,7 +11,7 @@ import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from
 
 import { COLS, ROWS, MAIN_ROW } from '../constants';
 import { BURST_EVERY } from '../combo';
-import { INK, NOTE, WARN, TRACK, DISPLAY, BODY, grid } from '../look';
+import { INK, WARN, TRACK, DISPLAY, BODY, grid } from '../look';
 import { createPainter } from '../board/painter';
 import { Scene } from '../board/scene';
 import { drawLook, rowLabel, bigText, GROUND } from '../board/looks';
@@ -168,11 +168,11 @@ export default function PlayBoard({
       }
       if (headline.current) {
         const t = bigText(v.L, S, now);
-        const next = `${t.dark}${t.bare}`;
+        const next = `${t.dark}${t.bare}${t.ground}`;
         if (next !== halo) {
           halo = next;
           headline.current.style.setProperty('--words', t.dark ? INK : '#FFFFFF');
-          headline.current.style.textShadow = t.bare ? outline(GROUND.big, 3) : 'none';
+          headline.current.style.textShadow = t.bare ? outline(t.ground, 3) : 'none';
         }
       } else halo = '';
       last = busy ? now : 0;
@@ -330,7 +330,7 @@ export default function PlayBoard({
           <View style={{ position: 'absolute', top: L.top + (L.head - L.top) * 0.37 - headSize * 0.7 }}>
             <Score value={score} pay={pay} still={still} style={[styles.onMarble, { fontSize: headSize, lineHeight: headSize * 1.4 }]} />
           </View>
-          <Text style={[styles.onMarble, styles.underScore]}>
+          <Text style={[styles.onMarble, styles.underScore, warn && [styles.lastSeconds, L.H < 700 && { fontSize: 18, lineHeight: 20 }]]}>
             {relax ? `Level ${level}` : `${clock(timeLeft)} ${frozen > 0 ? 'frozen' : 'left'}`}
           </Text>
         </View>
@@ -370,7 +370,7 @@ const styles = StyleSheet.create({
   right: { alignItems: 'flex-end' },
   figures: { fontFamily: DISPLAY, fontSize: 35, lineHeight: 42, color: INK },
   fromLeft: { transformOrigin: '0% 50%' },
-  small: { fontFamily: BODY, fontSize: 14, lineHeight: 18, color: NOTE },
+  small: { fontFamily: BODY, fontWeight: '600', fontSize: 16, lineHeight: 20, color: INK },
   level: { fontFamily: DISPLAY, fontSize: 24, lineHeight: 34, color: INK },
   levelTrack: { width: 120, height: 10, borderRadius: 5, marginTop: 6, backgroundColor: TRACK, overflow: 'hidden' },
   levelFill: { height: 10, borderRadius: 5, backgroundColor: INK },
@@ -379,6 +379,7 @@ const styles = StyleSheet.create({
   onMarble: { fontFamily: DISPLAY, color: 'var(--words, #FFFFFF)', textAlign: 'center' },
   underScore: { position: 'absolute', bottom: 6, fontFamily: BODY, fontWeight: '700', fontSize: 16, lineHeight: 20 },
 
+  lastSeconds: { fontSize: 22, lineHeight: 26, bottom: 5 },
   rowLabel: { position: 'absolute', left: 0, top: 0, fontFamily: DISPLAY, color: INK, whiteSpace: 'nowrap', lineHeight: '1', willChange: 'transform' },
 
   bar: { position: 'absolute', height: 44, flexDirection: 'row', alignItems: 'center' },
