@@ -117,6 +117,12 @@ Drop any that fails. Two strong ones are better than three with a weak one.
 
 After the owner chooses, write `docs/art/style-guide.md`: colours, light direction, fonts, sizes, icon rules, motion timings, and do and don't examples. All later work follows it.
 
+## Combo and matches (owner's decisions, December 2026)
+
+- One word for players: Combo. Every match adds 1, by swipe or falling marbles, whatever its size. Only time ends a combo. The rules are in `src/combo.js`.
+- It builds to a burst at 8, 16, 24. The big one keeps growing, then breaks into small marbles. Spill keeps flooding, then fills the screen and clears in one wave. It never just shrinks back.
+- Matches of 4 and 5 must look clearly stronger than 3, in both looks. A match of 5 is about half as strong as the burst, which stays the biggest moment.
+
 ## Reviews (end of phases 3 and 5)
 
 Compare the running game with the style guide, using only the local test address you are given. Never save a score. Report each difference with evidence, most serious first. Do not fix game code.
