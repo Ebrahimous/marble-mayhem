@@ -71,13 +71,17 @@ export function zenXPForLevel(level) {
   return Math.floor(20 * Math.pow(1.4, level - 1));
 }
 
-/** A Daily Challenge from its first move, or from a save (see dailySave). */
-function createDaily(day, save) {
+/** A Daily Challenge from its first move, or from a save (see dailySave). earlier: the game before, when it is played again. */
+function createDaily(day, save, earlier) {
   setBallTypes(BALL_TYPES_5);
   const board = save ? withFreshIds(save.board) : withRandom(luckOf(day, 0), createFullBoard);
   const powerUps = {};
   save?.powerUps.forEach(({ row, col, ...powerUp }) => { powerUps[board[row][col].id] = powerUp; });
+  const attempt = save?.attempt ?? (earlier?.attempt ?? 0) + 1;
+  const best = save?.best ?? earlier?.best // the best finished game of the day: { score, trail, attempt }
+    ?? (save?.movesLeft === 0 ? { score: save.score, trail: save.trail, attempt } : null);
   return {
+    attempt, best,
     mode: 'daily', ballCount: 5, boards: [board], day, powerUps,
     movesLeft: save?.movesLeft ?? DAILY_MOVES,
     trail: save?.trail ?? [],            // for each move the colour that matched, or null
@@ -353,14 +357,21 @@ function applySlide(state, playerIdx, slidedBoard) {
   // The Daily Challenge counts moves: one without a match ends the combo.
   const movesLeft = state.movesLeft - 1;
   const after = { ...next, movesLeft, trail: [...state.trail, steps[0]?.match.type ?? null], gameOver: movesLeft === 0 };
-  return cleared === 0 || movesLeft === 0 ? endCombo(after) : after;
+  const done = cleared === 0 || movesLeft === 0 ? endCombo(after) : after;
+  if (movesLeft > 0 || done.scores[0] <= (done.best?.score ?? -1)) return done;
+  return { ...done, best: { score: done.scores[0], trail: done.trail, attempt: done.attempt } };
 }
 
 // ── Reducer ───────────────────────────────────────────────────────────────────
 
 export function gameReducer(state, action) {
   if (state.mode !== 'daily') return reduce(state, action);
-  if (action.type === 'RESET' || action.type === 'SPAWN_WAVE') return state; // one try, and no move for nothing
+  if (action.type === 'SPAWN_WAVE') return state; // no move for nothing
+  if (action.type === 'RESET') { // the same marbles again, or those of a new day
+    const day = action.day ?? state.day;
+    if (day !== state.day) return createDaily(day);
+    return state.trail.length ? createDaily(day, null, state) : state;
+  }
   return withRandom(luckOf(state.day, state.trail.length + 1), () => reduce(state, action));
 }
 

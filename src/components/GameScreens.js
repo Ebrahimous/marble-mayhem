@@ -90,12 +90,13 @@ async function share(text) {
 
 export function GameOverScreen({ title, scores, best, isNewBest, note, colour, daily, name, saved, onAgain, onMenu }) {
   const [told, setTold] = useState('');
+  const again = daily?.attempt > 1; // then `best` is the best of the day
   return (
     <Cover colour={colour ? colourOf(colour) : 3}>
       <Text style={[words.big, { textAlign: 'center' }]} accessibilityRole="header">{title}</Text>
       <Text style={styles.score} adjustsFontSizeToFit numberOfLines={1}>{scores.map(number).join(' : ')}</Text>
       {best != null && (
-        <Text style={words.body}>{isNewBest ? 'Your new best' : <>Best score <Text style={{ fontWeight: '700' }}>{number(best)}</Text></>}</Text>
+        <Text style={words.body}>{isNewBest ? (again ? 'Your best today' : 'Your new best') : <>{again ? 'Best today' : 'Best score'} <Text style={{ fontWeight: '700' }}>{number(best)}</Text></>}</Text>
       )}
       {note && <Text style={words.strong}>{note}</Text>}
 
@@ -124,7 +125,7 @@ export function GameOverScreen({ title, scores, best, isNewBest, note, colour, d
 
       {!name && (
         <View style={styles.buttons}>
-          {daily && <Button label="Share result" wide onPress={async () => setTold(await share(shareText(daily, window.location.origin)))} />}
+          {daily && <Button label={daily.best.attempt === daily.attempt ? 'Share result' : 'Share best'} wide onPress={async () => setTold(await share(shareText({ day: daily.day, ...daily.best }, window.location.origin)))} />}
           {onAgain && <Button label="Play again" wide onPress={onAgain} />}
           <Button label="Main menu" wide outline style={styles.onPool} onPress={onMenu} />
         </View>

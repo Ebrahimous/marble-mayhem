@@ -244,8 +244,8 @@ export default function MenuScreen({ navigation }) {
       <Text style={note}>{text}</Text>
     </TouchableOpacity>
   );
-  const dailyWords = !daily ? `${DAILY_MOVES} moves, once a day`
-    : daily.movesLeft ? `${daily.movesLeft} ${daily.movesLeft === 1 ? 'move' : 'moves'} left` : `Today: ${number(daily.score)}`;
+  const dailyWords = !daily ? `${DAILY_MOVES} moves, new every day`
+    : daily.movesLeft ? `${daily.movesLeft} ${daily.movesLeft === 1 ? 'move' : 'moves'} left` : `Today: ${number(daily.best?.score ?? daily.score)}`;
 
   return (
     <View style={{ flex: 1, backgroundColor: PAPER, overflow: 'hidden' }}>

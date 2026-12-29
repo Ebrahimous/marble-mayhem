@@ -1415,7 +1415,7 @@ export default function GameScreen({ navigation, route }) {
     AsyncStorage.setItem(`savedRelaxGame_${ballCount}`, JSON.stringify(saveData)).catch(() => {});
   }, [mode, state.boards[0], state.scores[0], state.comboBank, state.zenLevel, state.gameOver]);
 
-  // The Daily Challenge is saved from its first look on: there is one try a day.
+  // The Daily Challenge is saved from its first look on.
   useEffect(() => {
     if (mode !== 'daily') return;
     const save = dailySave(state);
@@ -1527,7 +1527,7 @@ export default function GameScreen({ navigation, route }) {
   const restart = useCallback(() => {
     sfx.playClick();
     if (mode === 'relax') AsyncStorage.removeItem(`savedRelaxGame_${ballCount}`).catch(() => {});
-    dispatch({ type: 'RESET' });
+    dispatch({ type: 'RESET', day: dayOf() });
   }, [mode, ballCount]);
 
   // ── Leaderboard save ─────────────────────────────────────────────────────────
@@ -1611,6 +1611,7 @@ export default function GameScreen({ navigation, route }) {
 
   const opened = useRef(state.gameOver); // a finished Daily Challenge, looked at again
   useEffect(() => {
+    if (!shownGameOver) opened.current = false;
     if (!shownGameOver || opened.current) return;
     haptics.vibrateGameOver();
     if (isSolo) {
@@ -1748,7 +1749,7 @@ export default function GameScreen({ navigation, route }) {
           onRowSlide={handleP1RowSlide}
           onDragStart={finishChain}
           onBack={requestLeave}
-          onRestart={mode === 'daily' ? null : restart}
+          onRestart={restart}
           onPause={() => { sfx.playClick(); dispatch({ type: 'TOGGLE_PAUSE' }); }}
         />
       )}
@@ -1912,15 +1913,17 @@ export default function GameScreen({ navigation, route }) {
 
       {shownGameOver && (
         <GameOverScreen
-          title={isSolo ? { relax: 'Session ended', daily: 'That was today', 'solo-normal': 'Stuck' }[mode] ?? "Time's up"
+          title={isSolo ? { relax: 'Session ended', daily: 'Daily done', 'solo-normal': 'Stuck' }[mode] ?? "Time's up"
             : winner == null ? 'Draw' : winner === 0 ? 'Player 1 wins' : mode === 'ai' ? 'Computer wins' : 'Player 2 wins'}
-          scores={scores} best={isSolo ? bestScore : null} isNewBest={isNewBest}
+          scores={scores}
+          best={!isSolo ? null : state.attempt > 1 ? state.best.score : bestScore}
+          isNewBest={state.attempt > 1 ? state.best.attempt === state.attempt : isNewBest}
           note={mode === 'relax' && zenLevel > 1 ? `Level ${zenLevel} reached` : null}
           colour={chain.event?.matches.at(-1)?.type}
-          daily={mode === 'daily' ? { day: state.day, score: scores[0], trail: state.trail } : null}
+          daily={mode === 'daily' ? state : null}
           name={isSolo && showNameEntry && !lbSaved ? { value: lbName, onChange: setLbName, onSave: saveToLeaderboard, error: lbSaveError, onSkip: () => setShowNameEntry(false) } : null}
           saved={lbSaved}
-          onAgain={mode === 'daily' ? null : () => dispatch({ type: 'RESET' })}
+          onAgain={() => dispatch({ type: 'RESET', day: dayOf() })}
           onMenu={() => navigation.navigate('Menu')}
         />
       )}

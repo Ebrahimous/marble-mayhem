@@ -97,7 +97,7 @@ Dela 8.8 KB + Familjen 12.4 KB = 21 KB. Both are free (SIL Open Font License; ke
 | Score, time | Top left, top right | Inside the big marble, centred; time 16 px bold below |
 | Time left | Text | Text, and a ring 8 px thick, 9 px outside the marble |
 | Relax | Level and a bar 120 x 10 | "Level 4" and the ring |
-| Daily | Moves left, large, instead of the time. No restart, no combo bar | "12 moves left" and the ring |
+| Daily | Moves left, large, instead of the time. No combo bar | "12 moves left" and the ring |
 | On a match | Flat colour spreads over more of the screen, and stays | Matched marbles become beads and run into the big one, which takes their colour, turns, grows, and stays grown |
 
 **Text on the big marble.** Score and time never move or hide. White on red, blue, green and purple; ink on amber and ice. Green is 32% deeper here so that white reads on it. Lowest contrast measured: 4.7 to 1. The big marble's lowest point stays at `h = boardY - 14`; it grows up and sideways only, behind the board, and the ring ends 1 px above the board.
@@ -291,7 +291,7 @@ All: paper ground, ink text, flat pools, at most three large marbles, no boxes o
 | Opening a mode | The tapped puddle runs over the whole screen in 360 ms, its marble and name on top, everything else fades in 140 ms. The game opens under the paint, which then fades in 220 ms. With reduced motion the game opens at once. |
 | Pause | Board covered by paper at 100%, so nobody studies it with the clock stopped. "Paused" at 47, one blue pool, then Resume (ink), End session (Relax only), Main menu (outline). |
 | Game over | One pool in the last matched colour. "Time's up", "Session ended" or "That was today" at 35, score at 64, best score at 17. Name input 48 high, only after a new best that belongs on the leaderboard. Play again (ink), Main menu (outline). |
-| Daily, over | The same, with the 20 moves as small marbles in two rows: the matched colour, or a grey dot for a move without a match. Share result (ink), Main menu (outline). |
+| Daily, over | The same, with the 20 moves as small marbles in two rows: the matched colour, or a grey dot for a move without a match. Share result (ink; Share best after a weaker retry), Play again (ink), Main menu (outline). From the second try on it shows the best of today. |
 | Leaderboard | Title 26. Rows 52 high, thin ink line at 14% between. Top three show a 32 px amber, ice or red marble with the place number beside it. Own row: amber pool at 55%. |
 | How to play | One idea per page: a board that plays by itself with the real rules, in the player's own look, a finger mark, a title at 19 and one or two sentences at 17. The last page lists the power-ups. Skip at the top, Next (ink). |
 

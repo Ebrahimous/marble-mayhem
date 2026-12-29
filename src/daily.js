@@ -1,6 +1,7 @@
 /**
  * daily.js: the Daily Challenge. Everybody gets the same board and the same new
- * marbles, 20 moves and one try a day. There is no timer: a combo goes on for as
+ * marbles, and 20 moves. It can be played again: the marbles stay the same all day,
+ * and the best game of the day counts. There is no timer: a combo goes on for as
  * long as every move makes a match. The moves themselves are in game.js.
  */
 import { random } from './board/roll';
@@ -31,6 +32,7 @@ export function dailySave(s) {
   }));
   return {
     day: s.day, movesLeft: s.movesLeft, trail: s.trail, score: s.scores[0], combo: s.combos[0], bank: s.comboBank,
+    attempt: s.attempt, best: s.best,
     board: s.boards[0].map(cells => cells.map(({ type }) => ({ type }))), powerUps,
   };
 }
@@ -47,8 +49,8 @@ export function readDaily(text, day) {
 /** Is this game older than the one already stored? Then it must not replace it. */
 export function isBehind(save, stored) {
   try {
-    const { day, movesLeft } = JSON.parse(stored);
-    return day > save.day || (day === save.day && movesLeft < save.movesLeft);
+    const { day, movesLeft, attempt = 1 } = JSON.parse(stored);
+    return day > save.day || (day === save.day && (attempt - (save.attempt ?? 1) || save.movesLeft - movesLeft) > 0);
   } catch { return false; }
 }
 
@@ -57,8 +59,8 @@ const SIGNS = { red: '🔴', blue: '🔵', green: '🟢', amber: '🟡', purple:
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const dateWords = day => `${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`;
 
-export function shareText({ day, score, trail }, address) {
+export function shareText({ day, score, trail, attempt }, address) {
   const signs = trail.map(type => SIGNS[type] ?? '⚪');
   const rows = [signs.slice(0, 10), signs.slice(10)].map(r => r.join(''));
-  return [`Marble Mayhem Daily, ${dateWords(day)}`, `${score.toLocaleString('en-US')} points`, ...rows, address].filter(Boolean).join('\n');
+  return [`Marble Mayhem Daily, ${dateWords(day)}`, `${score.toLocaleString('en-US')} points${attempt > 1 ? `, try ${attempt}` : ''}`, ...rows, address].filter(Boolean).join('\n');
 }

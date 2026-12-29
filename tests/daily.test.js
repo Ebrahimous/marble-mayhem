@@ -1,4 +1,4 @@
-// The Daily Challenge: the same for everybody, 20 moves, one try, and a combo
+// The Daily Challenge: the same for everybody, 20 moves, as often as you like, and a combo
 // that lasts as long as every move matches.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -34,7 +34,7 @@ test('the same moves give everybody the same game, also after a break', () => {
     }
     assert.equal(look(a), look(b));
     assert.equal(a.gameOver, true);
-    ['RESET', 'TICK', 'SPAWN_WAVE'].forEach(type => assert.equal(game.gameReducer(a, { type, player: 0 }), a));
+    ['TICK', 'SPAWN_WAVE'].forEach(type => assert.equal(game.gameReducer(a, { type, player: 0 }), a));
   }
   assert.ok(ends > 300);
 });
@@ -58,6 +58,34 @@ test('an older game never replaces a newer one', () => {
   assert.equal(isBehind(save('2027-01-31', 20), null), false);
 });
 
+test('it can be played again: the same marbles, and the best game of the day stays', () => {
+  const day = '2027-01-31';
+  const play = (s, seed) => { const r = seeded(seed); while (!s.gameOver) s = game.gameReducer(s, moveOf(r)); return s; };
+  const reset = (s, on = day) => game.gameReducer(s, { type: 'RESET', day: on });
+  const fresh = start(day);
+  assert.equal(reset(fresh), fresh); // nothing played yet
+  let s = play(fresh, 1);
+  const scores = [s.scores[0]];
+  for (let n = 2; n < 12; n++) {
+    const before = JSON.stringify(dailySave(s));
+    s = reset(s);
+    assert.deepEqual(dailySave(s).board, dailySave(fresh).board);
+    assert.deepEqual([s.attempt, s.movesLeft, s.scores[0], s.trail.length, s.gameOver], [n, 20, 0, 0, false]);
+    assert.equal(isBehind(dailySave(s), before), false); // the new game is stored over the old one
+    assert.equal(isBehind(JSON.parse(before), JSON.stringify(dailySave(s))), true);
+    s = play(start(day, readDaily(JSON.stringify(dailySave(s)), day)), n === 11 ? 1 : n);
+    scores.push(s.scores[0]);
+    assert.equal(s.best.score, Math.max(...scores));
+    assert.equal(s.best.attempt, scores.indexOf(s.best.score) + 1);
+    assert.equal(s.best.trail.length, 20);
+  }
+  assert.equal(scores[0], scores.at(-1)); // the same moves, the same score
+  const next = reset(s, '2027-02-01');
+  assert.deepEqual([next.day, next.attempt, next.best], ['2027-02-01', 1, null]);
+  const { attempt, best, ...old } = dailySave(play(start(day), 3)); // finished before games could be played again
+  assert.deepEqual([start(day, old).best.score, start(day, old).attempt], [old.score, 1]);
+});
+
 test('it does not change the chance of other games', () => {
   const free = () => withSeed(9, () => JSON.stringify(game.createInitialState('relax', 5).boards[0].map(r => r.map(b => b.type))));
   const before = free();
@@ -66,6 +94,7 @@ test('it does not change the chance of other games', () => {
 });
 
 test('the text to share', () => {
+  assert.match(shareText({ day: '2027-01-31', score: 9, trail: [], attempt: 3 }), /9 points, try 3/);
   const trail = ['red', null, 'blue', 'green', 'amber', 'purple', ...Array(14).fill(null)];
   assert.equal(shareText({ day: '2027-01-31', score: 1240, trail }, 'https://example.com'),
     'Marble Mayhem Daily, 31 Jan\n1,240 points\n🔴⚪🔵🟢🟡🟣⚪⚪⚪⚪\n⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪\nhttps://example.com');
