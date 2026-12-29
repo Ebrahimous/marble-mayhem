@@ -74,7 +74,7 @@ buttonsY = min(H - bar - 44, boardY + 9p + 16)
 
 | Use | Font | Size |
 |---|---|---|
-| Title | Dela Gothic One | 58 (46 below 708 high or 390 wide; 36 below 610 high) |
+| Title | Drawn from Dela Gothic One (`src/board/title.js`) | 78 (68 below 708 high or 390 wide; 46 below 610 high), and never wider than the screen less 40 |
 | Mode names | Dela | 35 (29) |
 | Score and time in Spill | Dela | 35 |
 | Score in The big one | Dela | half the header, at most 40 |
@@ -287,7 +287,7 @@ All: paper ground, ink text, flat pools, at most three large marbles, no boxes o
 
 | Screen | Layout |
 |---|---|
-| Menu | Three modes in rows, each inside its own puddle of wet paint (`src/board/spill.js`): Timed amber, Relax green with its marble on the right, Daily blue. A puddle bulges, has runs that end in a round bead, loose drops, a light edge at the top left and one short shine. On a phone the puddles run off the screen right, left and right. A red marble looks in at the top corner. The rows share the height between the title and the difficulty switch, at most 172 each; marble radius 33% and puddle 94% of a row. The switch is a plain pair, the chosen one an ink pill. Below 708 high or 390 wide: the small letters. Below 610 high (a folded phone): the title at 36. Below 520: all of it shrinks; on a tablet all of it grows, at most 1.4 times. No saved game: Relax shows one button, "Play". |
+| Menu | Three modes in rows, each inside its own puddle of wet paint (`src/board/spill.js`): Timed amber, Relax green with its marble on the right, Daily blue. A puddle bulges, has runs that end in a round bead, loose drops, a light edge at the top left and one short shine. On a phone the puddles run off the screen right, left and right. The title is wet ink; its "o" is the red marble of the icon, in a coral blot, and the l runs (not below 610 high: no room). The rows share the height between the title and the difficulty switch, at most 172 each; marble radius 33% and puddle 94% of a row. The switch is a plain pair, the chosen one an ink pill. Below 708 high or 390 wide: the small letters. Below 610 high (a folded phone): the title at 46. Below 520: all of it shrinks; on a tablet all of it grows, at most 1.4 times. No saved game: Relax shows one button, "Play". |
 | Opening a mode | The tapped puddle runs over the whole screen in 360 ms, its marble and name on top, everything else fades in 140 ms. The game opens under the paint, which then fades in 220 ms. With reduced motion the game opens at once. |
 | Pause | Board covered by paper at 100%, so nobody studies it with the clock stopped. "Paused" at 47, one blue pool, then Resume (ink), End session (Relax only), Main menu (outline). |
 | Game over | One pool in the last matched colour. "Time's up", "Session ended" or "That was today" at 35, score at 64, best score at 17. Name input 48 high, only after a new best that belongs on the leaderboard. Play again (ink), Main menu (outline). |

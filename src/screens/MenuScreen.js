@@ -12,6 +12,7 @@ import { DAILY_KEY, DAILY_MOVES, dayOf, readDaily } from '../daily';
 import { INK, PAPER, FLAT, DISPLAY, BODY } from '../look';
 import { pose, random } from '../board/roll';
 import { drawFlood, drawPuddle } from '../board/spill';
+import { drawTitle, titleMarble, WIDTH } from '../board/title';
 import Icon from '../components/Icon';
 import TutorialModal from '../components/TutorialModal';
 import { Button, Painting, Segments, click } from '../components/ui';
@@ -44,9 +45,10 @@ function layout(W, H, insets) {
   const first = from + (to - from - 3 * pitch) / 2 + pitch / 2;
   const left = (big ? 40 : 30) + r;            // the marbles of Timed and Daily
   const right = Math.max(w - r - (big ? 38 : 28), 22 + (big ? 214 : 197) + 8 + r); // clear of the two Relax buttons
-  const extra = line ? { r: 38, x: w, y: 30 } : { r: big ? 46 : 38, x: w - 28, y: big ? 56 : 44 };
+  const size = Math.min(line ? 46 : big ? 78 : 68, (w - 40) / WIDTH * 1000);
+  const title = { x: 22, y: line ? 41 : big ? 80 : 66, size };
   return {
-    big, line, w, h, k, r, extra, row: pitch - 8, words: left + r + 18,
+    big, line, w, h, k, r, title, row: pitch - 8, words: left + r + 18,
     x: (W - w * k) / 2, y: insets.top + (room - h * k) / 2,
     rows: [0, 1, 2].map((n) => {
       const mid = first + n * pitch;
@@ -83,10 +85,10 @@ const place = (L, { x, y, ...sizes }) => ({
   x: L.x + x * L.k, y: L.y + y * L.k, ...Object.fromEntries(Object.entries(sizes).map(([n, v]) => [n, v * L.k])),
 });
 
-/** The marbles of the menu; the last is a red one that looks in at the corner. */
+/** The marbles of the menu; the last is the red one in the title. */
 function marbles(L) {
   const rand = random(5);
-  return [...L.rows.map((q, i) => ({ x: q.marble, y: q.mid, r: L.r, c: COLOURS[i] })), { ...L.extra, c: 0 }]
+  return [...L.rows.map((q, i) => ({ x: q.marble, y: q.mid, r: L.r, c: COLOURS[i] })), { ...titleMarble(L.title), c: 0 }]
     .map(({ c, ...q }) => ({ ...place(L, q), c, m: pose(rand) }));
 }
 
@@ -167,6 +169,7 @@ export default function MenuScreen({ navigation }) {
         c.fillStyle = PAPER;
         c.fillRect(0, 0, W, H);
         L.rows.forEach((q, i) => drawPuddle(c, PUDDLES[i], place(L, q.pool), FLAT[COLOURS[i]], c.canvas.width / W));
+        drawTitle(c, place(L, L.title), c.canvas.width / W, !L.line);
         marbles(L).forEach(q => putMarble(c, made, q, W));
       }}
     />
@@ -253,9 +256,7 @@ export default function MenuScreen({ navigation }) {
         <canvas ref={cover} width={0} height={0} aria-hidden="true" style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }} />
       </View>
       <View style={{ position: 'absolute', left: L.x, top: L.y, width: L.w, height: L.h, transform: [{ scale: L.k }], transformOrigin: '0% 0%' }}>
-        <Text style={[styles.title, !L.big && styles.titleSmall, L.line && styles.titleLine, hide()]} accessibilityRole="header">
-          Marblot
-        </Text>
+        <View accessibilityRole="header" aria-label="Marblot" style={{ position: 'absolute', left: 22, top: 0, width: L.w - 44, height: L.title.y }} />
         {best.mayhem > 0 && (
           <Text style={[styles.best, hide(), { top: L.line ? 45 : L.big ? 86 : 70 }]}>Timed best <Text style={{ fontWeight: '700' }}>{number(best.mayhem)}</Text></Text>
         )}
@@ -310,9 +311,6 @@ export default function MenuScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  title: { position: 'absolute', left: 22, top: 20, fontFamily: DISPLAY, fontSize: 58, lineHeight: 60, color: INK },
-  titleSmall: { top: 16, fontSize: 'min(46px, 14.3vw)', lineHeight: 48 },
-  titleLine: { top: 6, fontSize: 36, lineHeight: 38 },
   best: { position: 'absolute', left: 24, fontFamily: BODY, fontSize: 17, lineHeight: 22, color: INK },
   row: { position: 'absolute', justifyContent: 'center', alignItems: 'flex-start' },
   name: { fontFamily: DISPLAY, fontSize: 35, lineHeight: 37, color: INK },
