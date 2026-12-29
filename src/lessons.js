@@ -21,7 +21,7 @@ export const LESSONS = [
     games: [{ luck: 'b', board: boardWith(['green', 'green', 'blue', 'amber', 'green']), moves: 1, only: 'ROW_SLIDE' }],
   },
   {
-    title: 'Keep the combo going', text: 'Match again before the bar runs out. Every match pays more. The 8th bursts the whole board, and gives 10 seconds in Time Blast.',
+    title: 'Keep the combo going', text: 'Match again before the bar runs out. Every match pays more. The 8th bursts the whole board. In Timed it also gives 10 seconds.',
     bar: true,
     games: [{ luck: 'combo648', moves: 7 }],
   },

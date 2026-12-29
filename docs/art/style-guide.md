@@ -115,7 +115,7 @@ One word for players: **Combo**. Never "Chain" or "Streak". The rules and the nu
 | First match | `Combo` |
 | 2 and up | `Combo 5` |
 | Last two steps before a burst | `Combo 6, 2 to go`, `Combo 7, 1 to go` |
-| Burst, from 200 to 1400 ms, or until the next match | `Burst!` (the row shows what it paid). In Time Blast `Burst! +10 seconds`, and `+10 seconds` under the time in Spill |
+| Burst, from 200 to 1400 ms, or until the next match | `Burst!` (the row shows what it paid). In Timed `Burst! +10 seconds`, and `+10 seconds` under the time in Spill |
 | Combo over, 1200 ms, no bar | `Combo 5  +161` (nothing after a combo of 1) |
 
 **Steps. Both looks hold; nothing shrinks while the combo lives.**
@@ -172,7 +172,7 @@ Drop sizes are for `p` = 71 and scale with `p`.
 - The marbles pop outward from the middle of the match, 40 ms a cell. Power-ups that were not matched do not go off.
 - The whole payout, `+836`, stands over the empty board from 110 to 720 ms: 1.5 `p` high, ink with a 3 px white edge.
 - The new marbles drop in from the top as full columns, 420 `k` ms each, every column 8% of that after the one to its left. All have landed about 0.9 s after the pop. A swipe before that starts at once.
-- A bomb, lightning or colour bomb earned by the same match stays in its cell. In TIME BLAST one of the new marbles is wild.
+- A bomb, lightning or colour bomb earned by the same match stays in its cell. In Timed one of the new marbles is wild.
 
 **Combo 9 to 16.** The steps start again from the smallest size, but the ground keeps a tint of the burst's colour: 28% in Spill, 45% in The big one. So a second round never looks like the start. The count goes on: `Combo 9`. The next burst changes the tint.
 
@@ -287,7 +287,7 @@ All: paper ground, ink text, flat pools, at most three large marbles, no boxes o
 
 | Screen | Layout |
 |---|---|
-| Menu | Three modes in rows, each inside its own puddle of wet paint (`src/board/spill.js`): Time Blast amber, Relax green with its marble on the right, Daily blue. A puddle bulges, has runs that end in a round bead, loose drops, a light edge at the top left and one short shine. On a phone the puddles run off the screen right, left and right. A red marble looks in at the top corner. The rows share the height between the title and the difficulty switch, at most 172 each; marble radius 33% and puddle 94% of a row. The switch is a plain pair, the chosen one an ink pill. Below 708 high or 390 wide: the small letters. Below 610 high (a folded phone): the title on one line. Below 520: all of it shrinks; on a tablet all of it grows, at most 1.4 times. No saved game: Relax shows one button, "Play". |
+| Menu | Three modes in rows, each inside its own puddle of wet paint (`src/board/spill.js`): Timed amber, Relax green with its marble on the right, Daily blue. A puddle bulges, has runs that end in a round bead, loose drops, a light edge at the top left and one short shine. On a phone the puddles run off the screen right, left and right. A red marble looks in at the top corner. The rows share the height between the title and the difficulty switch, at most 172 each; marble radius 33% and puddle 94% of a row. The switch is a plain pair, the chosen one an ink pill. Below 708 high or 390 wide: the small letters. Below 610 high (a folded phone): the title on one line. Below 520: all of it shrinks; on a tablet all of it grows, at most 1.4 times. No saved game: Relax shows one button, "Play". |
 | Opening a mode | The tapped puddle runs over the whole screen in 360 ms, its marble and name on top, everything else fades in 140 ms. The game opens under the paint, which then fades in 220 ms. With reduced motion the game opens at once. |
 | Pause | Board covered by paper at 100%, so nobody studies it with the clock stopped. "Paused" at 47, one blue pool, then Resume (ink), End session (Relax only), Main menu (outline). |
 | Game over | One pool in the last matched colour. "Time's up", "Session ended" or "That was today" at 35, score at 64, best score at 17. Name input 48 high, only after a new best that belongs on the leaderboard. Play again (ink), Main menu (outline). |

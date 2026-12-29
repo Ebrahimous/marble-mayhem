@@ -40,7 +40,7 @@ export default function LeaderboardScreen({ navigation }) {
   const retry = () => { setBoards(all => ({ ...all, [ballCount]: undefined })); setAgain(n => n + 1); };
   return (
     <Page title="Leaderboard" onBack={() => navigation.goBack()}>
-      <Text style={[words.body, { marginLeft: 8 }]}>Time Blast, the ten best</Text>
+      <Text style={[words.body, { marginLeft: 8 }]}>Timed, the ten best</Text>
       <Segments label="Difficulty" options={[[5, 'Easy'], [6, 'Hard']]} value={ballCount} onPick={setBallCount} style={{ marginVertical: 14 }} />
       {!list && <Text style={[words.body, styles.middle]}>Loading scores…</Text>}
       {list === 'failed' && (

@@ -45,7 +45,7 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 - `src/firebase.js`: leaderboard storage (Firestore). Raise `SEASON` when the scoring changes: it starts an empty board. Its rules live in the Firebase console, not in this repo.
 - `public/sw.js`: service worker. It caches the manifest and game code but never the HTML page, so the game does not open offline yet.
 
-Mode names in code: TIME BLAST = `mayhem`, RELAX = `relax`, TIME ATTACK = `solo-time` (not in the menu at the moment), Daily = `daily`.
+Mode names in code: TIME BLAST = `mayhem` (players see "Timed"), RELAX = `relax`, TIME ATTACK = `solo-time` (not in the menu at the moment), Daily = `daily`.
 VS Computer and 2 Players are hidden by `SHOW_MULTIPLAYER_MODES` in `MenuScreen.js`.
 
 In `scene.js` a marble has a cell and one offset from it. Swipes, falls and fingers must all go through that offset, or marbles visibly jump; `tests/scene.test.js` checks this.

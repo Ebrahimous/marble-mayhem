@@ -42,7 +42,7 @@ function layout(W, H, insets) {
   const pitch = Math.min(big ? 172 : 148, (to - from) / 3);
   const r = pitch * 0.33;
   const first = from + (to - from - 3 * pitch) / 2 + pitch / 2;
-  const left = (big ? 40 : 30) + r;            // the marbles of Time Blast and Daily
+  const left = (big ? 40 : 30) + r;            // the marbles of Timed and Daily
   const right = Math.max(w - r - (big ? 38 : 28), 22 + (big ? 214 : 197) + 8 + r); // clear of the two Relax buttons
   const free = w - 30 - Math.min(36, W * 0.088) * 9.5; // beside a title of one line
   const extra = line ? { r: Math.min(38, free), x: w, y: 30 } : { r: big ? 46 : 38, x: w - 28, y: big ? 56 : 44 };
@@ -238,7 +238,7 @@ export default function MenuScreen({ navigation }) {
   const Mode = (i, title, text, onPress) => (
     <TouchableOpacity
       style={[styles.row, { ...row(i), left: 8, paddingLeft: row(i).left - 8 }]} onPress={click(() => enter(i, onPress))}
-      accessibilityRole="button" accessibilityLabel={`${title.replace('\n', ' ')}. ${text}`}
+      accessibilityRole="button" accessibilityLabel={`${title}. ${text}`}
     >
       <Text style={name}>{title}</Text>
       <Text style={note}>{text}</Text>
@@ -258,10 +258,10 @@ export default function MenuScreen({ navigation }) {
           {L.line ? 'Marble\u00a0Mayhem' : 'Marble\nMayhem'}
         </Text>
         {best.mayhem > 0 && (
-          <Text style={[styles.best, hide(), { top: L.line ? 45 : L.big ? 110 : 94 }]}>Time Blast best <Text style={{ fontWeight: '700' }}>{number(best.mayhem)}</Text></Text>
+          <Text style={[styles.best, hide(), { top: L.line ? 45 : L.big ? 110 : 94 }]}>Timed best <Text style={{ fontWeight: '700' }}>{number(best.mayhem)}</Text></Text>
         )}
 
-        {Mode(0, 'Time\nBlast', '1 minute, power-ups', () => play('mayhem'))}
+        {Mode(0, 'Timed', '1 minute, power-ups', () => play('mayhem'))}
 
         <TouchableOpacity
           style={[styles.row, { ...row(1), left: 0, right: 0 }]} activeOpacity={1} tabIndex={-1} aria-hidden
