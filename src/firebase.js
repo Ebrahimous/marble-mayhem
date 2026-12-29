@@ -42,8 +42,11 @@ const TOP_N = 10;
 // Fetch extra docs so deduplication still yields TOP_N unique names
 const FETCH_N = TOP_N * 5;
 
+// Scores made under other rules cannot be compared: a new season starts an empty board.
+const SEASON = 2;
+
 function lbCollection(mode) {
-  return collection(db, `leaderboard_${mode}`);
+  return collection(db, `leaderboard_${mode}_s${SEASON}`);
 }
 
 /**
