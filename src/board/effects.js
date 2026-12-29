@@ -15,7 +15,7 @@ const ICE_LINE = '#2A93BD';
 const FROST_MS = 450;
 
 /** 0 when the clock runs, 1 when Freeze has stopped it. */
-export const cold = (S, now) => (S.frozen ? clamp((now - S.frozeAt) / 300) : 1 - clamp((now - S.frozeAt) / 450));
+const cold = (S, now) => (S.frozen ? clamp((now - S.frozeAt) / 300) : 1 - clamp((now - S.frozeAt) / 450));
 
 const place = (L, e) => [L.x + e.x * L.p, L.y + e.y * L.p];
 const fade = (a, from, to) => 1 - clamp((a - from) / (to - from));
@@ -48,6 +48,19 @@ export function ice(g, L, S, now) {
 }
 
 const UNDER = {
+  // The flakes stay behind: anything lying on the marbles makes them unclear.
+  freeze(g, L, S, e, a, x, y) {
+    if (S.still) return;
+    const u = clamp(a / 800);
+    if (u >= 1) return;
+    const rand = random(19);
+    for (let i = 0; i < 9; i++) {                  // flakes that fly out and drift down
+      const t = (i + rand()) / 9 * 2 * Math.PI;
+      const far = L.p * (1.2 + 1.9 * rand()) * out3(u);
+      snowflake(g, x + Math.cos(t) * far, y + Math.sin(t) * far + L.p * 0.9 * u * u,
+        L.p * (0.13 + 0.10 * rand()) * (1 - u ** 3), t + u * 2, 2.5, ICE_LINE, 1 - u ** 3);
+    }
+  },
   bomb(g, L, S, e, a, x, y) {
     const { p } = L;
     const r = p * (S.still ? 1.6 : 0.6 + 1.5 * out3(a / 240));
@@ -121,18 +134,9 @@ const OVER = {
   },
   freeze(g, L, S, e, a, x, y) {
     if (S.still) return;
-    const u = clamp(a / 800);
-    if (u >= 1) return;
     const big = [L.p * (0.4 + 1.6 * out3(a / 260)), a / 1400]; // wider than the points that cover its middle
-    snowflake(g, x, y, ...big, 13, WHITE, fade(a, 260, 560));
-    snowflake(g, x, y, ...big, 6, ICE_LINE, fade(a, 260, 560));
-    const rand = random(19);
-    for (let i = 0; i < 9; i++) {                  // flakes that fly out and drift down
-      const t = (i + rand()) / 9 * 2 * Math.PI;
-      const far = L.p * (1.2 + 1.9 * rand()) * out3(u);
-      snowflake(g, x + Math.cos(t) * far, y + Math.sin(t) * far + L.p * 0.9 * u * u,
-        L.p * (0.13 + 0.10 * rand()) * (1 - u ** 3), t + u * 2, 2.5, ICE_LINE, 1 - u ** 3);
-    }
+    snowflake(g, x, y, ...big, 13, WHITE, fade(a, 180, 360));
+    snowflake(g, x, y, ...big, 6, ICE_LINE, fade(a, 180, 360));
   },
   multiplier(g, L, S, e, a, x, y) {
     const u = clamp(a / 300);

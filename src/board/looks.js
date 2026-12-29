@@ -9,7 +9,7 @@ import { COLS } from '../constants';
 import { FLAT, INK, PAPER, BLUSH, STRIP, WARN, mix } from '../look';
 import { mul, rotX, rotZ, roll, random, REST, RADIUS } from './roll';
 import { clamp, out3, smooth, POP_MS } from './scene';
-import { cold, ice, under, over, flyingDouble } from './effects';
+import { ice, under, over, flyingDouble } from './effects';
 
 const WHITE = '#FFFFFF';
 const STYLE = { surface: 0, symbol: 1, shape: 2 };
@@ -25,11 +25,10 @@ const beat = (n, now, still) => (still || n > 3 || n < 1 ? 0 : 0.5 - 0.5 * Math.
 
 function board(g, L, S, now, ground, o, shrink) {
   const shake = S.shaking(now);
-  const frost = 0.14 * cold(S, now);
   const at = q => ({ x: L.x + q.x * L.p + shake, y: L.y + q.y * L.p });
   const list = S.marbles(now).map(q => ({
     ...at(q), r: L.p * RADIUS * q.s, c: q.c, m: q.m, u: q.u, n: q.n, v: STYLE[o.style],
-    dim: frost, beat: q.u === 4 ? beat(q.n, now, S.still) : 0, halo: q.halo,
+    beat: q.u === 4 ? beat(q.n, now, S.still) : 0, halo: q.halo,
   }));
   list.forEach((q) => {
     if (q.halo != null) g.arc(q.x, q.y, L.p * (0.5 + 0.25 * out3(q.halo)), 3, 0, Math.PI, INK, 1 - q.halo);
