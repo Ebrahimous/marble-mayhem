@@ -1,6 +1,6 @@
 # Style guide
 
-See it live: `docs/art/style-guide.html`. Code to port: `tools/art/marble.js` (marbles and power-ups) and `tools/art/guide.js` (`grid`, `LOOKS`, timings). Sizes are CSS px. `p` is the size of one cell.
+See it live: `docs/art/style-guide.html`. Code to port: `tools/art/marble.js` (marbles and power-ups) and `tools/art/guide.js` (`grid`, `LOOKS`, `FLOOD`, `bigR`, timings). Sizes are CSS px. `p` is the size of one cell.
 
 ## 1. Choices
 
@@ -58,13 +58,14 @@ buttonsY = min(H - bar - 44, boardY + 9p + 16)
 
 | Screen | p | Board top to bottom | Buttons | Big marble radius, rest to cap | Its lowest ink |
 |---|---|---|---|---|---|
-| 390 x 844 (insets 47, 34) | 71 | 135-774 | 782 | 149 to 283 | 134 |
-| 360 x 640 | 57 | 76-589 | 592 | 119 to 226 | 75 |
-| 443 x 647 | 57 | 81-594 | 599 | 122 to 232 | 80 |
-| 657 x 816 | 76 | 79-763 | 768 | 121 to 230 | 78 |
-| 1280 x 800 | 74 | 81-747 | 752 | 122 to 232 | 80 |
+| 390 x 844 (insets 47, 34) | 71 | 135-774 | 782 | 149 to 343 | 134 |
+| 360 x 640 | 57 | 76-589 | 592 | 119 to 274 | 75 |
+| 443 x 647 | 57 | 81-594 | 599 | 122 to 281 | 80 |
+| 657 x 816 | 76 | 79-763 | 768 | 121 to 278 | 78 |
+| 1280 x 800 | 74 | 81-747 | 752 | 122 to 281 | 80 |
 
-- Bottom bar, both looks: Back, Restart, status, Pause. Status is one line of 17 px bold: `Streak 3`, `Chain 3`, `Freeze 4`, `x2 6`. Order when several apply: Chain, Freeze, x2, Streak; show at most two.
+- Bottom bar, both looks: Back, Restart, status, Pause. The status is centred: one line of 17 px bold (16 below 700 high), and the combo's time bar under it (section 6). Everything the player is told about a combo is there, in the same place in both looks.
+- Without a combo the status shows `x2 6`, or nothing. With one it shows `Combo 5`, or `Combo 5 · x2 6`. Freeze goes beside the time, where it acts: `Frozen 4` replaces "Time left", and in The big one the time reads `0:42 frozen`.
 - Text and buttons stay in a centred column: 450 px for the game, 480 px for Settings. Pools, lines and strips go to the screen edges.
 - Size with `dvh`. Recalculate when the window changes.
 - A marble is never bigger than its distance to the top or bottom edge of the board, so marbles that wrap round shrink away instead of being cut.
@@ -77,7 +78,7 @@ buttonsY = min(H - bar - 44, boardY + 9p + 16)
 | Mode names | Dela | 35 (29) |
 | Score and time in Spill | Dela | 35 |
 | Score in The big one | Dela | half the header, at most 40 |
-| "Chain 3", "+30" | Dela | 0.72 `p`, shrinks to fit the matched marbles |
+| "Combo 3", "+30" in the row | Dela | 0.72 `p`, shrinks to fit the matched marbles |
 | Page headings | Dela | 26 |
 | Row names, buttons | Familjen Grotesk 700 | 16-17 |
 | Notes | Familjen 400 | 14 at least |
@@ -96,26 +97,80 @@ Dela 8.8 KB + Familjen 12.4 KB = 21 KB. Both are free (SIL Open Font License; ke
 | Score, time | Top left, top right | Inside the big marble, centred; time 16 px bold below |
 | Time left | Text | Text, and a ring 8 px thick, 9 px outside the marble |
 | Relax | Level and a bar 120 x 10 | "Level 4" and the ring |
-| On a match | A pool of flat colour spreads from the matched marbles | Matched marbles become beads and run into the big one, which takes their colour, turns and swells |
+| On a match | Flat colour spreads over more of the screen, and stays | Matched marbles become beads and run into the big one, which takes their colour, turns, grows, and stays grown |
 
-**Spill, quiet at the peak.** Pools dry as they spread, and only the newest is strong.
+**Text on the big marble.** Score and time never move or hide. White on red, blue, green and purple; ink on amber and ice. Green is 32% deeper here so that white reads on it. Lowest contrast measured: 4.7 to 1. The big marble's lowest point stays at `h = boardY - 14`; it grows up and sideways only, behind the board, and the ring ends 1 px above the board.
 
-| Pool | Strength of the flat colour over paper |
+## 6. Combo and burst
+
+One word for players: **Combo**. Never "Chain" or "Streak". The rules and the numbers to tune live in `src/combo.js`; this section only draws them. `N = BURST_EVERY` (8 now), `s` = matches since the last burst (1 to N). Write the drawing with `N`, never with 8.
+
+`f(s) = min(1, (s - 1) / (N - 2))`: 0 at the first match, 1 one step before the burst.
+
+**Time left.** A bar under the word: 170 x 6 px (142 below 700 high), 3 px radius, ink on the track colour. Full while marbles move, then it drains evenly over `comboWindow`. A match fills it at once. No colour change and no blinking. The ring in The big one is only ever the game timer.
+
+| Moment | Status words |
 |---|---|
-| Newest | 100% for 80 ms, then down to 55% in 200 ms |
-| The one before | 25% |
-| All older | 10% |
+| First match | `Combo` |
+| 2 and up | `Combo 5` |
+| Last two steps before a burst | `Combo 6, 2 to go`, `Combo 7, 1 to go` |
+| Burst, from 200 to 1400 ms, or until the next match | `Burst! +551` (bank and bonus together) |
+| Combo over, 1200 ms, no bar | `Combo 5  +161` (nothing after a combo of 1) |
 
-At 55% a pool has less than half the colourfulness of a marble (17-36 against 63-81).
+**Steps. Both looks hold; nothing shrinks while the combo lives.**
 
-**The big one, capped.** Let `h = boardY - 14`.
+| | Spill | The big one |
+|---|---|---|
+| Size at step `s` | Flood radius `full x (0.34 + 0.54 f)`. `full` = from the row centre to the farthest corner. | `r = r0 (1.12 + 1.18 f^1.3)`, `r0 = round(88 + h/2)`. Largest: 2.3 `r0`. |
+| Colour | Newest match: inner 78% of the radius, 100% for 80 ms, then 55% within 200 ms. Match before: the rest, 30%. Never more than two colours. | The newest match's colour, on the marble only |
+| Moves | 340 ms, ease-out cubic. Starts at the matched marbles, centres in 500 ms. | 200 ms from the end of the pop, turning 63 degrees |
+| How far to go | The paper that is left | One small marble per match rests inside the lower edge, left and right in turn: radius 0.11 `p` (6 to 8 px), 1.5 px white rim, first one 16 px from the score, then at most 26 px apart |
+| Match of 4, 5 | 6 or 12 white drops, 400 ms, within 3.2 cells | Overshoot 4% or 6% (2% for a match of 3) |
+| Last two steps | The edge breathes 1.2%, once in 900 ms | The marble breathes 0.8%, once in 900 ms |
 
-- The lowest point stays at `h`. Growth goes up and sideways only, behind the board. The ring ends 1 px above the board.
-- `r0 = round(88 + h/2)`. `r = r0 + 0.9 r0 (1 - e^(-E/3))`. `E` adds 1 for a match of 3, 1.5 for 4, 2.2 for 5. Every step grows it, and it can never pass 1.9 `r0`.
-- Score and time never move or hide. The chain number appears in the match row, not on the marble. White text on red, blue, green and purple; ink on amber and ice. Green is 32% deeper here so that white reads on it. Lowest contrast measured: 4.7 to 1.
-- Beads shrink to 36% of a marble within 110 ms and arrive at 300 ms. They pass over the board, never full size.
+At 55% the flood has less than half the colourfulness of a marble (17-36 against 63-81).
 
-## 6. Power-ups
+**The burst.** 0 = the pop of the last match. All of it is over by 900 ms, and it is behind the board marbles. The only thing that passes over them is the small wild marble.
+
+| Time | Spill | The big one |
+|---|---|---|
+| 0-240 ms | The last colour fills the screen at 100% | Beads run in; the marble swells 5% |
+| 60-700 ms | 60 flat paint drops, 6 to 22 px, fly out in the combo's colours; paper colour where they would match | |
+| about 200 ms | | The marble breaks into 56 small ones, radius 0.08-0.18 `p`, which fly up, fall behind the board and are gone by 880 ms. The ring goes back to `r0`. |
+| 250-850 ms | From 330: one wave opens from the row, white edge 22 px, and leaves the new ground | One wave of the last colour opens from the marble, and leaves the new ground |
+| 300-700 ms | The score counts up and swells 18% once | The same. Score and time are ink with a 7 px ground-colour outline until the new marble is behind them. |
+| 380-760 ms | | A new marble drops in from above, one 10 px bounce |
+
+**The wild marble** (not in Relax, which gets points only).
+
+- 280 ms: a small wild marble, 36% size, leaves the burst (row centre, or the foot of the big marble). It follows its target marble by id, not by cell, in a low arc, and lands at 700 ms.
+- 700-980 ms: the target shrinks to 0 in 80 ms, returns as a wild at 112% in 120 ms, and settles in 80 ms. An ink ring, 3 px, opens behind it and fades in 350 ms.
+- The rule applies at once; only the drawing is late. If the marble is matched first, skip the drawing.
+
+**Combo 9 to 16.** The steps start again from the smallest size, but the ground keeps a tint of the burst's colour: 28% in Spill, 45% in The big one. So a second round never looks like the start. The count goes on: `Combo 9`. The next burst changes the tint.
+
+**The combo ends.** Nothing breaks, turns grey or falls. The extra points go home:
+
+| Look | What happens |
+|---|---|
+| Spill | The whole flood runs up into the score and shrinks away, 500 ms |
+| The big one | The small marbles run into the score one after another, 35 ms apart, 260 ms each from 120 ms; the big marble settles to `r0` from 150 to 600 ms and keeps its colour |
+| Both | The score counts up and swells 18% once, 250-650 ms; the ground tint fades in 500 ms |
+
+A combo of 1 ends with the same movement, without words. After a burst with no new match, only the tint fades.
+
+**Never block.** These effects run on their own clock. A swipe during a burst starts at once. A new match during a burst starts step 1 on the new ground.
+
+**Reduced motion.** Each new size and colour cross-fades in 150 ms where it stands. No flying marbles, drops, wave, bounce, breathing, turning, swelling score or shake. Spill's burst: full colour for 500 ms, then a fade to the new ground. The big one's burst: a cross-fade to the new marble and ground. The wild marble changes in place. The bar still drains, because it is information.
+
+**Sound, for phase 5.**
+
+- Step: one short glass "tock", one note higher at each step.
+- Near the burst: the same tock with a soft held note under it for the last two steps, stopping when the combo ends.
+- Burst: a deep, soft pop, then a quick shower of small glass clicks, and one bright note when the wild marble lands.
+- End: two or three quick clicks going up into the score, never a falling sound.
+
+## 7. Power-ups
 
 | | Symbol | Shape | Surface |
 |---|---|---|---|
@@ -133,9 +188,9 @@ At 55% a pool has less than half the colourfulness of a marble (17-36 against 63
 - The number stops while Freeze is on.
 - Colour bomb shows its own colour, because that is the colour it clears.
 
-## 7. Motion
+## 8. Motion
 
-Times come from `src/playback.js`; do not add others to the chain. `k = max(0.6, 1 - 0.1 n)`, where `n` is the step, from 0.
+Times come from `src/playback.js`; do not add others to the playback of falling marbles. `k = max(0.6, 1 - 0.1 n)`, where `n` is the step, from 0.
 
 | Moment | Time | Curve |
 |---|---|---|
@@ -144,30 +199,26 @@ Times come from `src/playback.js`; do not add others to the chain. `k = max(0.6,
 | Pop | 130 k | grow to 110% in the first 35%, then shrink to 0 |
 | Fall | 220 k | starts slow, `u^1.7`, rolling |
 | Land | 90 k | |
-| Pool spreads | 340 ms | ease-out cubic |
-| Chain label | from 30 ms after the pop to (130 + 190) k | grows from 70% in 70 ms |
-| Big marble swells and turns 63 degrees | 200 ms, from the end of the pop | ease-out cubic |
+| Row label | from 30 ms after the pop to (130 + 190) k | grows from 70% in 70 ms |
+| Combo steps, burst, end | section 6 | |
 | Row flash in The big one | 500 ms | fades evenly |
-| Spill dries back to paper | from 350 ms after the chain, 600 ms | ease-out cubic |
-| Big marble returns | from 500 ms after the chain, 450 ms | ease-out cubic |
 | Buttons, toggles, new screens | 150 ms | ease-out |
 
-| Event | Level | Spill pool, radius in cells (older pools pushed out by) | Big one, `E` | Words | Shake |
-|---|---|---|---|---|---|
-| Match of 3 | small | 1.75 (+1.0) | 1 | `+30` | none |
-| Match of 4 | medium | 2.35 (+1.2) | 1.5 | `+60` | none |
-| Match of 5 | large | 2.9 (+1.45) | 2.2 | `+100` | none |
-| Chain step 2, 3 | grows | as above, new colour each step | adds up | `Chain 2` | none |
-| Chain step 4 and later | peak | as above | adds up | `Chain 4` | 4 px |
-| Bomb | large | 2.2, from the bomb | 1.5 | | 6 px |
-| Lightning, colour bomb | medium | 1.75, from the marble | 1 | | none |
-| Timed bomb goes off | end | none | none | game over screen | 8 px |
+| Event | Level | Row label | Shake |
+|---|---|---|---|
+| Match of 3, 4, 5 | small, medium, large (section 6) | `+30` for the first match, then `Combo 2`, `Combo 3` | none |
+| Burst | peak, the biggest moment in the game | `Combo 8` | 5 px |
+| Bomb | large: Spill, drops from the bomb as for a match of 5; The big one, 5% swell | | 6 px |
+| Lightning, colour bomb | medium: the marbles' own pop | | none |
+| Timed bomb goes off | end | game over screen | 8 px |
 
-`+` shows the points really earned. **Shake:** board only, sideways, three swings in 240 ms, dying out. Buttons and touch areas stay still. No shake while a finger is down. If a swipe comes during a chain, jump to the end state and start the swipe at once.
+Bombs, lightning and colour bombs do not add to the combo, so they never change the flood or the big marble's size.
 
-**Reduced motion:** same step times. Marbles still roll under the finger. Pools and big-marble colour fade in over 150 ms at their final size; no swell, turn, beads, shake or pulse. The label appears without growing.
+`+` shows the points really earned. **Shake:** board only, sideways, three swings in 240 ms, dying out. Buttons and touch areas stay still. No shake while a finger is down. If a swipe comes while marbles are still falling, jump to the end state and start the swipe at once.
 
-## 8. Settings
+**Reduced motion:** same step times. Marbles still roll under the finger. No shake and no pulse on the timed bomb. The label appears without growing. The combo: section 6.
+
+## 9. Settings
 
 Full screen on paper, Back at the top left. 16 px side margins, 14 px between groups. It scrolls below about 760 high. Changes apply at once and are saved on the device.
 
@@ -183,7 +234,7 @@ Full screen on paper, Back at the top left. 16 px side margins, 14 px between gr
 - An unknown saved value means the default.
 - "Stronger shapes" makes each shape stand out more. The marbles' average colours come slightly closer together, so it stays an option. Bombs and clusters do not carry the shape; brightness tells those apart.
 
-## 9. Other shared screens
+## 10. Other shared screens
 
 All: paper ground, ink text, flat pools, at most three large marbles, no boxes or borders.
 
@@ -197,23 +248,25 @@ All: paper ground, ink text, flat pools, at most three large marbles, no boxes o
 
 Buttons: 44 high at least, fully rounded, 18 px side padding. Main: ink with white text. Second: 2 px ink outline. One main button per screen.
 
-## 10. App icon
+## 11. App icon
 
 Spill's icon: a red marble on amber, blue and coral pools over paper. Full-bleed square, no text and no built-in corners. Export 180, 192 and 512 px. For the "maskable" version, use marble radius 26% at (56%, 56%), so it stays inside the round safe area. Set `background_color` and `theme_color` to `#F6F1E8`.
 
-## 11. Do and don't
+## 12. Do and don't
 
 | Do | Don't |
 |---|---|
-| Let marbles be the strongest colour on the screen | Put full-strength colour behind marbles that are at rest |
+| Let marbles be the strongest colour on the screen | Put full-strength colour behind marbles that are at rest (a burst may, for half a second) |
 | Keep the ground flat and plain | Add gradients, textures, places or props |
 | Show state with shape and brightness | Rely on colour alone |
 | Keep the shine still while the marble rolls | Bake the shine or shadow into the turning part |
 | Put new information in the bottom status line | Add badges, banners or boxes over the board |
 | Use ink for every line, icon and letter | Use neon, glow, dark blue or emoji |
 | Let big events look big | Shake for ordinary matches |
+| Keep what the player has built until the combo ends, then pay it out | Shrink it back with nothing to show |
+| Say Combo | Say Chain or Streak |
 | Draw one picture from one light | Mix flat stickers with wet marbles |
 
-## 12. Cost and risk
+## 13. Cost and risk
 
-One WebGL canvas, no marble images, no new library. `marble.js` is about 8 KB compressed. If a phone is slow: draw at 2x instead of 3x, then drop neighbour light while marbles move, then drop the beads. Phones without WebGL need still marble pictures. Speed on a real phone is not measured yet.
+One WebGL canvas, no marble images, no new library. `marble.js` is about 8 KB compressed. If a phone is slow: draw at 2x instead of 3x, then drop neighbour light while marbles move, then halve the small marbles in a burst. Phones without WebGL need still marble pictures. Speed on a real phone is not measured yet.

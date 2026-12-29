@@ -34,3 +34,7 @@ table{border-collapse:collapse;font-size:14px;margin-top:14px;font-variant-numer
 .ctl select{font:600 16px FamiljenX;height:44px;border-radius:22px;border:1.5px solid #1E1A1C;background:#fff;padding:0 14px;color:inherit}.sheet{display:block;width:390px;max-width:100vw}
 .phone.short .bar2 h3{position:static;font-size:26px}
 .txt p.icons{display:flex;gap:18px;align-items:center;margin-top:14px}
+/* combo status and the still strip */
+.bar .st{width:170px;text-align:center;font-style:normal}.short .bar .st{width:142px}.bar .st b{display:block;font-size:17px;line-height:22px;white-space:nowrap}.short .bar .st b{font-size:16px}.bar .st u{display:block;height:6px;border-radius:3px;background:rgba(30,26,28,.16);overflow:hidden;margin-top:3px;text-decoration:none}.bar .st s{display:block;height:6px;border-radius:3px;background:#1E1A1C}.bar>.ib{margin-left:0}.bar span{width:auto}
+.bar{position:absolute}.bar .st{position:absolute;left:50%;transform:translateX(-50%)}.st.pay b{font-weight:700}.a-top .score{transform-origin:0 60%}
+.strip{display:flex;gap:16px;overflow-x:auto;padding:0 18px 12px;margin-top:12px}.strip figure{flex:none;width:390px}.strip figcaption{padding:0 0 8px}.ctl{flex-wrap:wrap}
