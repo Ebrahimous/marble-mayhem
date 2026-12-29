@@ -1,871 +1,326 @@
-import React, { useEffect, useState, useCallback, useRef } from 'react';
-import {
-  View, Text, TouchableOpacity, Animated, Easing,
-  StyleSheet, Modal, Platform, useWindowDimensions,
-} from 'react-native';
+/**
+ * MenuScreen.js: the first screen. Every mode is on it, one tap away.
+ */
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Platform, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import BallView from '../components/BallView';
-import { CELL_SIZE, BALL_TYPES_5, BALL_TYPES_6, DEFAULT_AI_DIFFICULTY } from '../constants';
-import * as sfx from '../sounds';
-import * as haptics from '../haptics';
-import TutorialModal from '../components/TutorialModal';
 
-// VS COMPUTER and 2 PLAYERS modes are hidden for now — current work is
-// focused entirely on solo mode. Flip to true to bring them back.
+import { AI_DELAY } from '../constants';
+import { DAILY_KEY, DAILY_MOVES, dayOf, readDaily } from '../daily';
+import { INK, PAPER, FLAT, DISPLAY, BODY } from '../look';
+import { pose, random } from '../board/roll';
+import { drawFlood, drawPuddle } from '../board/spill';
+import Icon from '../components/Icon';
+import TutorialModal from '../components/TutorialModal';
+import { Button, Painting, Segments, click } from '../components/ui';
+
+// VS Computer and 2 Players are hidden for now. True brings them back.
 const SHOW_MULTIPLAYER_MODES = false;
 
-// Solo modes each keep their own high score (AsyncStorage key
-// `highScore_<mode>`), so a Zen Mode run doesn't overwrite a Time Attack or
-// Challenge best.
-const SOLO_MODES = ['solo-time', 'relax', 'mayhem'];
+const SOLO_MODES = ['relax', 'mayhem']; // each keeps its own best: highScore_<mode>_<colours>
+const number = n => n.toLocaleString('en-US');
 
-// Background floating ball configuration — each drifts from bottom to top
-const BG_BALLS = [
-  { left: '8%',  type: 'red',    duration: 7000, delay: 0,    size: 32 },
-  { left: '22%', type: 'blue',   duration: 9000, delay: 1400, size: 24 },
-  { left: '38%', type: 'green',  duration: 6500, delay: 2800, size: 28 },
-  { left: '55%', type: 'amber',  duration: 8200, delay: 700,  size: 20 },
-  { left: '72%', type: 'purple', duration: 7800, delay: 3600, size: 36 },
-  { left: '88%', type: 'red',    duration: 8800, delay: 1800, size: 22 },
-  { left: '15%', type: 'amber',  duration: 6200, delay: 4400, size: 26 },
-  { left: '65%', type: 'blue',   duration: 7400, delay: 2100, size: 30 },
-  { left: '48%', type: 'purple', duration: 9200, delay: 500,  size: 18 },
-];
+const LOWEST = 520; // below this height everything shrinks together
+
+/**
+ * Where everything is, for any screen. The three modes are rows that share the
+ * height between the title and the difficulty switch, each in its own puddle of
+ * paint, with the marble left, right and left. The puddles run off a phone's
+ * screen, right, left and right. On a low screen the title is one line.
+ */
+function layout(W, H, insets) {
+  const room = H - insets.top - insets.bottom;
+  const k = room < LOWEST ? room / LOWEST : Math.max(1, Math.min(W / 460, room / 800, 1.4));
+  const h = Math.min(800, room / k);
+  const big = W >= 390 && h >= 708;
+  const line = h < 610;
+  const w = Math.min(W / k, line ? 440 : big ? 400 : 360);
+  const from = line ? 74 : big ? 144 : 122;
+  const to = h - 116;                          // a little above the switch
+  const pitch = Math.min(big ? 172 : 148, (to - from) / 3);
+  const r = pitch * 0.33;
+  const first = from + (to - from - 3 * pitch) / 2 + pitch / 2;
+  const left = (big ? 40 : 30) + r;            // the marbles of Timed and Daily
+  const right = Math.max(w - r - (big ? 38 : 28), 22 + (big ? 214 : 197) + 8 + r); // clear of the two Relax buttons
+  const free = w - 30 - Math.min(36, W * 0.088) * 9.5; // beside a title of one line
+  const extra = line ? { r: Math.min(38, free), x: w, y: 30 } : { r: big ? 46 : 38, x: w - 28, y: big ? 56 : 44 };
+  return {
+    big, line, w, h, k, r, extra, row: pitch - 8, words: left + r + 18,
+    x: (W - w * k) / 2, y: insets.top + (room - h * k) / 2,
+    rows: [0, 1, 2].map((n) => {
+      const mid = first + n * pitch;
+      const [a, b] = n === 1 ? [-44, Math.max(w - 8, right + r + 12)] : [14, w + 44]; // the ends of the puddle
+      return { mid, marble: n === 1 ? right : left, pool: { x: (a + b) / 2, y: mid, rx: (b - a) / 2, ry: pitch * 0.47 } };
+    }),
+  };
+}
+
+const COLOURS = [3, 2, 1]; // amber, green and blue
+// bulges: angle, length, width. runs: where, which way, length, bead. drops: where, how far, size.
+const PUDDLES = [{
+  waves: 1,
+  bulges: [[-0.95, 0.62, 0.42], [2.55, 0.16, 0.3]],
+  runs: [[2.35, 2.0, 0.34, 0.1], [-2.55, -2.5, 0.22, 0.085]],
+  drops: [[2.75, 0.2, 0.09], [-2.2, 0.2, 0.05], [-1.98, 0.14, 0.07], [2.2, 0.5, 0.045]],
+  shine: [-2.75, -2.1],
+}, {
+  waves: 1.4,
+  bulges: [[-2.35, 0.3, 0.4], [2.2, 0.26, 0.4], [0.15, 0.1, 0.4]],
+  runs: [[0.62, 0.75, 0.26, 0.1], [-0.55, -0.75, 0.2, 0.08]],
+  drops: [[0.3, 0.14, 0.06], [0.85, 0.34, 0.085], [-0.85, 0.24, 0.06]],
+  shine: [-1.75, -1.25],
+}, {
+  waves: 2.1,
+  bulges: [[0.95, 0.42, 0.42], [-0.8, 0.22, 0.35], [2.7, 0.1, 0.3]],
+  runs: [[2.25, 1.9, 0.3, 0.1], [-2.6, -2.7, 0.2, 0.085]],
+  drops: [[2.6, 0.24, 0.09], [-2.2, 0.16, 0.055]],
+  shine: [-2.75, -2.1],
+}];
+
+/** From the layout to the screen. */
+const place = (L, { x, y, ...sizes }) => ({
+  x: L.x + x * L.k, y: L.y + y * L.k, ...Object.fromEntries(Object.entries(sizes).map(([n, v]) => [n, v * L.k])),
+});
+
+/** The marbles of the menu; the last is a red one that looks in at the corner. */
+function marbles(L) {
+  const rand = random(5);
+  return [...L.rows.map((q, i) => ({ x: q.marble, y: q.mid, r: L.r, c: COLOURS[i] })), { ...L.extra, c: 0 }]
+    .map(({ c, ...q }) => ({ ...place(L, q), c, m: pose(rand) }));
+}
+
+/** One marble out of a picture of them, with its shadow. */
+function putMarble(c, picture, q, W) {
+  const s = picture.width / W;
+  const glow = c.createRadialGradient(q.x + q.r * 0.14, q.y + q.r * 0.2, q.r * 0.7, q.x + q.r * 0.14, q.y + q.r * 0.2, q.r * 1.26);
+  glow.addColorStop(0, 'rgba(52,34,30,0.42)');
+  glow.addColorStop(1, 'rgba(52,34,30,0)');
+  c.fillStyle = glow;
+  c.fillRect(q.x - q.r * 1.3, q.y - q.r * 1.3, q.r * 3, q.r * 3);
+  c.save();
+  c.beginPath(); c.arc(q.x, q.y, q.r - 0.5, 0, 7); c.clip();
+  const d = q.r + 1;
+  c.drawImage(picture, (q.x - d) * s, (q.y - d) * s, d * 2 * s, d * 2 * s, q.x - d, q.y - d, d * 2, d * 2);
+  c.restore();
+}
+
+const FLOOD_MS = 360;
+const lessMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * The paint of mode i runs over the whole screen, then `go` opens the game under
+ * a sheet of the same colour, which fades away. Without motion it opens at once.
+ */
+function flood(canvas, picture, L, W, H, i, go, done) {
+  if (lessMotion()) { go(); setTimeout(done, 500); return; } // a second tap does nothing
+  const colour = FLAT[COLOURS[i]];
+  const c = canvas.getContext('2d');
+  const s = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(W * s);
+  canvas.height = Math.round(H * s);
+  c.scale(s, s);
+  const pool = place(L, L.rows[i].pool);
+  const marble = marbles(L)[i];
+  const sheet = document.createElement('div');
+  sheet.style.cssText = `position:fixed;inset:0;z-index:50;background:${colour};opacity:0;transition:opacity 110ms linear`;
+  document.body.appendChild(sheet);
+  let over = false;
+  const open = async () => {
+    if (over) return;
+    over = true;
+    sheet.style.transition = 'none';
+    sheet.style.opacity = 1;
+    try { await go(); } finally {
+      setTimeout(() => { // the game has drawn itself by now
+        sheet.style.transition = 'opacity 220ms ease-out';
+        sheet.style.opacity = 0;
+        setTimeout(() => { sheet.remove(); done(); }, 240);
+      }, 80);
+    }
+  };
+  let start = 0; // counts from the first frame on the screen
+  const frame = () => {
+    if (over) return;
+    const now = performance.now();
+    const u = start ? (now - start) / FLOOD_MS : 0;
+    start = start || now;
+    drawFlood(c, PUDDLES[i], pool, colour, W, H, u);
+    putMarble(c, picture, marble, W);
+    if (u > 0.74) sheet.style.opacity = 1;
+    if (u < 1) requestAnimationFrame(frame); else open();
+  };
+  frame();
+  setTimeout(open, FLOOD_MS + 400); // a hidden page draws no frames
+}
 
 export default function MenuScreen({ navigation }) {
-  const insets    = useSafeAreaInsets();
-  const { height: winHeight } = useWindowDimensions();
-  const [bestScores, setBestScores] = useState({});
-  const [showHelp, setHelp]       = useState(false);
-  const [showSolo, setSolo]       = useState(false);
-  const [relaxSaveData, setRelaxSaveData] = useState(null); // null=unknown, false=none, obj=save
-  const [showAI, setShowAI]       = useState(false);
-  const [showSettings, setSettings] = useState(false);
+  const { width: W, height: H } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const L = useMemo(() => layout(W, H, insets), [W, H, insets]);
+  const picture = useRef(null);
+  // Painted once for a size: the flood must not wait for it.
+  const painting = useMemo(() => (
+    <Painting
+      canvasRef={picture} width={W} height={H} paint={g => g.marbles(marbles(L), PAPER)}
+      compose={(c, made) => {
+        c.fillStyle = PAPER;
+        c.fillRect(0, 0, W, H);
+        L.rows.forEach((q, i) => drawPuddle(c, PUDDLES[i], place(L, q.pool), FLAT[COLOURS[i]], c.canvas.width / W));
+        marbles(L).forEach(q => putMarble(c, made, q, W));
+      }}
+    />
+  ), [L, W, H]);
+  const [best, setBest] = useState({}); // for each mode
   const [ballCount, setBallCount] = useState(5);
-  const [tapToMove, setTapToMove] = useState(false);
-  const [soundOn, setSoundOn] = useState(true);
-  const [hapticsOn, setHapticsOn] = useState(true);
-  const [aiDifficulty, setAiDifficulty] = useState(DEFAULT_AI_DIFFICULTY);
-  const [canInstall, setCanInstall]     = useState(false);
-  const installPromptRef = useRef(null);
-
-  // ── PWA install prompt (web only) ─────────────────────────────────────────
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-    const handler = (e) => {
-      e.preventDefault();
-      installPromptRef.current = e;
-      setCanInstall(true);
-    };
-    window.addEventListener('beforeinstallprompt', handler);
-    return () => window.removeEventListener('beforeinstallprompt', handler);
-  }, []);
-
-  const installPWA = () => {
-    if (!installPromptRef.current) return;
-    sfx.playClick();
-    installPromptRef.current.prompt();
-    installPromptRef.current.userChoice.then(() => {
-      installPromptRef.current = null;
-      setCanInstall(false);
-    });
-  };
-
-  // ── Floating background balls ─────────────────────────────────────────────
-  const bgBallAnims = useRef(BG_BALLS.map(() => new Animated.Value(0))).current;
-  useEffect(() => {
-    const seqs = BG_BALLS.map((ball, i) => {
-      bgBallAnims[i].setValue(0);
-      const loop = Animated.loop(
-        Animated.timing(bgBallAnims[i], {
-          toValue: 1,
-          duration: ball.duration,
-          easing: Easing.linear,
-          useNativeDriver: false,
-        })
-      );
-      // Delay fires once, then the loop runs forever
-      const seq = Animated.sequence([Animated.delay(ball.delay), loop]);
-      seq.start();
-      return seq;
-    });
-    return () => seqs.forEach(s => s.stop());
-  }, []);
-
-  // ── Title glow + scale breath ─────────────────────────────────────────────
-  const titleGlow  = useRef(new Animated.Value(0)).current;
-  const titleScale = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    const gAnim = Animated.loop(Animated.sequence([
-      Animated.timing(titleGlow,  { toValue: 1,    duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
-      Animated.timing(titleGlow,  { toValue: 0,    duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
-    ]));
-    const sAnim = Animated.loop(Animated.sequence([
-      Animated.timing(titleScale, { toValue: 1.04, duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
-      Animated.timing(titleScale, { toValue: 1.0,  duration: 1800, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
-    ]));
-    gAnim.start(); sAnim.start();
-    return () => { gAnim.stop(); sAnim.stop(); };
-  }, []);
-
-  // ── PLAY button: glow pulse + scale + shine sweep ─────────────────────────
-  const playPulse = useRef(new Animated.Value(0)).current;
-  const playScale = useRef(new Animated.Value(1)).current;
-  const playShine = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const glowLoop = Animated.loop(Animated.sequence([
-      Animated.timing(playPulse, { toValue: 1, duration: 900, useNativeDriver: false }),
-      Animated.timing(playPulse, { toValue: 0, duration: 900, useNativeDriver: false }),
-    ]));
-    const scaleLoop = Animated.loop(Animated.sequence([
-      Animated.timing(playScale, { toValue: 1.03, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
-      Animated.timing(playScale, { toValue: 1.0,  duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
-    ]));
-    // Shine sweeps across every ~3 seconds
-    const shineLoop = Animated.loop(Animated.sequence([
-      Animated.delay(2500),
-      Animated.timing(playShine, { toValue: 1, duration: 500, easing: Easing.out(Easing.quad), useNativeDriver: false }),
-      Animated.timing(playShine, { toValue: 0, duration: 0, useNativeDriver: false }),
-    ]));
-    glowLoop.start(); scaleLoop.start(); shineLoop.start();
-    return () => { glowLoop.stop(); scaleLoop.stop(); shineLoop.stop(); };
-  }, []);
-
-  // ── Ball row staggered bounce ─────────────────────────────────────────────
-  const ballBounce = useRef(Array.from({ length: 6 }, () => new Animated.Value(0))).current;
-  useEffect(() => {
-    const seqs = ballBounce.map((anim, i) => {
-      const loop = Animated.loop(Animated.sequence([
-        Animated.timing(anim, { toValue: -14, duration: 340, easing: Easing.out(Easing.quad), useNativeDriver: false }),
-        Animated.timing(anim, { toValue: 0,   duration: 340, easing: Easing.bounce,           useNativeDriver: false }),
-        Animated.delay(620), // pause at bottom before next bounce
-      ]));
-      // Initial stagger fires once, then loop runs with same period for all
-      const seq = Animated.sequence([Animated.delay(i * 190), loop]);
-      seq.start();
-      return seq;
-    });
-    return () => seqs.forEach(s => s.stop());
-  }, []);
+  const [saved, setSaved] = useState(null);   // the RELAX game to go on with
+  const [daily, setDaily] = useState(null);   // today's Daily Challenge, once started
+  const [showHelp, setHelp] = useState(false);
+  const [chosen, setChosen] = useState(null); // the mode whose paint is running over the screen
+  const cover = useRef(null);
+  const busy = useRef(false);
 
   useEffect(() => {
     AsyncStorage.getItem('ballCount').then(v => v && setBallCount(parseInt(v, 10)));
-    AsyncStorage.getItem('tapToMove').then(v => setTapToMove(v === 'true'));
-    AsyncStorage.getItem('soundMuted').then(v => setSoundOn(v !== 'true'));
-    AsyncStorage.getItem('hapticsEnabled').then(v => setHapticsOn(v !== 'false'));
-    AsyncStorage.getItem('aiDifficulty').then(v => v && setAiDifficulty(v));
   }, []);
 
-  // Re-read each solo mode's high score every time the menu regains focus
-  // or the ball count changes — keyed per mode+ballCount so 5-ball and 6-ball
-  // leaderboards stay separate.
-  useFocusEffect(
-    useCallback(() => {
-      Promise.all(SOLO_MODES.map(m => AsyncStorage.getItem(`highScore_${m}_${ballCount}`))).then(vals => {
-        const next = {};
-        SOLO_MODES.forEach((m, i) => { next[m] = vals[i] ? parseInt(vals[i], 10) : 0; });
-        setBestScores(next);
-      });
-    }, [ballCount])
-  );
-
-  const overallBest = Math.max(0, ...SOLO_MODES.map(m => bestScores[m] ?? 0));
-
-  const toggleBallCount = () => {
-    sfx.playClick();
-    const next = ballCount === 5 ? 6 : 5;
-    setBallCount(next);
-    AsyncStorage.setItem('ballCount', String(next));
-  };
-
-  const toggleTapToMove = () => {
-    sfx.playClick();
-    const next = !tapToMove;
-    setTapToMove(next);
-    AsyncStorage.setItem('tapToMove', String(next));
-  };
-
-  const toggleSound = () => {
-    const muted = sfx.toggleMuted();
-    setSoundOn(!muted);
-    sfx.playClick();
-  };
-
-  const toggleHaptics = () => {
-    sfx.playClick();
-    const next = !hapticsOn;
-    setHapticsOn(next);
-    haptics.setHapticsEnabled(next);
-    if (next) haptics.vibrateClick();
-  };
-
-  // Check for a saved RELAX game whenever the mode picker opens
-  useEffect(() => {
-    if (!showSolo) return;
+  // Read again whenever the menu comes back, and for each number of colours.
+  const read = useCallback(() => {
+    let open = true;
+    Promise.all(SOLO_MODES.map(mode => AsyncStorage.getItem(`highScore_${mode}_${ballCount}`)))
+      .then(all => open && setBest(Object.fromEntries(all.map((v, i) => [SOLO_MODES[i], parseInt(v, 10) || 0])))).catch(() => {});
     AsyncStorage.getItem(`savedRelaxGame_${ballCount}`)
-      .then(v => setRelaxSaveData(v ? JSON.parse(v) : false))
-      .catch(() => setRelaxSaveData(false));
-  }, [showSolo, ballCount]);
+      .then(v => open && setSaved(v ? JSON.parse(v) : null)).catch(() => open && setSaved(null));
+    AsyncStorage.getItem(DAILY_KEY).then(v => open && setDaily(readDaily(v, dayOf()))).catch(() => {});
+    return () => { open = false; };
+  }, [ballCount]);
+  useFocusEffect(read);
+  useEffect(() => { // a new day may have begun while the game was in the background
+    if (Platform.OS !== 'web') return undefined;
+    const seen = () => { if (!document.hidden) read(); };
+    document.addEventListener('visibilitychange', seen);
+    return () => document.removeEventListener('visibilitychange', seen);
+  }, [read]);
 
-  const play = (mode, extra = {}) => { sfx.playClick(); navigation.navigate('Game', { mode, ballCount, ...extra }); };
-
-  const startRelax = (resume) => {
-    setSolo(false);
-    setRelaxSaveData(null);
-    if (resume && relaxSaveData) {
-      sfx.playClick();
-      navigation.navigate('Game', { mode: 'relax', ballCount, resumeData: relaxSaveData });
-    } else {
-      // Clear any old save when starting fresh
-      AsyncStorage.removeItem(`savedRelaxGame_${ballCount}`).catch(() => {});
-      play('relax');
-    }
+  const play = (mode, extra) => navigation.navigate('Game', { mode, ballCount, ...extra });
+  /** Open a mode through its paint. */
+  const enter = (i, go) => {
+    if (busy.current) return;
+    busy.current = true;
+    setChosen(i);
+    flood(cover.current, picture.current, L, W, H, i, go, () => {
+      busy.current = false;
+      setChosen(null);
+      if (cover.current) cover.current.width = 0;
+    });
+  };
+  const resume = () => play('relax', { resumeData: saved });
+  const newRelax = () => {
+    AsyncStorage.removeItem(`savedRelaxGame_${ballCount}`).catch(() => {});
+    play('relax');
+  };
+  const playDaily = async () => {
+    const day = dayOf();
+    const save = readDaily(await AsyncStorage.getItem(DAILY_KEY).catch(() => null), day);
+    play('daily', { ballCount: 5, resumeData: { day, save } });
   };
 
-  const playAI = (difficulty) => {
-    setAiDifficulty(difficulty);
-    AsyncStorage.setItem('aiDifficulty', difficulty);
-    setShowAI(false);
-    play('ai', { aiDifficulty: difficulty });
+  const name = [styles.name, !L.big && { fontSize: 29, lineHeight: 31 }];
+  const note = [styles.note, !L.big && { fontSize: 16, lineHeight: 19, marginTop: 3 }];
+  const hide = i => ({ opacity: chosen === null || chosen === i ? 1 : 0, transitionProperty: 'opacity', transitionDuration: '140ms' });
+  const row = (i) => {
+    const q = L.rows[i];
+    const left = i === 1;
+    return { top: q.mid - L.row / 2, height: L.row, left: left ? 22 : L.words, right: left ? L.w * 0.3 : 0, ...hide(i) };
   };
-
-  const activeBallTypes = ballCount === 6 ? BALL_TYPES_6 : BALL_TYPES_5;
+  /** The whole puddle is the button. */
+  const Mode = (i, title, text, onPress) => (
+    <TouchableOpacity
+      style={[styles.row, { ...row(i), left: 8, paddingLeft: row(i).left - 8 }]} onPress={click(() => enter(i, onPress))}
+      accessibilityRole="button" accessibilityLabel={`${title}. ${text}`}
+    >
+      <Text style={name}>{title}</Text>
+      <Text style={note}>{text}</Text>
+    </TouchableOpacity>
+  );
+  const dailyWords = !daily ? `${DAILY_MOVES} moves, new every day`
+    : daily.movesLeft ? `${daily.movesLeft} ${daily.movesLeft === 1 ? 'move' : 'moves'} left` : `Today: ${number(daily.best?.score ?? daily.score)}`;
 
   return (
-    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom, backgroundColor: ballCount === 6 ? '#0F0818' : '#080815' }]}>
-
-      {/* ── Floating background balls ────────────────────────────────────── */}
+    <View style={{ flex: 1, backgroundColor: PAPER, overflow: 'hidden' }}>
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        {BG_BALLS.map((ball, i) => (
-          <Animated.View
-            key={i}
-            style={{
-              position: 'absolute',
-              left: ball.left,
-              top: 0,
-              opacity: 0.14,
-              transform: [{
-                translateY: bgBallAnims[i].interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [winHeight + ball.size, -(ball.size + 20)],
-                }),
-              }],
-            }}
-          >
-            <BallView type={ball.type} size={ball.size} />
-          </Animated.View>
-        ))}
+        {painting}
+        <canvas ref={cover} width={0} height={0} aria-hidden="true" style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }} />
       </View>
+      <View style={{ position: 'absolute', left: L.x, top: L.y, width: L.w, height: L.h, transform: [{ scale: L.k }], transformOrigin: '0% 0%' }}>
+        <Text style={[styles.title, !L.big && styles.titleSmall, L.line && styles.titleLine, hide()]} accessibilityRole="header">
+          {L.line ? 'Marble\u00a0Mayhem' : 'Marble\nMayhem'}
+        </Text>
+        {best.mayhem > 0 && (
+          <Text style={[styles.best, hide(), { top: L.line ? 45 : L.big ? 110 : 94 }]}>Timed best <Text style={{ fontWeight: '700' }}>{number(best.mayhem)}</Text></Text>
+        )}
 
-      {/* Settings button */}
-      <TouchableOpacity
-        style={[styles.settingsBtn, { top: insets.top + 12 }]}
-        onPress={() => { sfx.playClick(); setSettings(true); }}
-        activeOpacity={0.8}
-      >
-        <Text style={styles.settingsBtnTxt}>⚙️</Text>
-      </TouchableOpacity>
+        {Mode(0, 'Timed', '1 minute, power-ups', () => play('mayhem'))}
 
-      {/* Difficulty toggle (5 vs 6 ball colours) */}
-      <TouchableOpacity
-        style={[styles.difficultyToggle, { top: insets.top + 12 }]}
-        onPress={toggleBallCount}
-        activeOpacity={0.8}
-      >
-        <Text style={styles.difficultyLabel}>DIFFICULTY</Text>
-        <View style={styles.difficultyPill}>
-          <View style={[styles.difficultyOption, ballCount === 5 && styles.difficultyOptionActive]}>
-            <Text style={[styles.difficultyOptionTxt, ballCount === 5 && styles.difficultyOptionTxtActive]}>EASY</Text>
-          </View>
-          <View style={[styles.difficultyOption, ballCount === 6 && styles.difficultyOptionActive]}>
-            <Text style={[styles.difficultyOptionTxt, ballCount === 6 && styles.difficultyOptionTxtActive]}>HARD</Text>
+        <TouchableOpacity
+          style={[styles.row, { ...row(1), left: 0, right: 0 }]} activeOpacity={1} tabIndex={-1} aria-hidden
+          onPress={click(() => enter(1, saved ? resume : newRelax))}
+        />
+        <View style={[styles.row, row(1)]} pointerEvents="box-none">
+          <Text style={name}>Relax</Text>
+          <Text style={note}>No timer{best.relax > 0 ? `, best ${number(best.relax)}` : ''}</Text>
+          <View style={[styles.pair, { marginTop: L.big ? 12 : 8 }]}>
+            {saved && <Button label="Resume" tight={!L.big} onPress={() => enter(1, resume)} accessibilityLabel="Resume Relax" />}
+            <Button
+              label={saved ? 'New game' : 'Play'} outline={!!saved} tight={!L.big && !!saved} onPress={() => enter(1, newRelax)}
+              accessibilityLabel={saved ? 'New Relax game' : 'Play Relax'}
+            />
           </View>
         </View>
-      </TouchableOpacity>
 
-      {/* ── Title with glow layer + scale breath ────────────────────────── */}
-      <Animated.View style={[styles.titleBlock, { transform: [{ scale: titleScale }] }]}>
-        {/* Ambient glow behind title — opacity pulses with titleGlow */}
-        <Animated.View
-          style={[styles.titleGlowLayer, { opacity: titleGlow.interpolate({ inputRange: [0, 1], outputRange: [0.25, 1] }) }]}
-          pointerEvents="none"
+        {Mode(2, 'Daily', dailyWords, playDaily)}
+
+        <Segments
+          label="Difficulty" plain options={[[5, 'Easy'], [6, 'Hard']]} value={ballCount} style={[styles.difficulty, hide()]}
+          onPick={(n) => { setBallCount(n); AsyncStorage.setItem('ballCount', String(n)).catch(() => {}); }}
         />
-        <Text style={styles.titleTop}>MARBLE</Text>
-        <Text style={styles.titleBot}>MAYHEM</Text>
-      </Animated.View>
-
-      {/* ── Animated ball decoration row ────────────────────────────────── */}
-      <View style={styles.ballRow}>
-        {activeBallTypes.map((t, i) => (
-          <Animated.View key={t} style={{ transform: [{ translateY: ballBounce[i] }] }}>
-            <BallView type={t} size={48} />
-          </Animated.View>
-        ))}
+        <View style={[styles.foot, hide()]}>
+          {[['board', 'Leaderboard', () => navigation.navigate('Leaderboard')], ['help', 'How to play', () => setHelp(true)],
+            ['settings', 'Settings', () => navigation.navigate('Settings')]].map(([icon, label, go]) => (
+              <TouchableOpacity key={label} style={styles.link} onPress={click(go)} accessibilityRole="button" accessibilityLabel={label}>
+                <Icon name={icon} />
+                <Text style={styles.linkWords}>{label}</Text>
+              </TouchableOpacity>
+          ))}
+        </View>
       </View>
 
-      {/* High score — best across all solo modes */}
-      {overallBest > 0 && (
-        <View style={styles.highBox}>
-          <Text style={styles.highLabel}>BEST SCORE</Text>
-          <Text style={styles.highVal}>{overallBest.toLocaleString()}</Text>
+      {SHOW_MULTIPLAYER_MODES && (
+        <View style={[styles.pair, { position: 'absolute', top: insets.top + 4, right: 4 }]}>
+          {Object.keys(AI_DELAY).map(aiDifficulty => (
+            <Button key={aiDifficulty} label={`CPU ${aiDifficulty}`} tight outline onPress={() => play('ai', { aiDifficulty })} />
+          ))}
+          <Button label="2 players" tight outline onPress={() => play('pvp')} />
         </View>
       )}
 
-      {/* Mode buttons */}
-      <View style={styles.btnGroup}>
-        <Text style={styles.modeTitle}>SELECT MODE</Text>
-
-        {/* PLAY button with scale pulse + shine sweep */}
-        <Animated.View style={[styles.playBtnGlow, {
-          transform: [{ scale: playScale }],
-          shadowOpacity: playPulse.interpolate({ inputRange: [0, 1], outputRange: [0.35, 0.85] }),
-          ...Platform.select({ web: {
-            boxShadow: '0 0 24px 8px rgba(46,213,115,0.6)',
-          }}),
-        }]}>
-          <TouchableOpacity
-            style={styles.playBtn}
-            onPress={() => { sfx.playClick(); setSolo(true); }}
-            activeOpacity={0.75}
-          >
-            <Text style={styles.playBtnText}>▶  PLAY</Text>
-            {/* Shine sweep stripe */}
-            <Animated.View
-              pointerEvents="none"
-              style={[styles.playShine, {
-                left: playShine.interpolate({ inputRange: [0, 1], outputRange: ['-30%', '120%'] }),
-              }]}
-            />
-          </TouchableOpacity>
-        </Animated.View>
-
-        {/* VS COMPUTER and 2 PLAYERS modes are hidden for now — all work is
-            focused on solo mode. Re-enable by flipping SHOW_MULTIPLAYER_MODES
-            (the matching AI-difficulty modal below remains intact). */}
-        {SHOW_MULTIPLAYER_MODES && (
-          <>
-            <TouchableOpacity
-              style={styles.modeBtn}
-              onPress={() => { sfx.playClick(); setShowAI(true); }}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.modeBtnIcon}>🤖</Text>
-              <View>
-                <Text style={styles.modeBtnLabel}>VS COMPUTER</Text>
-                <Text style={styles.modeBtnSub}>1 player · compete against AI</Text>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.modeBtn, styles.modeBtnAlt]}
-              onPress={() => play('pvp')}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.modeBtnIcon}>👥</Text>
-              <View>
-                <Text style={styles.modeBtnLabel}>2 PLAYERS</Text>
-                <Text style={styles.modeBtnSub}>Same device · pass &amp; play</Text>
-              </View>
-            </TouchableOpacity>
-          </>
-        )}
-      </View>
-
-      {/* Leaderboard + How to play */}
-      <View style={styles.bottomLinks}>
-        <TouchableOpacity
-          onPress={() => { sfx.playClick(); navigation.navigate('Leaderboard'); }}
-          style={styles.lbLink}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.lbLinkTxt}>🏆 Leaderboard</Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={() => { sfx.playClick(); setHelp(true); }} style={styles.helpLink}>
-          <Text style={styles.helpLinkTxt}>How to Play</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Help modal — animated tutorial */}
-      <TutorialModal
-        visible={showHelp}
-        onClose={() => { sfx.playClick(); setHelp(false); }}
-      />
-
-      {/* Settings modal */}
-      <Modal visible={showSettings} animationType="slide" transparent onRequestClose={() => setSettings(false)}>
-        <View style={styles.backdrop}>
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
-            <Text style={styles.sheetTitle}>Settings</Text>
-
-            <TouchableOpacity
-              style={styles.settingRow}
-              onPress={toggleSound}
-              activeOpacity={0.8}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={styles.settingLabel}>Sound Effects</Text>
-                <Text style={styles.settingDesc}>
-                  Marble clinks, match chimes, and other sound effects during
-                  play.
-                </Text>
-              </View>
-              <View style={styles.togglePill}>
-                <View style={[styles.toggleOption, !soundOn && styles.toggleOptionActive]}>
-                  <Text style={[styles.toggleOptionTxt, !soundOn && styles.toggleOptionTxtActive]}>OFF</Text>
-                </View>
-                <View style={[styles.toggleOption, soundOn && styles.toggleOptionActive]}>
-                  <Text style={[styles.toggleOptionTxt, soundOn && styles.toggleOptionTxtActive]}>ON</Text>
-                </View>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.settingRow}
-              onPress={toggleTapToMove}
-              activeOpacity={0.8}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={styles.settingLabel}>Tap to Move</Text>
-                <Text style={styles.settingDesc}>
-                  Tap above the middle row to push that column up, below it to
-                  push down, and tap the middle row's left/right side to slide
-                  it that way.
-                </Text>
-              </View>
-              <View style={styles.togglePill}>
-                <View style={[styles.toggleOption, !tapToMove && styles.toggleOptionActive]}>
-                  <Text style={[styles.toggleOptionTxt, !tapToMove && styles.toggleOptionTxtActive]}>OFF</Text>
-                </View>
-                <View style={[styles.toggleOption, tapToMove && styles.toggleOptionActive]}>
-                  <Text style={[styles.toggleOptionTxt, tapToMove && styles.toggleOptionTxtActive]}>ON</Text>
-                </View>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.settingRow}
-              onPress={toggleHaptics}
-              activeOpacity={0.8}
-            >
-              <View style={{ flex: 1 }}>
-                <Text style={styles.settingLabel}>Haptic Feedback</Text>
-                <Text style={styles.settingDesc}>
-                  Vibration on matches, chains, and power-ups. Android only — not supported on iOS.
-                </Text>
-              </View>
-              <View style={styles.togglePill}>
-                <View style={[styles.toggleOption, !hapticsOn && styles.toggleOptionActive]}>
-                  <Text style={[styles.toggleOptionTxt, !hapticsOn && styles.toggleOptionTxtActive]}>OFF</Text>
-                </View>
-                <View style={[styles.toggleOption, hapticsOn && styles.toggleOptionActive]}>
-                  <Text style={[styles.toggleOptionTxt, hapticsOn && styles.toggleOptionTxtActive]}>ON</Text>
-                </View>
-              </View>
-            </TouchableOpacity>
-
-            {canInstall && (
-              <TouchableOpacity style={styles.settingRow} onPress={installPWA} activeOpacity={0.8}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.settingLabel}>Add to Home Screen</Text>
-                  <Text style={styles.settingDesc}>
-                    Install Marble Mayhem as an app on your device for quick access.
-                  </Text>
-                </View>
-                <View style={styles.installBtn}>
-                  <Text style={styles.installBtnTxt}>Install</Text>
-                </View>
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity style={styles.sheetClose} onPress={() => { sfx.playClick(); setSettings(false); }}>
-              <Text style={styles.sheetCloseTxt}>Done</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* Solo mode picker */}
-      <Modal visible={showSolo} animationType="slide" transparent onRequestClose={() => setSolo(false)}>
-        <View style={styles.backdrop}>
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
-            <Text style={styles.sheetTitle}>Game Mode</Text>
-
-            <TouchableOpacity
-              style={[styles.modeBtn, styles.modeBtnAlt, styles.modeBtnMayhem]}
-              onPress={() => { setSolo(false); play('mayhem'); }}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.modeBtnIcon}>💣⏱</Text>
-              <View>
-                <Text style={styles.modeBtnLabel}>TIME BLAST</Text>
-                <Text style={styles.modeBtnSub}>1 minute · power-ups · timed bombs</Text>
-                {bestScores['mayhem'] > 0 && (
-                  <Text style={styles.modeBtnBest}>Best: {bestScores['mayhem'].toLocaleString()}</Text>
-                )}
-              </View>
-            </TouchableOpacity>
-
-            {relaxSaveData && typeof relaxSaveData === 'object' ? (
-              /* Saved game found — show Resume / New Game options */
-              <View style={styles.relaxResumeBox}>
-                <Text style={styles.relaxResumeTitle}>🌿 Saved RELAX Game</Text>
-                <Text style={styles.relaxResumeSub}>
-                  Score: {(relaxSaveData.score ?? 0).toLocaleString()}
-                  {relaxSaveData.zenLevel > 1 ? `  ·  Level ${relaxSaveData.zenLevel}` : ''}
-                </Text>
-                <View style={styles.relaxResumeRow}>
-                  <TouchableOpacity style={styles.relaxResumePrimary} onPress={() => startRelax(true)} activeOpacity={0.8}>
-                    <Text style={styles.relaxResumePrimaryTxt}>▶  Resume</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={styles.relaxResumeSecondary} onPress={() => startRelax(false)} activeOpacity={0.8}>
-                    <Text style={styles.relaxResumeSecondaryTxt}>New Game</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ) : (
-              <TouchableOpacity
-                style={[styles.modeBtn, styles.modeBtnAlt, styles.modeBtnRelax]}
-                onPress={() => startRelax(false)}
-                activeOpacity={0.8}
-              >
-                <Text style={styles.modeBtnIcon}>🌿</Text>
-                <View>
-                  <Text style={styles.modeBtnLabel}>RELAX</Text>
-                  <Text style={styles.modeBtnSub}>Full board · no timer · just match</Text>
-                  {bestScores['relax'] > 0 && (
-                    <Text style={styles.modeBtnBest}>Best: {bestScores['relax'].toLocaleString()}</Text>
-                  )}
-                </View>
-              </TouchableOpacity>
-            )}
-
-            <TouchableOpacity style={styles.sheetClose} onPress={() => { sfx.playClick(); setSolo(false); }}>
-              <Text style={styles.sheetCloseTxt}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
-
-      {/* AI difficulty picker */}
-      <Modal visible={showAI} animationType="slide" transparent onRequestClose={() => setShowAI(false)}>
-        <View style={styles.backdrop}>
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
-            <Text style={styles.sheetTitle}>VS Computer</Text>
-            <Text style={styles.sheetSubtitle}>Choose AI difficulty</Text>
-
-            <TouchableOpacity
-              style={[styles.modeBtn, aiDifficulty === 'easy' && styles.modeBtnSelected]}
-              onPress={() => playAI('easy')}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.modeBtnIcon}>🙂</Text>
-              <View>
-                <Text style={styles.modeBtnLabel}>EASY</Text>
-                <Text style={styles.modeBtnSub}>CPU reacts slowly</Text>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.modeBtn, styles.modeBtnAlt, aiDifficulty === 'normal' && styles.modeBtnSelected]}
-              onPress={() => playAI('normal')}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.modeBtnIcon}>😐</Text>
-              <View>
-                <Text style={styles.modeBtnLabel}>NORMAL</Text>
-                <Text style={styles.modeBtnSub}>Balanced challenge</Text>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.modeBtn, styles.modeBtnAlt, aiDifficulty === 'hard' && styles.modeBtnSelected]}
-              onPress={() => playAI('hard')}
-              activeOpacity={0.8}
-            >
-              <Text style={styles.modeBtnIcon}>😈</Text>
-              <View>
-                <Text style={styles.modeBtnLabel}>HARD</Text>
-                <Text style={styles.modeBtnSub}>CPU reacts fast — tough!</Text>
-              </View>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.sheetClose} onPress={() => { sfx.playClick(); setShowAI(false); }}>
-              <Text style={styles.sheetCloseTxt}>Cancel</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      {showHelp && <TutorialModal onClose={() => setHelp(false)} />}
     </View>
   );
 }
 
-
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'space-evenly',
-  },
-
-  // ── Title ──────────────────────────────────────────────────────────────────
-  titleBlock: { alignItems: 'center', position: 'relative' },
-  // Ambient glow layer sits behind the title text and pulses
-  titleGlowLayer: {
-    position: 'absolute',
-    width: 340,
-    height: 150,
-    top: -24,
-    borderRadius: 70,
-    backgroundColor: 'transparent',
-    ...Platform.select({
-      web: {
-        boxShadow: '0 0 70px 30px rgba(30,144,255,0.35), 0 30px 70px 20px rgba(255,71,87,0.3)',
-        filter: 'blur(14px)',
-      },
-    }),
-  },
-  titleTop: {
-    color: '#1E90FF',
-    fontSize: 52,
-    fontWeight: 'bold',
-    letterSpacing: 8,
-    lineHeight: 58,
-    ...Platform.select({
-      web: { textShadow: '0 0 18px rgba(30,144,255,0.75), 0 0 36px rgba(30,144,255,0.35)' },
-    }),
-  },
-  titleBot: {
-    color: '#FF4757',
-    fontSize: 52,
-    fontWeight: 'bold',
-    letterSpacing: 8,
-    lineHeight: 58,
-    ...Platform.select({
-      web: { textShadow: '0 0 18px rgba(255,71,87,0.75), 0 0 36px rgba(255,71,87,0.35)' },
-    }),
-  },
-  subtitle: { color: '#444', fontSize: 12, letterSpacing: 2, marginTop: 6 },
-
-  // ── Ball row ───────────────────────────────────────────────────────────────
-  // Fixed height + bottom-align so bounce doesn't cause layout shift
-  ballRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-end', height: 64 },
-
-  // ── Corner controls ────────────────────────────────────────────────────────
-  settingsBtn: {
-    position: 'absolute',
-    left: 16,
-    zIndex: 10,
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: '#12122A',
-    borderWidth: 1.5,
-    borderColor: '#252545',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  settingsBtnTxt: { fontSize: 16 },
-
-  difficultyToggle: {
-    position: 'absolute',
-    right: 16,
-    alignItems: 'center',
-    zIndex: 10,
-  },
-  difficultyLabel: { color: '#444', fontSize: 8, letterSpacing: 2, marginBottom: 3 },
-  difficultyPill: {
-    flexDirection: 'row',
-    backgroundColor: '#12122A',
-    borderRadius: 10,
-    borderWidth: 1.5,
-    borderColor: '#252545',
-    overflow: 'hidden',
-  },
-  difficultyOption: { paddingVertical: 4, paddingHorizontal: 10 },
-  difficultyOptionActive: { backgroundColor: '#1E90FF' },
-  difficultyOptionTxt: { color: '#666', fontSize: 11, fontWeight: 'bold' },
-  difficultyOptionTxtActive: { color: '#FFF' },
-
-  // ── High score ─────────────────────────────────────────────────────────────
-  highBox:   { alignItems: 'center' },
-  highLabel: { color: '#444', fontSize: 10, letterSpacing: 2 },
-  highVal:   {
-    color: '#FFD700',
-    fontSize: 34,
-    fontWeight: 'bold',
-    ...Platform.select({
-      web: { textShadow: '0 0 14px rgba(255,215,0,0.6)' },
-    }),
-  },
-
-  // ── Mode buttons ───────────────────────────────────────────────────────────
-  btnGroup:  { alignItems: 'center', width: '88%' },
-  modeTitle: { color: '#333', fontSize: 11, letterSpacing: 2, marginBottom: 12 },
-
-  // PLAY button wrapper (carries shadow + scale transform)
-  playBtnGlow: {
-    width: '100%',
-    borderRadius: 18,
-    marginBottom: 16,
-    shadowColor: '#2ED573',
-    shadowOffset: { width: 0, height: 0 },
-    shadowRadius: 18,
-    elevation: 10,
-    ...Platform.select({ web: { boxShadow: '0 0 28px 10px rgba(46,213,115,0.6)' } }),
-  },
-  playBtn: {
-    backgroundColor: '#2ED573',
-    borderRadius: 18,
-    paddingVertical: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    width: '100%',
-    overflow: 'hidden',
-  },
-  playBtnText: {
-    color: '#0D1A12',
-    fontSize: 26,
-    fontWeight: '900',
-    letterSpacing: 6,
-    ...Platform.select({ web: { textShadow: '0 1px 0 rgba(255,255,255,0.2)' } }),
-  },
-  // Diagonal shine stripe that sweeps across the PLAY button
-  playShine: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    width: 55,
-    backgroundColor: 'rgba(255,255,255,0.28)',
-    transform: [{ skewX: '-20deg' }],
-  },
-
-  modeBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#1E90FF',
-    borderRadius: 14,
-    paddingVertical: 16,
-    paddingHorizontal: 24,
-    width: '100%',
-    marginBottom: 12,
-    gap: 16,
-    shadowColor: '#1E90FF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.4,
-    shadowRadius: 10,
-    elevation: 6,
-  },
-  modeBtnAlt: {
-    backgroundColor: 'transparent',
-    borderWidth: 1.5,
-    borderColor: '#252545',
-    shadowOpacity: 0,
-    elevation: 0,
-  },
-  modeBtnSolo: {
-    backgroundColor: '#2ED573',
-    shadowColor: '#2ED573',
-  },
-  modeBtnSelected: { borderWidth: 2, borderColor: '#FFD700' },
-  modeBtnMayhem:   { borderColor: '#FF6B35', borderWidth: 2, backgroundColor: '#1E0904' },
-  modeBtnRelax:    { borderColor: '#2ED573', borderWidth: 2, backgroundColor: '#041A10' },
-
-  // Resume saved RELAX game prompt
-  relaxResumeBox: {
-    backgroundColor: '#041A10',
-    borderWidth: 2,
-    borderColor: '#2ED573',
-    borderRadius: 14,
-    padding: 18,
-    marginBottom: 12,
-    gap: 6,
-  },
-  relaxResumeTitle:  { color: '#2ED573', fontSize: 15, fontWeight: 'bold', letterSpacing: 0.5 },
-  relaxResumeSub:    { color: 'rgba(255,255,255,0.55)', fontSize: 13, marginBottom: 6 },
-  relaxResumeRow:    { flexDirection: 'row', gap: 10 },
-  relaxResumePrimary: {
-    flex: 1,
-    backgroundColor: '#2ED573',
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  relaxResumePrimaryTxt:   { color: '#041A10', fontSize: 15, fontWeight: '900', letterSpacing: 1 },
-  relaxResumeSecondary: {
-    flex: 1,
-    borderWidth: 1.5,
-    borderColor: '#2A2A50',
-    borderRadius: 10,
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  relaxResumeSecondaryTxt: { color: '#888', fontSize: 15, fontWeight: 'bold' },
-  modeBtnIcon:     { fontSize: 28 },
-  modeBtnLabel:    { color: '#FFF', fontSize: 16, fontWeight: 'bold', letterSpacing: 1 },
-  modeBtnSub:      { color: 'rgba(255,255,255,0.55)', fontSize: 12, marginTop: 2 },
-  modeBtnBest:     { color: '#FFD700', fontSize: 11, fontWeight: 'bold', marginTop: 2 },
-  modeBtnCentered:     { justifyContent: 'center' },
-  modeBtnTextCentered: { alignItems: 'center' },
-  modeBtnTextCenter:   { textAlign: 'center' },
-
-  // ── Bottom links ───────────────────────────────────────────────────────────
-  bottomLinks: { alignItems: 'center', gap: 2 },
-  lbLink:      { paddingVertical: 8, paddingHorizontal: 16 },
-  lbLinkTxt:   { color: '#FFD700', fontSize: 15, fontWeight: 'bold', letterSpacing: 0.5 },
-  helpLink:    { paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8, borderWidth: 1, borderColor: '#2A2A50' },
-  helpLinkTxt: { color: '#AAA', fontSize: 14 },
-
-  // ── Modals ─────────────────────────────────────────────────────────────────
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  sheet: {
-    backgroundColor: '#12122A',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    paddingTop: 20,
-    paddingHorizontal: 20,
-    maxHeight: '80%',
-  },
-  sheetTitle:    { color: '#FFF', fontSize: 20, fontWeight: 'bold', textAlign: 'center', marginBottom: 20 },
-  sheetSubtitle: { color: '#666', fontSize: 12, textAlign: 'center', marginTop: -12, marginBottom: 16, letterSpacing: 1 },
-  sheetClose: {
-    marginTop: 16,
-    backgroundColor: '#1E90FF',
-    borderRadius: 12,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  sheetCloseTxt: { color: '#FFF', fontSize: 16, fontWeight: 'bold' },
-
-  helpRow:   { flexDirection: 'row', marginBottom: 18, alignItems: 'flex-start' },
-  helpIcon:  { fontSize: 22, marginRight: 14, marginTop: 2 },
-  helpTitle: { color: '#CCC', fontSize: 14, fontWeight: 'bold', marginBottom: 4 },
-  helpBody:  { color: '#777', fontSize: 13, lineHeight: 19 },
-
-  // Settings
-  settingRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 20 },
-  settingLabel: { color: '#CCC', fontSize: 14, fontWeight: 'bold', marginBottom: 4 },
-  settingDesc:  { color: '#777', fontSize: 13, lineHeight: 19 },
-  togglePill: {
-    flexDirection: 'row',
-    backgroundColor: '#0D0D22',
-    borderRadius: 14,
-    borderWidth: 1.5,
-    borderColor: '#252545',
-    overflow: 'hidden',
-  },
-  toggleOption:           { paddingVertical: 6, paddingHorizontal: 14 },
-  toggleOptionActive:     { backgroundColor: '#1E90FF' },
-  toggleOptionTxt:        { color: '#666', fontSize: 12, fontWeight: 'bold' },
-  toggleOptionTxtActive:  { color: '#FFF' },
-
-  // PWA install button
-  installBtn: {
-    backgroundColor: '#1E90FF',
-    borderRadius: 10,
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-  },
-  installBtnTxt: { color: '#FFF', fontSize: 13, fontWeight: 'bold' },
+  title: { position: 'absolute', left: 22, top: 10, fontFamily: DISPLAY, fontSize: 47, lineHeight: 48, color: INK },
+  titleSmall: { fontSize: 38, lineHeight: 39 },
+  titleLine: { top: 6, fontSize: 'min(36px, 8.8vw)', lineHeight: 38 },
+  best: { position: 'absolute', left: 24, fontFamily: BODY, fontSize: 17, lineHeight: 22, color: INK },
+  row: { position: 'absolute', justifyContent: 'center', alignItems: 'flex-start' },
+  name: { fontFamily: DISPLAY, fontSize: 35, lineHeight: 37, color: INK },
+  note: { fontFamily: BODY, fontSize: 17, lineHeight: 21, marginTop: 5, color: INK },
+  pair: { flexDirection: 'row', gap: 6 },
+  difficulty: { position: 'absolute', alignSelf: 'center', bottom: 60 },
+  foot: { position: 'absolute', left: 12, right: 12, bottom: 6, flexDirection: 'row' },
+  link: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  linkWords: { fontFamily: BODY, fontWeight: '600', fontSize: 14, lineHeight: 18, color: INK },
 });

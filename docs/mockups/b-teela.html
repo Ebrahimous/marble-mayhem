@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Al-Teela</title>
+<link rel="stylesheet" href="mock.css"><style>
+@font-face{font-family:Rakkas;src:url(fonts/Rakkas-Regular.ttf)}
+@font-face{font-family:Taj;src:url(fonts/Tajawal-Medium.ttf);font-weight:500}@font-face{font-family:Taj;src:url(fonts/Tajawal-ExtraBold.ttf);font-weight:800}
+body{--display:Rakkas,serif;--text:Taj,sans-serif;--ink:#fff3da;--sx:11px;--sy:9px;--sh:.72;--glow:55%;--badge:#fff3da;--badgeInk:#2b1608;--badgeRim:#2b1608;--alarm:#c9280f}
+#game{background-image:url(img/teela-game.webp)}#menu{background-image:url(img/teela-menu.webp)}
+.stat b{font-size:42px}.mode b{font-size:36px}.mode span,.stat span{font-size:16px}.phone{text-shadow:0 1px 2px #06201f}.badge{text-shadow:none}
+.streak,.level,.links{color:#24110a;text-shadow:none}.streak{top:107px}.streak::before{content:'';position:absolute;inset:0 128px;height:25px;background:#e3c393;border-radius:13px;z-index:-1}.streak{z-index:0;line-height:27px}
+.level .on{background:#24110a;color:#fff3da}
+</style></head><body data-world="teela">
+<section class="phone" id="game">
+  <button class="icon" style="left:14px;top:34px" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>
+  <div class="stat" style="left:70px"><span>Score</span><b>2,480</b></div>
+  <div class="stat" style="left:200px"><span>Time</span><b>0:42</b></div>
+  <button class="icon" style="right:14px;top:34px" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  <div class="streak">Streak of 3</div>
+  <div class="play"></div>
+</section>
+<section class="phone" id="menu">
+  <h1 class="sr">Marble Mayhem, التيلة</h1>
+  <button class="mode" style="top:470px"><b>Time Blast</b><span>One minute, with power-ups<br>Best 4,120</span></button>
+  <button class="mode" style="top:588px"><b>Relax</b><span>No clock. Carry on at level 4</span></button>
+  <div class="level"><button class="on">Easy, 5 colours</button><button>Hard, 6 colours</button></div>
+  <div class="links"><button>Leaderboard</button><button>How to play</button><button>Settings</button></div>
+  <div class="play"></div>
+</section>
+<script>window.LOOSE = [['blue',76,522],['green',76,640],['red',78,384,72],['amber',152,420,72],['purple',330,372,72],['teal',262,414,72]];</script><script src="mock.js"></script></body></html>

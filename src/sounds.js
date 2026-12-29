@@ -54,6 +54,27 @@ function getCtx() {
   return ctx;
 }
 
+const VOLUME = 0.8;
+let out = null; // the one way out: volume, then a limiter so that many sounds together never crackle
+
+function wayOut(ac) {
+  if (out) return out;
+  const limiter = ac.createDynamicsCompressor();
+  limiter.threshold.value = -9;
+  limiter.knee.value = 4;
+  limiter.ratio.value = 20;
+  limiter.attack.value = 0.002;
+  limiter.release.value = 0.12;
+  out = ac.createGain();
+  out.gain.value = VOLUME;
+  out.connect(limiter);
+  limiter.connect(ac.destination);
+  return out;
+}
+
+/** A little higher or lower each time, so the same sound never seems copied. */
+const vary = (by = 0.025) => 1 + (Math.random() * 2 - 1) * by;
+
 /**
  * Play a bright glass "ping": a fundamental tone plus a couple of higher
  * inharmonic partials (glass rings brighter & less harmonically than metal),
@@ -78,7 +99,7 @@ function ping(freq, { dur = 0.18, gain = 0.18, delay = 0, harmonics = [1, 2.76, 
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
     osc.connect(g);
-    g.connect(ac.destination);
+    g.connect(wayOut(ac));
     osc.start(t0);
     osc.stop(t0 + dur + 0.05);
   });
@@ -103,7 +124,7 @@ function sweep(f0, f1, { dur = 0.18, gain = 0.09, delay = 0 } = {}) {
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
   osc.connect(g);
-  g.connect(ac.destination);
+  g.connect(wayOut(ac));
   osc.start(t0);
   osc.stop(t0 + dur + 0.05);
 }
@@ -126,7 +147,7 @@ function thud({ dur = 0.22, gain = 0.25, delay = 0 } = {}) {
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
 
   osc.connect(g);
-  g.connect(ac.destination);
+  g.connect(wayOut(ac));
   osc.start(t0);
   osc.stop(t0 + dur + 0.05);
 }
@@ -135,12 +156,15 @@ function thud({ dur = 0.22, gain = 0.25, delay = 0 } = {}) {
 
 /** Light marble clink — played when a column/row slide is attempted. */
 export function playMove() {
-  ping(1900, { dur: 0.09, gain: 0.10, harmonics: [1, 2.4] });
+  ping(1900 * vary(0.05), { dur: 0.09, gain: 0.10, harmonics: [1, 2.4] });
 }
 
-/** Bright pop/chime — played when a match clears, scaled by ball count. */
-export function playMatch(cleared = 3) {
-  const base = 1100 + Math.min(cleared, 6) * 60;
+/**
+ * Bright pop/chime — played when a match clears, scaled by ball count.
+ * `step` is its place in a chain: each one sounds a whole tone higher.
+ */
+export function playMatch(cleared = 3, step = 0) {
+  const base = (1100 + Math.min(cleared, 6) * 60) * Math.pow(2, Math.min(step, 7) / 6) * vary(0.01);
   ping(base, { dur: 0.30, gain: 0.22, harmonics: [1, 2, 3] });
   ping(base * 1.5, { dur: 0.22, gain: 0.12, delay: 0.04, harmonics: [1, 2] });
 }
@@ -160,8 +184,9 @@ export function playChain(chains = 2) {
  * pitch for balls floating up from the bottom.
  */
 export function playSpawn(side = 'top') {
-  if (side === 'bottom') sweep(500, 1500, { dur: 0.16, gain: 0.07 });
-  else sweep(1700, 600, { dur: 0.16, gain: 0.07 });
+  const v = vary(0.05);
+  if (side === 'bottom') sweep(500 * v, 1500 * v, { dur: 0.16, gain: 0.07 });
+  else sweep(1700 * v, 600 * v, { dur: 0.16, gain: 0.07 });
 }
 
 /** Dull thud — a penalty ball lands on the opponent's board. */
@@ -189,7 +214,7 @@ export function playRoundEnd() {
 
 /** Soft tick — generic UI button press (menus, pause, reset, toggles). */
 export function playClick() {
-  ping(1200, { dur: 0.07, gain: 0.09, harmonics: [1, 2] });
+  ping(1200 * vary(), { dur: 0.07, gain: 0.09, harmonics: [1, 2] });
 }
 
 /** Icy crystalline shimmer — played when a freeze power-up is matched. */
@@ -215,6 +240,30 @@ export function playTbombDefuse() {
   ping(4186, { dur: 0.35, gain: 0.12, delay: 0.30, harmonics: [1, 2] });
 }
 
+/** A sharp falling crackle: lightning runs down its column. */
+export function playLightning() {
+  [3200, 2300, 2750, 1500, 1900, 800].forEach((f, i) =>
+    ping(f, { dur: 0.10, gain: 0.13, delay: i * 0.022, harmonics: [1, 2.7, 5.3] }));
+}
+
+/** Quick rising drops, one after the other: a colour bomb reaches its marbles. */
+export function playColourBomb() {
+  [523, 659, 784, 988, 1175, 1397].forEach((f, i) =>
+    ping(f, { dur: 0.22, gain: 0.13, delay: i * 0.035, harmonics: [1, 2] }));
+}
+
+/** A burst: a deep soft pop, a shower of small glass clicks, then one bright note as the new board lands. */
+export function playBurst() {
+  ping(98, { dur: 0.5, gain: 0.3, harmonics: [1, 2] });
+  for (let i = 0; i < 14; i++) ping(1500 + (i * 733) % 1900, { dur: 0.09, gain: 0.07, delay: 0.05 + i * 0.022, harmonics: [1, 2.76] });
+  [784, 1175, 1568].forEach((f, i) => ping(f, { dur: 0.7, gain: 0.12, delay: 0.85 + i * 0.03, harmonics: [1, 2] }));
+}
+
+/** The same bright note twice, the second one higher: x2. */
+export function playDouble() {
+  [988, 1976].forEach((f, i) => ping(f, { dur: 0.35, gain: 0.16, delay: i * 0.11, harmonics: [1, 2, 3] }));
+}
+
 /** Low explosion thud + debris scatter — played when a bomb power-up fires. */
 export function playBomb() {
   ensureLoaded();
@@ -233,7 +282,7 @@ export function playBomb() {
   noiseGain.gain.setValueAtTime(0.45, t0);
   noiseGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.4);
   noise.connect(noiseGain);
-  noiseGain.connect(ac.destination);
+  noiseGain.connect(wayOut(ac));
   noise.start(t0);
 
   // Low boom sine
@@ -245,7 +294,7 @@ export function playBomb() {
   boomGain.gain.setValueAtTime(0.35, t0);
   boomGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.35);
   boom.connect(boomGain);
-  boomGain.connect(ac.destination);
+  boomGain.connect(wayOut(ac));
   boom.start(t0);
   boom.stop(t0 + 0.4);
 

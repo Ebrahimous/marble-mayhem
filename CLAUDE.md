@@ -20,38 +20,44 @@ npm run web                          # run locally
 node --check public/sw.js            # check the service worker
 npx expo export --platform web       # test build, goes to dist/ (gitignored)
 node tools/playtest-server.js        # serve that build safely at http://localhost:8770
+node tools/perf.js                   # measure frame times on that copy, at a 4x slower processor
 ```
 
-There are no automated tests yet. For play-testing, use the `playtester` agent with the server above; it blocks the online leaderboard.
+`npm test` checks the rules: it replays thousands of seeded games against the old code (13b8ecc), and checks the chain steps and the combo. Scores are compared only in the hidden modes, because the timed combo changed scoring in the others. TIME BLAST is no longer compared: its power-ups follow new rules, which `tests/powerups.test.js` checks. If the rules change on purpose, update or retire the comparison. For play-testing, use the `playtester` agent with the server above; it blocks the online leaderboard.
 
 ## Where things are
 
-- `src/engine.js`: board rules (slides, matches, refills, AI). No React.
-- `src/screens/GameScreen.js`: game state (`gameReducer`, `applySlide`), animation (`useBallAnimations`), touch controls and the game screen.
-- `src/screens/MenuScreen.js`, `LeaderboardScreen.js`: menu and leaderboard.
-- `src/components/TutorialModal.js`: "How to Play".
-- `src/firebase.js`: leaderboard storage (Firestore). Its rules live in the Firebase console, not in this repo.
+- `src/engine.js`: board rules (slides, matches, refills, AI). No React. `resolveMatchesRelax` plays the full-board modes round by round, with the power-ups inside it: each goes off with its own match.
+- `src/game.js`: game state (`gameReducer`, `applySlide`). No React.
+- `src/daily.js`, `src/random.js`: the Daily Challenge: its seeded marbles, saving and the text to share. Its moves are in `game.js`; everything random in the rules must use `rand()`, or players get different boards.
+- `src/combo.js`: the timed combo: what it pays, when it bursts, how long it waits. Tune its numbers there.
+- `src/playback.js`: timing for playing a chain back step by step. The reducer's result is already final; this only affects drawing.
+- `src/look.js`: colours, fonts and the layout of the new design; `docs/art/style-guide.md` explains them.
+- `src/settings.js`: the saved choices: board look (Spill or The big one), stronger shapes.
+- `src/board/spill.js`: the paint puddles of the menu, and the flood when a mode opens (timed in `MenuScreen.js`).
+- `src/board/`: the marbles of RELAX, TIME BLAST, Daily and TIME ATTACK, on one WebGL canvas. `scene.js` knows where every marble is, `looks.js` draws the two looks, `effects.js` draws what each power-up does, `painter.js` and `marbleShader.js` put them on the canvas.
+- `src/components/PlayBoard.js`: that canvas with the score, buttons and touch controls.
+- `src/screens/GameScreen.js`: the game screen, timers, keyboard and saving. `src/useChainPlayback.js` plays a move step by step; `src/components/GameScreens.js` is pause, leave and game over. The old board (`BoardWithControls`, `useBallAnimations`) is only for the hidden modes.
+- `src/screens/MenuScreen.js`, `SettingsScreen.js`, `LeaderboardScreen.js`: the other screens, made of the parts in `src/components/ui.js`. `src/board/still.js` draws their marbles.
+- `src/components/TutorialModal.js`, `src/lessons.js`: "How to play"; a board plays each lesson with the real rules.
+- `src/sounds.js`: every sound, all through one volume and limiter.
+- `tools/icon/make.js`: draws the app icons.
+- `src/firebase.js`: leaderboard storage (Firestore). Raise `SEASON` when the scoring changes: it starts an empty board. Its rules live in the Firebase console, not in this repo.
 - `public/sw.js`: service worker. It caches the manifest and game code but never the HTML page, so the game does not open offline yet.
 
-Mode names in code: TIME BLAST = `mayhem`, RELAX = `relax`, TIME ATTACK = `solo-time` (not in the menu at the moment).
+Mode names in code: TIME BLAST = `mayhem` (players see "Timed"), RELAX = `relax`, TIME ATTACK = `solo-time` (not in the menu at the moment), Daily = `daily`.
 VS Computer and 2 Players are hidden by `SHOW_MULTIPLAYER_MODES` in `MenuScreen.js`.
 
-On release of a swipe, the board tween and `dragOffset` must keep the same duration and easing (`FALL_DURATION`, `SLIDE_EASING`), or marbles visibly jump.
+In `scene.js` a marble has a cell and one offset from it. Swipes, falls and fingers must all go through that offset, or marbles visibly jump; `tests/scene.test.js` checks this.
 
 ## Open work
 
 Full details and acceptance checks are in `docs/HANDOFF-2026-07.md`, section 3. Its editing and deploy workarounds are out of date; this file wins.
 
-Bugs 1-6 and 10-19 are fixed and were play-tested on 2026-12-28 on a local build. Sound and the feel on a real phone are unchecked.
-
-Minor, found while play-testing:
-
-- Bug 20: touching the board within about 200 ms of a swipe leaves a brief gap at the edge. The marble wrapping round loses its preview copy, because the interrupted `resetDrag` clears `dragInfo`.
+Bugs 1-6 and 10-20 are fixed and were play-tested on 2026-12-28 on a local build. Sound and the feel on a real phone are unchecked.
 
 Older items:
 
 1. Bug 7: leaderboard accepts fake scores (rules change in the Firebase console).
-2. Bug 8: tutorial leaves out the timed bomb and colour bomb, and describes x2 wrongly.
-3. Bug 9: "teal" marble looks grey, leaderboard difficulty is not remembered, move sound plays on blocked moves (hidden multiplayer modes only).
-4. Expo 54 is paired with React Native 0.76.5, an older version than it expects. The web build works; fix before any phone app.
-5. Make the game open offline: `public/sw.js` must save the HTML page, icons and first-visit game code, and store only successful responses.
+2. Expo 54 is paired with React Native 0.76.5, an older version than it expects. The web build works; fix before any phone app.
+3. Make the game open offline: `public/sw.js` must save the HTML page, icons and first-visit game code, and store only successful responses.

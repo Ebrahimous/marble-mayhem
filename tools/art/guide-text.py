@@ -1,0 +1,13 @@
+SEARCH='Style guide for a marble matching game: the shared menu, Settings with previews, the two board looks Spill and The big one in play and through a combo and its burst, and three power-up styles.'
+INTRO='''<p>The menu, Settings, both boards and all three power-up styles. The numbers to build from are in <code>style-guide.md</code>.</p><p><b>Tap the choices in Settings below.</b> The boards on this page change with them. Use this list to see other screen sizes:</p>'''
+SHARED='''<p>Spill's menu is used for both looks. In Settings, the previews show the real marbles. The power-up and board choices carry a tick, not only a colour.</p>'''
+SPILL='''<p>Each match pours its colour over more of the screen, and it stays there while the combo lives. The paper that is left shows how far the burst is.</p>'''
+BIG='''<p>The big marble keeps every bit of growth while the combo lives, and one small marble for each match rests inside it. It grows up and sideways, never down, so the ring stops 1 px above the board.</p><p>The ring is only the game timer. The combo's time is the bar at the bottom, the same in both looks. This board is shown on Hard, with ice as the sixth colour.</p>'''
+POWER='''<p>Two angles of each. Third and fourth rows: timed bomb at 8, 3 and 1, wild, and a plain marble. The bottom row is in grey, at about 40 px.</p>'''
+SYMBOL='''x2 is bolder. The timed bomb's number starts larger.'''
+SHAPE='''Wild is now six big balls, the colour bomb twelve small ones. The ring has eight beads at 8.'''
+SURFACE='''Lightning is a spark that always faces you. The bomb has eight windows, so some always show.'''
+ICON='''<p>Spill's icon, because it matches the menu and the first board.</p>'''
+COMBO='''<p>Every match adds 1, from a swipe or from falling marbles. The bar under "Combo 5" is the time left. At 8 it bursts, pays the bonus and leaves a wild marble on the board. If time runs out first, the extra points still run into the score.</p><p><b>Play the clips above, in Spill and in The big one.</b> Below are the key moments, standing still. Scroll sideways.</p>'''
+MOMENTS=[('Combo 1','A n1+600'),('Combo 4','A n4+500'),('Combo 7, one to go','A n7+700'),('Burst, 0.13 s after the match','A n8+130'),('Burst, 0.38 s','A n8+380'),('Burst, 0.62 s: a wild marble arrives','A n8+620'),('Combo 10: the second round','A n10+700'),('Combo ends at 5, 0.35 s after time ran out','B e350')]
+SIZES='''<p>A 4 flashes the whole row and throws bigger drops or marbles. A 5 pops from the middle out while a wave of its colour runs to both edges. Both show their points large, at any combo. The burst is still about twice as strong as a 5.</p><p>Each match adds 1 to the combo, whatever its size.</p>'''

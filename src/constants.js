@@ -61,7 +61,7 @@ export const BALL_COLORS = {
   green:  '#4CAF28',
   amber:  '#EF9F27',
   purple: '#9B2FCF',
-  teal:   '#C0C8D8',
+  teal:   '#8FE3F0',
 };
 
 export const BALL_TYPES_5 = ['red', 'blue', 'green', 'amber', 'purple'];

@@ -29,6 +29,8 @@
  */
 
 import { COLS, ROWS, MAIN_ROW, DEFAULT_BALL_TYPES, MATCH_MIN, SCORE_PER_BALL, MATCH_SIZE_BONUS } from './constants';
+import { BURST_POWER_UP } from './combo';
+import { rand } from './random';
 
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
@@ -46,7 +48,7 @@ export function setBallTypes(types) {
 }
 
 export function randomType() {
-  return activeTypes[Math.floor(Math.random() * activeTypes.length)];
+  return activeTypes[Math.floor(rand() * activeTypes.length)];
 }
 
 export function makeBall(type) {
@@ -97,7 +99,7 @@ export function createInitialBoard() {
   // Build 25 balls and Fisher-Yates shuffle
   const balls = Array.from({ length: COLS * 5 }, () => makeBall());
   for (let i = balls.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rand() * (i + 1));
     [balls[i], balls[j]] = [balls[j], balls[i]];
   }
 
@@ -328,74 +330,167 @@ export function resolveMatches(board) {
 }
 
 /**
- * Zen Mode match resolution. The board is always completely full, so
- * there's no gravity step and no "ensure main row full" top-up — instead,
- * whenever a MAIN_ROW run of MATCH_MIN+ same-colour balls is cleared, every
- * column involved drops its above-MAIN_ROW balls down by one and a fresh
- * ball enters at the very top of the column (row 0), keeping the board full.
- * Loops until no matches remain (chain reactions included).
- *
- * Returns { board, cleared, chains, rawScore, sizes } — same shape as
- * resolveMatches().
+ * Describe one visible change to a full board, for the screen to play back.
+ *   kind    : 'match'
+ *   cleared : [{ id, type, row, col }] balls that left, at their old cells
+ *   fell    : [{ id, row, col, toRow, toCol }] balls that moved
+ *   entered : [{ id, type, row, col }] new balls, at the cells they land in
+ *   points  : raw points, before any combo or x2 multiplier
+ *   board   : the board once the step is over
  */
-export function resolveMatchesRelax(board) {
+export function makeStep(kind, before, after, points, extra) {
+  const from = new Map();
+  before.forEach((cells, row) => cells.forEach((ball, col) => {
+    if (ball) from.set(ball.id, { id: ball.id, type: ball.type, row, col });
+  }));
+  const fell = [];
+  const entered = [];
+  after.forEach((cells, row) => cells.forEach((ball, col) => {
+    if (!ball) return;
+    const old = from.get(ball.id);
+    if (!old) entered.push({ id: ball.id, type: ball.type, row, col });
+    else if (old.row !== row || old.col !== col) {
+      fell.push({ id: ball.id, row: old.row, col: old.col, toRow: row, toCol: col });
+    }
+    from.delete(ball.id);
+  }));
+  return { kind, cleared: [...from.values()], fell, entered, points, board: cloneBoard(after), ...extra };
+}
+
+/**
+ * The longest run of 3 or more in the match row: { from, size, type }, or null.
+ * A wild marble counts as any colour, so it always joins the run that is worth
+ * most. Two runs of 3 do not fit in 5 cells, so there is never a second one.
+ */
+export function findMatch(row) {
+  let best = null;
+  for (let from = 0; from <= COLS - MATCH_MIN; from++) {
+    let type = null;
+    let end = from;
+    for (; end < COLS && row[end]; end++) {
+      const next = row[end].type;
+      if (next === 'wild') continue;
+      if (type && next !== type) break;
+      type = next;
+    }
+    const size = end - from;
+    if (size >= MATCH_MIN && size > (best?.size ?? 0)) best = { from, size, type };
+  }
+  return best;
+}
+
+/**
+ * Match resolution for the full-board modes. Whenever the match row holds a run
+ * of MATCH_MIN or more, it is cleared together with everything its power-ups
+ * hit; the marbles on both sides close the gaps, new ones enter at the outer
+ * ends, and it starts again until nothing matches.
+ *
+ * powerUps: { ballId: { type, timer, targetColor } }. A power-up goes off when
+ * its marble is cleared, by a match or by another power-up.
+ * earn: a run of 4 leaves a bomb or lightning behind, a run of 5 a colour bomb.
+ * toBurst: how many matches from now the combo bursts. That match clears the
+ *   whole board, except a reward it has just earned. Power-ups it did not reach
+ *   do not go off: they pay instead. The new board never starts with a match.
+ *
+ * Returns { board, cleared, chains, rawScore, sizes, powerUps, steps }: one
+ * makeStep() entry per round, which also has
+ *   match    : { type, size, middle } (middle in cells from the left)
+ *   effects  : [{ type, row, col, target }] power-ups that went off, in order;
+ *              each cleared marble has `by`, the place in this list of the one
+ *              that hit it, -1 if it was part of the match, -2 if the burst took it
+ *   swept    : points for the marbles the burst took
+ *   made     : id of the marble that became a power-up, or null
+ *   powerUps : the power-ups on the board after this round
+ */
+export function resolveMatchesRelax(board, powerUps = {}, earn = false, toBurst = Infinity) {
   let current = cloneBoard(board);
+  let left = powerUps;
   let totalCleared = 0;
-  let chains = 0;
   let rawScore = 0;
   const sizes = [];
+  const steps = [];
 
-  while (true) {
-    let roundCleared = 0;
-    let roundScore = 0;
-    const clearedCols = [];
+  for (let match = findMatch(current[MAIN_ROW]); match; match = findMatch(current[MAIN_ROW])) {
+    const before = current;
+    const { from, size, type } = match;
+    left = { ...left };
 
-    let c = 0;
-    while (c < COLS) {
-      const cell = current[MAIN_ROW][c];
-      if (!cell) { c++; continue; }
+    // The marble that stays as the reward: an ordinary one, nearest the middle.
+    let prize = null;
+    if (earn && size > MATCH_MIN) {
+      const middle = from + (size - 1) / 2;
+      prize = before[MAIN_ROW].map((ball, col) => ({ ball, col }))
+        .filter(({ ball, col }) => col >= from && col < from + size && ball.type !== 'wild' && !left[ball.id])
+        .sort((a, b) => Math.abs(a.col - middle) - Math.abs(b.col - middle))[0]?.ball ?? null;
+    }
 
-      let effectiveType = cell.type === 'wild' ? null : cell.type;
-      let end = c + 1;
-      while (end < COLS) {
-        const next = current[MAIN_ROW][end];
-        if (!next) break;
-        if (next.type === 'wild') { end++; continue; }
-        if (effectiveType === null) { effectiveType = next.type; end++; continue; }
-        if (next.type === effectiveType) { end++; continue; }
-        break;
+    const by = new Map(); // ball id -> the effect that hit it
+    const queue = [];
+    const effects = [];
+    const hit = (row, col, source) => {
+      const ball = before[row]?.[col];
+      if (!ball || ball === prize || by.has(ball.id)) return;
+      by.set(ball.id, source);
+      if (left[ball.id]) queue.push({ row, col, ball });
+    };
+    for (let col = from; col < from + size; col++) hit(MAIN_ROW, col, -1);
+    while (queue.length) {
+      const { row, col, ball } = queue.shift();
+      const { type: kind, targetColor: target } = left[ball.id];
+      delete left[ball.id];
+      const n = effects.push({ type: kind, row, col, ...(target && { target }) }) - 1;
+      if (kind === 'bomb') {
+        for (let r = row - 1; r <= row + 1; r++) for (let c = col - 1; c <= col + 1; c++) hit(r, c, n);
+      } else if (kind === 'lightning') {
+        for (let r = 0; r < ROWS; r++) hit(r, col, n);
+      } else if (kind === 'colorbomb') {
+        before.forEach((cells, r) => cells.forEach((b, c) => { if (b.type === target) hit(r, c, n); }));
       }
+    }
 
-      const size = end - c;
-      if (size >= MATCH_MIN) {
-        for (let i = c; i < end; i++) {
-          current[MAIN_ROW][i] = null;
-          clearedCols.push(i);
+    let swept = 0;
+    const bursts = steps.length + 1 === toBurst;
+    if (bursts) {
+      before.forEach(cells => cells.forEach((ball) => {
+        if (ball === prize || by.has(ball.id)) return;
+        by.set(ball.id, -2);
+        swept += left[ball.id] ? BURST_POWER_UP : SCORE_PER_BALL;
+      }));
+      left = {};
+    }
+
+    if (prize) {
+      left[prize.id] = size > MATCH_MIN + 1
+        ? { type: 'colorbomb', timer: null, targetColor: type }
+        : { type: rand() < 0.5 ? 'bomb' : 'lightning', timer: null };
+    }
+
+    const hits = [...by.values()].filter(source => source >= 0).length;
+    if (bursts) {
+      const fresh = ball => (ball === prize && ball ? ball : { ...makeBall(), spawnSide: 'top', drop: true });
+      current = before.map(cells => cells.map(fresh));
+      while (findMatch(current[MAIN_ROW])) current[MAIN_ROW] = before[MAIN_ROW].map(fresh);
+    } else {
+      current = applyGravity(before.map(cells => cells.map(ball => (by.has(ball.id) ? null : ball))));
+      for (let c = 0; c < COLS; c++) {
+        for (let r = 0; r < ROWS; r++) {
+          if (!current[r][c]) current[r][c] = { ...makeBall(), spawnSide: r > MAIN_ROW ? 'bottom' : 'top' };
         }
-        roundCleared += size;
-        roundScore += size * SCORE_PER_BALL + (MATCH_SIZE_BONUS[size] ?? 0);
-        sizes.push(size);
       }
-      c = end;
     }
 
-    if (roundCleared === 0) break;
-
-    totalCleared += roundCleared;
-    rawScore += roundScore;
-    chains++;
-
-    // Drop each cleared column's above-MAIN_ROW balls down by one, then
-    // spawn a fresh ball at row 0 (top of the column).
-    for (const col of clearedCols) {
-      for (let r = MAIN_ROW; r > 0; r--) current[r][col] = current[r - 1][col];
-      const ball = makeBall();
-      ball.spawnSide = 'top';
-      current[0][col] = ball;
-    }
+    const points = size * SCORE_PER_BALL + (MATCH_SIZE_BONUS[size] ?? 0) + hits * SCORE_PER_BALL;
+    totalCleared += by.size + (prize ? 1 : 0);
+    rawScore += points;
+    sizes.push(size);
+    const step = makeStep('match', before, current, points, {
+      sizes: [size], match: { type, size, middle: from + size / 2 }, effects, made: prize?.id ?? null, powerUps: left, swept,
+    });
+    step.cleared.forEach((ball) => { ball.by = by.get(ball.id); });
+    steps.push(step);
   }
 
-  return { board: current, cleared: totalCleared, chains, rawScore, sizes };
+  return { board: current, cleared: totalCleared, chains: steps.length, rawScore, sizes, powerUps: left, steps };
 }
 
 // ── Main-row guarantee ────────────────────────────────────────────────────────
@@ -421,7 +516,7 @@ const LOW_COLUMN_COUNT = 3;
 function pickSpawnSide(board, c) {
   const topOpen = !board[0][c];
   const botOpen = !board[ROWS - 1][c];
-  if (topOpen && botOpen) return Math.random() < 0.5 ? 'top' : 'bottom';
+  if (topOpen && botOpen) return rand() < 0.5 ? 'top' : 'bottom';
   if (topOpen) return 'top';
   if (botOpen) return 'bottom';
   return null;
@@ -503,7 +598,7 @@ export function addRandomBalls(board, count) {
     }
     if (candidates.length === 0) break;
 
-    const c = candidates[Math.floor(Math.random() * candidates.length)];
+    const c = candidates[Math.floor(rand() * candidates.length)];
     const side = pickSpawnSide(next, c);
     const ball = makeBall();
     ball.spawnSide = side;
@@ -584,7 +679,7 @@ export function addPenaltyBall(board) {
   }
 
   const choices = topEmpty.length > 0 ? topEmpty : botEmpty;
-  const [r, c] = choices[Math.floor(Math.random() * choices.length)];
+  const [r, c] = choices[Math.floor(rand() * choices.length)];
 
   const next = cloneBoard(board);
   next[r][c] = makeBall();

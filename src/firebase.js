@@ -19,7 +19,7 @@ import {
   query,
   orderBy,
   limit,
-  getDocs,
+  getDocsFromServer,
   serverTimestamp,
 } from 'firebase/firestore';
 
@@ -42,8 +42,14 @@ const TOP_N = 10;
 // Fetch extra docs so deduplication still yields TOP_N unique names
 const FETCH_N = TOP_N * 5;
 
+// Scores made under other rules cannot be compared: a new season starts an empty board.
+const SEASON = 2;
+
+/** Where the device keeps its best score of this season for a board. */
+export const seasonBest = mode => `seasonBest_${mode}_s${SEASON}`;
+
 function lbCollection(mode) {
-  return collection(db, `leaderboard_${mode}`);
+  return collection(db, `leaderboard_${mode}_s${SEASON}`);
 }
 
 /**
@@ -70,7 +76,7 @@ function dedupeByName(docs) {
  */
 export async function fetchLeaderboard(mode) {
   const q = query(lbCollection(mode), orderBy('score', 'desc'), limit(FETCH_N));
-  const snap = await getDocs(q);
+  const snap = await getDocsFromServer(q);
   return dedupeByName(snap.docs);
 }
 
@@ -81,7 +87,7 @@ export async function fetchLeaderboard(mode) {
 export async function scoreQualifies(mode, score) {
   if (score <= 0) return false;
   const q = query(lbCollection(mode), orderBy('score', 'desc'), limit(FETCH_N));
-  const snap = await getDocs(q);
+  const snap = await getDocsFromServer(q);
   const unique = dedupeByName(snap.docs);
   if (unique.length < TOP_N) return true;
   return score > unique[unique.length - 1].score;

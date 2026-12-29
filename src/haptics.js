@@ -49,8 +49,10 @@ function vibe(pattern) {
 /** Short tap — button presses, UI interactions. */
 export function vibrateClick()    { vibe(10); }
 
-/** Single match — satisfying pulse. */
-export function vibrateMatch()    { vibe(30); }
+/** One match, stronger for a 4 and a 5, and strongest for a burst. */
+export function vibrateMatch(size = 3, burst = false) {
+  vibe(burst ? [40, 40, 60, 40, 140] : size >= 5 ? [30, 40, 90] : size === 4 ? 45 : 30);
+}
 
 /** Chain match — double pulse to signal the chain. */
 export function vibrateChain()    { vibe([30, 50, 30]); }

@@ -1,0 +1,26 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Carved tray</title>
+<link rel="stylesheet" href="mock.css"><style>
+@font-face{font-family:Young;src:url(fonts/YoungSerif-Regular.ttf)}
+@font-face{font-family:AS;src:url(fonts/AlegreyaSans-Medium.ttf);font-weight:500}@font-face{font-family:AS;src:url(fonts/AlegreyaSans-ExtraBold.ttf);font-weight:800}
+body{--display:Young,serif;--text:AS,sans-serif;--ink:#ecd2a0;--sx:9px;--sy:8px;--sh:.8;--glow:45%;--badge:linear-gradient(135deg,#e2b765,#8a5a1e);--badgeInk:#2a1405;--badgeRim:#3a2008;--alarm:#d8321c}
+#game{background-image:url(img/tray-game.webp)}#menu{background-image:url(img/tray-menu.webp)}
+.phone{font-size:18px;text-shadow:0 1px 2px #000}.badge{text-shadow:none}
+.level .on{background:#b98a3e;color:#241105;text-shadow:none}
+</style></head><body data-world="tray">
+<section class="phone" id="game">
+  <button class="icon" style="left:14px;top:34px" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8"/></svg></button>
+  <div class="stat" style="left:70px"><span>Score</span><b>2,480</b></div>
+  <div class="stat" style="left:200px"><span>Time</span><b>0:42</b></div>
+  <button class="icon" style="right:14px;top:34px" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
+  <div class="streak">Streak of 3</div>
+  <div class="play"></div>
+</section>
+<section class="phone" id="menu">
+  <h1 class="sr">Marble Mayhem</h1>
+  <button class="mode" style="top:470px"><b>Time Blast</b><span>One minute, with power-ups<br>Best 4,120</span></button>
+  <button class="mode" style="top:588px"><b>Relax</b><span>No clock. Carry on at level 4</span></button>
+  <div class="level"><button class="on">Easy, 5 colours</button><button>Hard, 6 colours</button></div>
+  <div class="links"><button>Leaderboard</button><button>How to play</button><button>Settings</button></div>
+  <div class="play"></div>
+</section>
+<script>window.LOOSE = [['blue',76,522],['green',76,640],['red',92,356,78],['amber',170,392,78],['purple',246,350,78],['teal',318,398,78]];</script><script src="mock.js"></script></body></html>

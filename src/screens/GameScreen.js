@@ -7,694 +7,42 @@
  */
 
 import React, {
-  useReducer, useEffect, useRef, useCallback, useState,
+  useReducer, useEffect, useMemo, useRef, useCallback, useState,
 } from 'react';
 import {
-  View, Text, TouchableOpacity, Animated, Easing,
-  StyleSheet, PanResponder, ScrollView, useWindowDimensions, Platform, Modal, TextInput,
+  View, Text, TouchableOpacity, Animated, Easing, StyleSheet, PanResponder, ScrollView, useWindowDimensions, Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import {
   COLS, ROWS, MAIN_ROW,
-  CHAIN_BONUS, SCORE_PER_BALL,
   AI_DELAY, DEFAULT_AI_DIFFICULTY,
-  BALL_TYPES_5, BALL_TYPES_6,
-  BALL_ADD_INTERVAL, BALL_ADD_COUNT,
+  BALL_ADD_INTERVAL,
   getBoardMetrics,
 } from '../constants';
 
 import {
-  createInitialBoard,
-  createFullBoard,
-  cloneBoard,
-  makeBall,
-  withFreshIds,
-  applyGravity,
-  slideColumnUp,
-  slideColumnDown,
-  slideColumnUpWrap,
-  slideColumnDownWrap,
-  slideMainRowLeft,
-  slideMainRowRight,
-  isBoardFull,
-  settleBoard,
-  resolveMatchesRelax,
-  addPenaltyBall,
-  spawnBallWave,
-  addRandomBalls,
-  setBallTypes,
-  getAIMove,
-} from '../engine';
+  createInitialState, gameReducer, usesRelaxMechanics, zenXPForLevel,
+} from '../game';
+import { canSlideDown } from '../engine';
+import { BURST_SECONDS, comboWindow } from '../combo';
+import { DAILY_KEY, dailySave, dayOf, isBehind } from '../daily';
+import { useChoices } from '../settings';
+import { SLIDE_MS } from '../playback';
+import { useChainPlayback } from '../useChainPlayback';
 
 import BallView from '../components/BallView';
+import PlayBoard from '../components/PlayBoard';
 import TutorialModal from '../components/TutorialModal';
+import { GameOverScreen, LeaveScreen, PauseScreen } from '../components/GameScreens';
 import * as sfx from '../sounds';
 import * as haptics from '../haptics';
-import { scoreQualifies, saveScore } from '../firebase';
-
-// ── Initial state ─────────────────────────────────────────────────────────────
-
-// Modes that share Zen Mode's board mechanics: the board starts (and
-// stays) completely full, column slides wrap top↔bottom, and matches are
-// refilled in place from the top of the column (resolveMatchesRelax)
-// instead of the usual gravity + main-row top-up / auto ball-add timer.
-function usesRelaxMechanics(mode) {
-  return mode === 'relax' || mode === 'solo-time' || mode === 'mayhem';
-}
-
-// XP required to complete level N in Zen mode — grows ~40% per level.
-function zenXPForLevel(level) {
-  return Math.floor(20 * Math.pow(1.4, level - 1));
-}
-
-function createInitialState(mode, ballCount = 5, resumeData = null) {
-  setBallTypes(ballCount === 6 ? BALL_TYPES_6 : BALL_TYPES_5);
-  const isSolo = mode === 'solo-time' || mode === 'solo-normal' || mode === 'relax' || mode === 'mayhem';
-
-  // Build the board(s) first so we can read the actual ball IDs for Mayhem seeding.
-  const boards = usesRelaxMechanics(mode)
-    ? [createFullBoard()]
-    : isSolo ? [createInitialBoard()] : [createInitialBoard(), createInitialBoard()];
-
-  const base = {
-    mode,
-    ballCount,
-    boards,
-    scores:      isSolo ? [0] : [0, 0],
-    combos:      isSolo ? [0] : [0, 0],
-    gameOver:    false,
-    winner:      null,
-    message:     '',
-    lastMatch:   null,
-    aiTick:      0,
-    ballAddTick: 0,   // bumped each time the auto ball-add timer fires (solo)
-    selectedCol: 0,   // keyboard-selected column on P1's board
-    paused:      false,
-    timeLeft:    (mode === 'solo-time' || mode === 'mayhem') ? 60 : null,
-  };
-
-  if (mode === 'mayhem') {
-    // Seed the board with 0–3 random power-ups (freeze or bomb only — no
-    // tbomb at start, so the player isn't immediately under threat).
-    const allIds = [];
-    boards[0].forEach(row => row.forEach(ball => { if (ball) allIds.push(ball.id); }));
-    const count = Math.floor(Math.random() * 4); // 0, 1, 2, or 3
-    const picked = allIds.sort(() => Math.random() - 0.5).slice(0, count);
-    const startPowerUps = {};
-    picked.forEach(id => {
-      startPowerUps[id] = { type: Math.random() < 0.5 ? 'freeze' : 'bomb', timer: null };
-    });
-    base.powerUps = startPowerUps;
-    base.freezeLeft = 0;
-    base.multiplierLeft = 0;    // seconds remaining on the 2× score power-up
-    base.mayhemOverReason = null;
-    base.lastBombBlast    = null; // { id, row, col } — set when a bomb PU fires
-    base.lastTbombDefuse  = 0;   // incremented each time a tbomb is defused by a match
-  }
-
-  if (mode === 'relax') {
-    if (resumeData) {
-      // Restore board + progress from a previous session
-      base.boards        = [withFreshIds(resumeData.board)];
-      base.scores        = [resumeData.score ?? 0];
-      base.combos        = [resumeData.combos?.[0] ?? 0];
-      base.zenXP         = resumeData.zenXP ?? 0;
-      base.zenLevel      = resumeData.zenLevel ?? 1;
-      base.zenXPRequired = resumeData.zenXPRequired ?? zenXPForLevel(1);
-    } else {
-      base.zenXP         = 0;
-      base.zenLevel      = 1;
-      base.zenXPRequired = zenXPForLevel(1); // 20
-    }
-  }
-
-  return base;
-}
-
-// Monotonically increasing id for each match-clear "event" (a slide/spawn
-// or auto ball-add that clears at least one ball). Used to give each
-// floating score popup a unique key so it animates even when the gain
-// value happens to repeat.
-let matchSeqCounter = 0;
-
-// Format whole seconds as M:SS for the Time Attack countdown
-function formatTime(sec) {
-  const s = Math.max(0, sec ?? 0);
-  const m = Math.floor(s / 60);
-  const r = s % 60;
-  return `${m}:${String(r).padStart(2, '0')}`;
-}
-
-// ── Shared move logic ─────────────────────────────────────────────────────────
-
-function applySlide(state, playerIdx, slidedBoard) {
-  const boards   = state.boards.map(b => cloneBoard(b));
-  const scores   = [...state.scores];
-  const combos   = [...(state.combos ?? boards.map(() => 0))];
-  let gameOver   = false;
-  let winner     = null;
-  let message    = '';
-  let lastMatch  = state.lastMatch;
-
-  // Resolve matches, top up the main row, and keep settling until stable
-  // (catches chain matches formed by newly-spawned balls). Zen Mode uses
-  // its own resolver — the board is always full, so cleared balls are
-  // replaced by a fresh ball dropping in from the top of the column instead
-  // of the usual gravity + main-row top-up.
-  const { board: settled, cleared, chains, rawScore, sizes } =
-    usesRelaxMechanics(state.mode) ? resolveMatchesRelax(slidedBoard) : settleBoard(slidedBoard);
-  boards[playerIdx] = settled;
-
-  // Hoisted so the mayhem power-up block below can apply the same combo/×2
-  // multipliers to blast points (see Bug 5 fix): PUs are only ever consumed
-  // when a match occurred, so cleared > 0 holds whenever the PU block does work.
-  let multiplier = 1;
-  let puMult = 1;
-
-  if (cleared > 0) {
-    // Consecutive matching moves build a combo streak (resets on a move
-    // that clears nothing); each combo step adds +25% score, capped at
-    // +100% from combo 5 onward.
-    combos[playerIdx] = (combos[playerIdx] ?? 0) + 1;
-    const combo = combos[playerIdx];
-    multiplier = 1 + Math.min(combo - 1, 4) * 0.25;
-
-    // rawScore already accounts for match-size (3/4/5) scaling — see
-    // resolveMatches() / MATCH_SIZE_BONUS in constants.js.
-    const rawGain = rawScore + (chains > 1 ? (chains - 1) * CHAIN_BONUS : 0);
-    // 2× multiplier power-up stacks with the combo multiplier
-    puMult = (state.mode === 'mayhem' && (state.multiplierLeft ?? 0) > 0) ? 2 : 1;
-    const gain = Math.round(rawGain * multiplier * puMult);
-    scores[playerIdx] += gain;
-
-    const comboTxt = combo > 1 ? ` ×${combo} COMBO` : '';
-    message = chains > 1 ? `${chains}× CHAIN! +${gain}${comboTxt}` : `+${gain}${comboTxt}`;
-
-    // Drive the floating score popup shown over the matched balls — see
-    // useBallAnimations()'s `popups` handling. maxSize (3/4/5) and chains
-    // pick the "big match" / "chain" celebration styling.
-    lastMatch = {
-      id: ++matchSeqCounter,
-      player: playerIdx,
-      gain,
-      chains,
-      combo,
-      maxSize: sizes.length ? Math.max(...sizes) : 0,
-    };
-
-    // One penalty ball per chain-round (head-to-head modes only)
-    if (boards.length > 1) {
-      const opponent = 1 - playerIdx;
-      for (let i = 0; i < chains && !gameOver; i++) {
-        const { board: penBoard, gameOver: lost } = addPenaltyBall(boards[opponent]);
-        boards[opponent] = penBoard;
-        if (lost) { gameOver = true; winner = playerIdx; }
-      }
-    }
-  } else {
-    // A move that clears nothing breaks that player's combo streak.
-    combos[playerIdx] = 0;
-  }
-
-  // Solo "Challenge" mode ends once the board is completely full — stuck
-  if (state.mode === 'solo-normal' && isBoardFull(boards[playerIdx])) {
-    gameOver = true;
-  }
-
-  // ── Mayhem power-up effects ───────────────────────────────────────────────────
-  // After settling, find which power-up balls were matched (cleared) and apply
-  // their effects: freeze the timer, bomb-blast 3×3, or defuse a timed bomb.
-  let powerUps = state.powerUps ?? {};
-  let freezeLeft = state.freezeLeft ?? 0;
-  let multiplierLeft = state.multiplierLeft ?? 0;
-  const mayhemOverReason = state.mayhemOverReason ?? null;
-  let lastBombBlast    = state.lastBombBlast ?? null;
-  let lastTbombDefuse  = state.lastTbombDefuse ?? 0;
-
-  let blastGain = 0; // extra score from bomb blasts — added to popup at the end
-
-  if (state.mode === 'mayhem' && Object.keys(powerUps).length > 0) {
-    // Record each PU ball's position in the post-slide (pre-settle) board
-    const puPos = {};
-    slidedBoard.forEach((rowArr, ri) => rowArr.forEach((ball, ci) => {
-      if (ball && powerUps[ball.id]) puPos[String(ball.id)] = { row: ri, col: ci };
-    }));
-
-    // Which PU balls survived settling?
-    const stillAlive = new Set();
-    settled.forEach(rowArr => rowArr.forEach(ball => {
-      if (ball && powerUps[ball.id]) stillAlive.add(String(ball.id));
-    }));
-
-    const newPowerUps = { ...powerUps };
-    let blastBoard = boards[playerIdx];
-
-    for (const [idStr, pu] of Object.entries(powerUps)) {
-      if (stillAlive.has(idStr) || !puPos[idStr]) continue; // still on board
-
-      delete newPowerUps[idStr]; // consume this power-up
-
-      if (pu.type === 'freeze') {
-        freezeLeft += 5; // pause the countdown for 5 s
-
-      } else if (pu.type === 'bomb') {
-        const { row: br, col: bc } = puPos[idStr];
-
-        // Queue-based blast — supports chain reactions if a bomb is in the blast area.
-        // We accumulate all destroyed cell coords first, then clear at once.
-        const blastQueue = [{ row: br, col: bc }];
-        const destroyedKeys = new Set(); // "row,col" strings to avoid double-processing
-
-        while (blastQueue.length > 0) {
-          const { row: qr, col: qc } = blastQueue.shift();
-          // Record position for the visual shockwave ring
-          lastBombBlast = { id: (lastBombBlast?.id ?? 0) + 1, row: qr, col: qc };
-
-          for (let r = Math.max(0, qr - 1); r <= Math.min(ROWS - 1, qr + 1); r++) {
-            for (let c = Math.max(0, qc - 1); c <= Math.min(COLS - 1, qc + 1); c++) {
-              const key = `${r},${c}`;
-              if (destroyedKeys.has(key)) continue;
-              destroyedKeys.add(key);
-              const ball = blastBoard[r][c];
-              if (!ball) continue;
-              // Every ball destroyed by the blast earns score (combo/×2
-              // multipliers applied once at the end — see blastGain below)
-              blastGain += SCORE_PER_BALL;
-              // If it's a power-up ball, trigger its effect
-              if (newPowerUps[ball.id]) {
-                const chainPu = newPowerUps[ball.id];
-                delete newPowerUps[ball.id]; // consume it
-                if (chainPu.type === 'freeze') {
-                  freezeLeft += 5;
-                } else if (chainPu.type === 'bomb') {
-                  blastQueue.push({ row: r, col: c }); // chain explosion
-                } else if (chainPu.type === 'tbomb') {
-                  lastTbombDefuse += 1;
-                } else if (chainPu.type === 'multiplier') {
-                  multiplierLeft = 8; // activate 2× multiplier
-                } else if (chainPu.type === 'lightning') {
-                  // Clear entire column directly into destroyedKeys
-                  for (let lr = 0; lr < ROWS; lr++) {
-                    const lKey = `${lr},${c}`;
-                    if (!destroyedKeys.has(lKey)) {
-                      destroyedKeys.add(lKey);
-                      if (blastBoard[lr][c]) { blastGain += SCORE_PER_BALL; }
-                    }
-                  }
-                } else if (chainPu.type === 'colorbomb') {
-                  // Destroy all balls of the target color
-                  for (let cbR = 0; cbR < ROWS; cbR++) {
-                    for (let cbC = 0; cbC < COLS; cbC++) {
-                      const cbBall = blastBoard[cbR][cbC];
-                      if (cbBall && cbBall.type === chainPu.targetColor) {
-                        const cbKey = `${cbR},${cbC}`;
-                        if (!destroyedKeys.has(cbKey)) {
-                          destroyedKeys.add(cbKey);
-                          blastGain += SCORE_PER_BALL;
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-
-        // Clear all blast-affected cells at once
-        let blasted = blastBoard.map(row => [...row]);
-        for (const key of destroyedKeys) {
-          const [r, c] = key.split(',').map(Number);
-          blasted[r][c] = null;
-        }
-        blasted = applyGravity(blasted);
-        // Refill every null cell with a fresh ball so the board stays packed
-        for (let r = 0; r < ROWS; r++) {
-          for (let c = 0; c < COLS; c++) {
-            if (!blasted[r][c]) {
-              const b = makeBall(); b.spawnSide = 'top'; blasted[r][c] = b;
-            }
-          }
-        }
-        const { board: blastSettled, rawScore: blastRaw } = resolveMatchesRelax(blasted);
-        blastBoard = blastSettled;
-        blastGain += blastRaw; // bonus from any chain matches formed after blast
-
-      } else if (pu.type === 'tbomb') {
-        // Defused! Increment so GameScreen's useEffect can play the triumph sound.
-        lastTbombDefuse += 1;
-
-      } else if (pu.type === 'wild') {
-        // Wild ball participated in a normal match — no extra effect needed.
-        // The match already cleared it along with its run.
-
-      } else if (pu.type === 'lightning') {
-        // Clear every ball in the column the lightning ball occupied.
-        const { col: lCol } = puPos[idStr];
-        let bonus = 0;
-        let lightBoard = blastBoard.map(row => [...row]);
-        for (let r = 0; r < ROWS; r++) {
-          const lBall = lightBoard[r][lCol];
-          if (lBall) {
-            bonus += SCORE_PER_BALL;
-            if (newPowerUps[lBall.id]) {
-              const lPu = newPowerUps[lBall.id];
-              delete newPowerUps[lBall.id];
-              if (lPu.type === 'freeze')      freezeLeft += 5;
-              else if (lPu.type === 'multiplier') multiplierLeft = 8;
-              else if (lPu.type === 'tbomb')   lastTbombDefuse += 1;
-            }
-            lightBoard[r][lCol] = null;
-          }
-        }
-        // Gravity collapses the remaining balls, then refill from top
-        lightBoard = applyGravity(lightBoard);
-        for (let r = 0; r < ROWS; r++) {
-          if (!lightBoard[r][lCol]) { const b = makeBall(); b.spawnSide = 'top'; lightBoard[r][lCol] = b; }
-        }
-        blastBoard = lightBoard;
-        blastGain += bonus;
-
-      } else if (pu.type === 'multiplier') {
-        // Activate 8-second 2× score multiplier.
-        multiplierLeft = 8;
-
-      } else if (pu.type === 'colorbomb') {
-        // Remove every ball on the board that matches the bomb's stored colour.
-        const target = pu.targetColor;
-        let bonus = 0;
-        let cbBoard = blastBoard.map(row =>
-          row.map(ball => {
-            if (ball && ball.type === target) {
-              bonus += SCORE_PER_BALL;
-              if (newPowerUps[ball.id]) {
-                const cbPu = newPowerUps[ball.id];
-                delete newPowerUps[ball.id];
-                if (cbPu.type === 'freeze')      freezeLeft += 5;
-                else if (cbPu.type === 'multiplier') multiplierLeft = 8;
-                else if (cbPu.type === 'tbomb')   lastTbombDefuse += 1;
-              }
-              return null;
-            }
-            return ball;
-          })
-        );
-        cbBoard = applyGravity(cbBoard);
-        // Refill so the board stays packed
-        for (let r = 0; r < ROWS; r++) {
-          for (let c = 0; c < COLS; c++) {
-            if (!cbBoard[r][c]) { const b = makeBall(); b.spawnSide = 'top'; cbBoard[r][c] = b; }
-          }
-        }
-        blastBoard = cbBoard;
-        blastGain += bonus;
-      }
-    }
-
-    // Chained blasts and follow-up matches can remove a power-up ball without
-    // passing through the branches above. Drop every power-up whose ball is
-    // gone, or an invisible timed bomb keeps counting down and ends the game.
-    const onBoard = new Set();
-    blastBoard.forEach(rowArr => rowArr.forEach(ball => { if (ball) onBoard.add(String(ball.id)); }));
-    for (const [idStr, pu] of Object.entries(newPowerUps)) {
-      if (onBoard.has(idStr)) continue;
-      delete newPowerUps[idStr];
-      if (pu.type === 'freeze')          freezeLeft += 5;
-      else if (pu.type === 'multiplier') multiplierLeft = 8;
-      else if (pu.type === 'tbomb')      lastTbombDefuse += 1;
-    }
-
-    boards[playerIdx] = blastBoard;
-    powerUps = newPowerUps;
-    // Apply combo + ×2 multipliers to blast points, once, at the end
-    if (blastGain > 0) {
-      const blastTotal = Math.round(blastGain * multiplier * puMult);
-      scores[playerIdx] += blastTotal;
-      if (lastMatch) lastMatch = { ...lastMatch, gain: lastMatch.gain + blastTotal };
-    }
-  }
-
-  // Zen Mode: accumulate XP from cleared balls; level up when bar fills.
-  let zenXP         = state.zenXP         ?? 0;
-  let zenLevel      = state.zenLevel      ?? 1;
-  let zenXPRequired = state.zenXPRequired ?? zenXPForLevel(1);
-  if (state.mode === 'relax' && cleared > 0) {
-    zenXP += cleared + (chains > 1 ? (chains - 1) * 2 : 0);
-    while (zenXP >= zenXPRequired) {
-      zenXP        -= zenXPRequired;
-      zenLevel      += 1;
-      zenXPRequired  = zenXPForLevel(zenLevel);
-    }
-  }
-
-  return {
-    ...state,
-    boards,
-    scores,
-    combos,
-    gameOver,
-    winner,
-    message,
-    lastMatch,
-    aiTick: playerIdx === 1 ? state.aiTick + 1 : state.aiTick,
-    ...(state.mode === 'mayhem' && { powerUps, freezeLeft, multiplierLeft, mayhemOverReason, lastBombBlast, lastTbombDefuse }),
-    ...(state.mode === 'relax'  && { zenXP, zenLevel, zenXPRequired }),
-  };
-}
-
-// ── Reducer ───────────────────────────────────────────────────────────────────
-
-function gameReducer(state, action) {
-  if (state.gameOver && action.type !== 'RESET' && action.type !== 'CLEAR_MESSAGE') {
-    return state;
-  }
-
-  switch (action.type) {
-
-    case 'COL_SLIDE': {
-      if (state.paused) return state;
-      const { player, col, dir } = action;
-      if (state.mode === 'ai' && player === 1) return state;
-      // Zen Mode/Time Attack: the board is always full, so a column slide wraps
-      // the end ball around to the other side instead of shifting into empty
-      // space (same idea as the main row's left/right wrap).
-      const slideFns = usesRelaxMechanics(state.mode)
-        ? { up: slideColumnUpWrap, down: slideColumnDownWrap }
-        : { up: slideColumnUp, down: slideColumnDown };
-      const { board, moved } = slideFns[dir](state.boards[player], col);
-      if (!moved) return state;
-      return applySlide(state, player, board);
-    }
-
-    case 'ROW_SLIDE': {
-      if (state.paused) return state;
-      const { player, dir } = action;
-      if (state.mode === 'ai' && player === 1) return state;
-      const board = (dir === 'left' ? slideMainRowLeft : slideMainRowRight)(state.boards[player]);
-      return applySlide(state, player, board);
-    }
-
-    case 'SPAWN_WAVE': {
-      // "Tap to move": tapping the centre of the main row throws a fresh
-      // wave of balls onto the board instead of sliding anything.
-      if (state.paused) return state;
-      const { player } = action;
-      if (state.mode === 'ai' && player === 1) return state;
-      return applySlide(state, player, spawnBallWave(state.boards[player]));
-    }
-
-    case 'AUTO_BALL_ADD': {
-      // Global solo-mode timer: every BALL_ADD_INTERVAL ms, BALL_ADD_COUNT
-      // balls drop into random columns regardless of player input. Any
-      // matches this triggers still score (with match-size scaling +
-      // chain bonus), but don't affect the player's combo streak since
-      // the player didn't make a move.
-      if (state.paused) return state;
-      const boards = state.boards.map(b => cloneBoard(b));
-      const { board: settled, chains, rawScore, sizes } = settleBoard(addRandomBalls(boards[0], BALL_ADD_COUNT));
-      boards[0] = settled;
-
-      const scores = [...state.scores];
-      let message = state.message;
-      let lastMatch = state.lastMatch;
-      if (rawScore > 0) {
-        const gain = rawScore + (chains > 1 ? (chains - 1) * CHAIN_BONUS : 0);
-        scores[0] += gain;
-        message = chains > 1 ? `${chains}× CHAIN! +${gain}` : `+${gain}`;
-        lastMatch = {
-          id: ++matchSeqCounter,
-          player: 0,
-          gain,
-          chains,
-          combo: 0,
-          maxSize: sizes.length ? Math.max(...sizes) : 0,
-        };
-      }
-
-      let gameOver = state.gameOver;
-      if (state.mode === 'solo-normal' && isBoardFull(boards[0])) gameOver = true;
-
-      return { ...state, boards, scores, message, lastMatch, gameOver, ballAddTick: state.ballAddTick + 1 };
-    }
-
-    case 'AI_MOVE': {
-      if (state.mode !== 'ai' || state.paused) return state;
-      const move = getAIMove(state.boards[1]);
-      let board;
-      if (move.type === 'col') {
-        const { board: b, moved } = (move.dir === 'up' ? slideColumnUp : slideColumnDown)(
-          state.boards[1], move.col
-        );
-        if (!moved) return { ...state, aiTick: state.aiTick + 1 };
-        board = b;
-      } else {
-        board = (move.dir === 'left' ? slideMainRowLeft : slideMainRowRight)(state.boards[1]);
-      }
-      return applySlide(state, 1, board);
-    }
-
-    case 'SELECT_COL':
-      if (state.paused) return state;
-      return {
-        ...state,
-        selectedCol: Math.max(0, Math.min(COLS - 1, state.selectedCol + action.delta)),
-      };
-
-    case 'TOGGLE_PAUSE':
-      return { ...state, paused: !state.paused };
-
-    case 'SET_PAUSED':
-      return { ...state, paused: action.value };
-
-    case 'ZEN_END_SESSION':
-      if (state.mode !== 'relax') return state;
-      return { ...state, gameOver: true, paused: false };
-
-    case 'TICK': {
-      if (state.paused || state.timeLeft == null) return state;
-
-      if (state.mode === 'mayhem') {
-        let freezeLeft = state.freezeLeft ?? 0;
-        let timeLeft = state.timeLeft;
-        let gameOver = false;
-        let mayhemOverReason = null;
-        const wasFrozen = freezeLeft > 0;
-
-        if (freezeLeft > 0) {
-          freezeLeft = Math.max(0, freezeLeft - 1); // frozen — don't tick the clock
-        } else {
-          timeLeft = Math.max(0, timeLeft - 1);
-          if (timeLeft === 0) gameOver = true;
-        }
-
-        // Decrement timed-bomb timers; any bomb reaching 0 ends the game
-        let powerUps = { ...state.powerUps };
-        for (const [id, pu] of Object.entries(powerUps)) {
-          if (pu.type !== 'tbomb') continue;
-          if (wasFrozen) continue;
-          const newTimer = pu.timer - 1;
-          if (newTimer <= 0) {
-            gameOver = true;
-            mayhemOverReason = 'bomb';
-            powerUps = { ...powerUps, [id]: { ...pu, timer: 0 } };
-          } else {
-            powerUps = { ...powerUps, [id]: { ...pu, timer: newTimer } };
-          }
-        }
-
-        const multiplierLeft = Math.max(0, (state.multiplierLeft ?? 0) - 1);
-        return { ...state, timeLeft, freezeLeft, multiplierLeft, powerUps, gameOver, mayhemOverReason };
-      }
-
-      const timeLeft = Math.max(0, state.timeLeft - 1);
-      return timeLeft === 0
-        ? { ...state, timeLeft, gameOver: true }
-        : { ...state, timeLeft };
-    }
-
-    case 'SPAWN_POWERUP': {
-      if (state.mode !== 'mayhem' || state.paused || state.gameOver) return state;
-      const board = state.boards[0];
-      const existing = new Set(Object.keys(state.powerUps));
-      const candidates = [];
-      board.forEach(row => row.forEach(ball => {
-        if (ball && !existing.has(String(ball.id))) candidates.push(ball.id);
-      }));
-      if (candidates.length === 0) return state;
-      const id = candidates[Math.floor(Math.random() * candidates.length)];
-      // At most one timed bomb on the board at a time — prevent a second tbomb
-      // appearing before the player has had a chance to defuse the first.
-      const hasTbomb = Object.values(state.powerUps).some(p => p.type === 'tbomb');
-      const roll = Math.random();
-      // Weights (no tbomb): freeze 28%, bomb 22%, tbomb 20%, wild 12%, lightning 8%, multiplier 5%, colorbomb 5%
-      // Weights (tbomb active): freeze 35%, bomb 30%, wild 18%, lightning 10%, multiplier 4%, colorbomb 3%
-      let type;
-      if (hasTbomb) {
-        type = roll < 0.35 ? 'freeze'
-             : roll < 0.65 ? 'bomb'
-             : roll < 0.83 ? 'wild'
-             : roll < 0.93 ? 'lightning'
-             : roll < 0.97 ? 'multiplier'
-             :                'colorbomb';
-      } else {
-        type = roll < 0.28 ? 'freeze'
-             : roll < 0.50 ? 'bomb'
-             : roll < 0.70 ? 'tbomb'
-             : roll < 0.82 ? 'wild'
-             : roll < 0.90 ? 'lightning'
-             : roll < 0.95 ? 'multiplier'
-             :                'colorbomb';
-      }
-
-      // Wild ball: mark the board ball's type as 'wild' so the engine sees it.
-      if (type === 'wild') {
-        const newBoards = state.boards.map((brd, bi) =>
-          bi !== 0 ? brd : brd.map(row =>
-            row.map(b => (b && b.id === id) ? { ...b, type: 'wild' } : b)
-          )
-        );
-        return {
-          ...state,
-          boards: newBoards,
-          powerUps: { ...state.powerUps, [id]: { type: 'wild', timer: null } },
-        };
-      }
-
-      // Color bomb: store the ball's current colour so the effect knows what to erase.
-      if (type === 'colorbomb') {
-        let targetColor = null;
-        board.forEach(row => row.forEach(b => { if (b && b.id === id) targetColor = b.type; }));
-        return {
-          ...state,
-          powerUps: { ...state.powerUps, [id]: { type: 'colorbomb', timer: null, targetColor } },
-        };
-      }
-
-      return {
-        ...state,
-        powerUps: {
-          ...state.powerUps,
-          [id]: { type, timer: type === 'tbomb' ? 8 : null },
-        },
-      };
-    }
-
-    case 'CLEAR_MESSAGE':
-      return { ...state, message: '' };
-
-    case 'RESET':
-      return createInitialState(state.mode, state.ballCount);
-
-    default:
-      return state;
-  }
-}
+import { scoreQualifies, saveScore, seasonBest } from '../firebase';
 
 // ── Ball fall/clear animation ─────────────────────────────────────────────────
 
-const FALL_DURATION    = 220;  // ms — gravity slide into new position
+const FALL_DURATION    = SLIDE_MS; // ms — slide into new position (the drag release uses it too)
 const CLEAR_DURATION   = 180;  // ms — matched balls shrinking/fading out
 const POP_DURATION     = 110;  // ms — matched balls popping/flashing before clearing
 const SQUASH_DURATION  = 90;   // ms — landing squash (compress)
@@ -707,6 +55,36 @@ const SLIDE_EASING   = Easing.out(Easing.cubic);
 const SQUASH_EASING  = Easing.out(Easing.quad);
 const RECOVER_EASING = Easing.out(Easing.back(1.6));
 
+
+// ── Chain playback ────────────────────────────────────────────────────────────
+
+/**
+ * Keeps the time a combo has left. It runs only once the last marble has landed
+ * and while the game is not stopped, and calls onEnd(match) when it is used up.
+ * Returns an Animated value: 1 is a full window, 0 is over.
+ */
+function useComboTimer({ match, active, stopped, windowMs, onEnd }) {
+  const left = useRef({ match: null, ms: 0 });
+  const bar = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (left.current.match !== match) left.current = { match, ms: windowMs };
+    bar.setValue(active ? left.current.ms / windowMs : 0);
+    if (!active || stopped) return undefined;
+    const start = Date.now();
+    const anim = Animated.timing(bar, {
+      toValue: 0, duration: left.current.ms, easing: Easing.linear, useNativeDriver: false,
+    });
+    anim.start();
+    const timer = setTimeout(() => onEnd(match), left.current.ms);
+    return () => {
+      anim.stop();
+      clearTimeout(timer);
+      // Pausing keeps the time that was left.
+      if (left.current.match === match) left.current.ms = Math.max(0, left.current.ms - (Date.now() - start));
+    };
+  }, [match, active, stopped]);
+  return bar;
+}
 
 /** Call `fn(ball, row, col)` for every occupied cell on the board. */
 function forEachCell(board, fn) {
@@ -742,9 +120,11 @@ function landingBounce(scaleY) {
  * Returns an array of <Animated.View> elements (one per ball + ghost) ready
  * to render inside an absolutely-positioned overlay the size of the board.
  */
-function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerUps, lastBombBlast) {
+function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerUps, move, moveMs) {
   const animsRef = useRef(new Map()); // id -> { top, left, scaleY, opacity, type, row, col }
   const prevRef  = useRef(null);
+  const moveRef  = useRef(move); // the move being shown (see useChainPlayback)
+  const [, redraw] = useState(0);
   const [ghosts, setGhosts] = useState([]);
   const [popups, setPopups] = useState([]);
   const [blasts, setBlasts] = useState([]); // bomb shockwave rings
@@ -829,10 +209,8 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
   }, [cellSize]);
 
   useEffect(() => {
-    const prev = prevRef.current;
+    let prev = prevRef.current;
     prevRef.current = board;
-    // Blast ids restart at 1 in a new round, so forget the last round's id.
-    if (!lastBombBlast) lastBlastIdRef.current = null;
 
     if (!prev) {
       // Defensive fallback only — the initial population now happens
@@ -853,6 +231,55 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
     }
 
     const prevMap = new Map();
+    const removed = [];
+    const removeBall = (id, pos) => {
+      const entry = animsRef.current.get(id);
+      animsRef.current.delete(id);
+      removed.push({
+        id,
+        row: pos.row,
+        col: pos.col,
+        type: entry?.type,
+        top: entry?.top ?? new Animated.Value(pos.row * cellSize),
+        left: entry?.left ?? new Animated.Value(pos.col * cellSize),
+        opacity: entry?.opacity ?? new Animated.Value(1),
+        scale: new Animated.Value(1),
+        glow: new Animated.Value(0),
+      });
+    };
+
+    // A new move arrived while an older one was still playing back. Work from
+    // the board the older move ended on, and let every ball that had not got
+    // there yet glide straight to its cell on the new board.
+    const late = new Set();
+    if (move && move !== moveRef.current && prev !== move.base) {
+      const onBase = new Set();
+      const missing = {}; // new balls the older move never got to show
+      forEachCell(move.base, (ball, row, col) => {
+        onBase.add(ball.id);
+        const entry = animsRef.current.get(ball.id);
+        if (!entry) {
+          const key = `${row > MAIN_ROW ? 'bottom' : 'top'}${col}`;
+          (missing[key] = missing[key] ?? []).push({ ball, row, col });
+        } else if (entry.row !== row || entry.col !== col) late.add(ball.id);
+      });
+      Object.values(missing).forEach(group => group.forEach(({ ball, row, col }) => {
+        late.add(ball.id);
+        const startRow = row > MAIN_ROW ? row + group.length : row - group.length; // just off the board
+        animsRef.current.set(ball.id, {
+          top: new Animated.Value(startRow * cellSize),
+          left: new Animated.Value(col * cellSize),
+          scaleY: new Animated.Value(1),
+          opacity: new Animated.Value(1),
+          type: ball.type,
+          row, col,
+        });
+      }));
+      forEachCell(prev, (ball, row, col) => { if (!onBase.has(ball.id)) removeBall(ball.id, { row, col }); });
+      prev = move.base;
+    }
+    moveRef.current = move;
+
     forEachCell(prev, (ball, row, col) => prevMap.set(ball.id, { row, col }));
 
     // Full-board replacement (RESET / Play Again / New Game): no ball id
@@ -879,6 +306,19 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
     const seen = new Set();
     const moves = [];
     const bounces = []; // scaleY values that should play a landing bounce
+    let added = late.size > 0; // some balls are new and need drawing
+    const spawnSides = new Set(); // edges that new balls came in from
+
+    // On a full board several new balls can enter one column together. Count
+    // them, so they come in stacked in order instead of on top of each other.
+    const entering = {};
+    if (colWrap) {
+      forEachCell(board, (ball, row, col) => {
+        if (animsRef.current.has(ball.id)) return;
+        const key = `${row > MAIN_ROW ? 'bottom' : 'top'}${col}`;
+        entering[key] = (entering[key] ?? 0) + 1;
+      });
+    }
 
     forEachCell(board, (ball, row, col) => {
       seen.add(ball.id);
@@ -897,9 +337,13 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
         // move can't interrupt the fade-in and leave a ball stuck dark.
         // The boardGrid overflow:hidden clips the ball above the top edge,
         // giving the same visual "sliding in" effect without the opacity risk.
-        const startTop = ball.spawnSide === 'bottom'
-          ? ROWS * cellSize     // start below the entire board
-          : -cellSize;          // start above the entire board
+        const side = colWrap
+          ? (row > MAIN_ROW ? 'bottom' : 'top') // the nearer edge
+          : ball.spawnSide ?? 'top';
+        const depth = colWrap ? entering[side + col] : 1;
+        const startTop = side === 'bottom'
+          ? Math.max(ROWS, row + depth) * cellSize  // start below the entire board
+          : Math.min(-1, row - depth) * cellSize;   // start above the entire board
         const startOpacity = colWrap ? 1 : 0; // RELAX: full opacity from the start
         entry = {
           top: new Animated.Value(startTop),
@@ -910,13 +354,15 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
           row, col,
         };
         animsRef.current.set(ball.id, entry);
-        sfx.playSpawn(ball.spawnSide);
+        added = true;
+        if (colWrap) spawnSides.add(side); // one sound per edge, played below
+        else sfx.playSpawn(ball.spawnSide);
         const spawnAnims = [
-          Animated.timing(entry.top, { toValue: targetTop, duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false }),
+          Animated.timing(entry.top, { toValue: targetTop, duration: moveMs, easing: SLIDE_EASING, useNativeDriver: false }),
         ];
         if (!colWrap) {
           spawnAnims.push(
-            Animated.timing(entry.opacity, { toValue: 1, duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false })
+            Animated.timing(entry.opacity, { toValue: 1, duration: moveMs, easing: SLIDE_EASING, useNativeDriver: false })
           );
         }
         moves.push(Animated.parallel(spawnAnims, { stopTogether: false }));
@@ -925,7 +371,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
         entry.type = ball.type;
         entry.row = row;
         entry.col = col;
-        if (!old || old.row !== row || old.col !== col) {
+        if (!old || old.row !== row || old.col !== col || late.has(ball.id)) {
           // A MAIN_ROW ball whose column index jumped by COLS-1 wrapped
           // around the row slide (e.g. col 0 → col COLS-1) — rather than
           // sliding it visibly across every other column, jump it just off
@@ -950,7 +396,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
             entry.top.setValue(targetTop);
             entry.left.setValue(enteringFromRight ? boardWidth : -cellSize);
             moves.push(
-              Animated.timing(entry.left, { toValue: targetLeft, duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false })
+              Animated.timing(entry.left, { toValue: targetLeft, duration: moveMs, easing: SLIDE_EASING, useNativeDriver: false })
             );
           } else if (isColWrap) {
             // Stop any in-flight animation before repositioning.
@@ -962,13 +408,13 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
             entry.left.setValue(targetLeft);
             entry.top.setValue(enteringFromBelow ? boardHeight : -cellSize);
             moves.push(
-              Animated.timing(entry.top, { toValue: targetTop, duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false })
+              Animated.timing(entry.top, { toValue: targetTop, duration: moveMs, easing: SLIDE_EASING, useNativeDriver: false })
             );
           } else {
             // Existing ball moved (gravity / slide) — slide to its new cell.
             moves.push(Animated.parallel([
-              Animated.timing(entry.top,  { toValue: targetTop,  duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false }),
-              Animated.timing(entry.left, { toValue: targetLeft, duration: FALL_DURATION, easing: SLIDE_EASING, useNativeDriver: false }),
+              Animated.timing(entry.top,  { toValue: targetTop,  duration: moveMs, easing: SLIDE_EASING, useNativeDriver: false }),
+              Animated.timing(entry.left, { toValue: targetLeft, duration: moveMs, easing: SLIDE_EASING, useNativeDriver: false }),
             ], { stopTogether: false }));
             if (old.row !== row) bounces.push(entry.scaleY);
           }
@@ -979,23 +425,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
     // Balls present before but gone now were matched — pop/flash them
     // briefly, then shrink/fade them out in place rather than letting them
     // vanish instantly.
-    const removed = [];
-    prevMap.forEach((pos, id) => {
-      if (seen.has(id)) return;
-      const entry = animsRef.current.get(id);
-      animsRef.current.delete(id);
-      removed.push({
-        id,
-        row: pos.row,
-        col: pos.col,
-        type: entry?.type,
-        top: entry?.top ?? new Animated.Value(pos.row * cellSize),
-        left: entry?.left ?? new Animated.Value(pos.col * cellSize),
-        opacity: entry?.opacity ?? new Animated.Value(1),
-        scale: new Animated.Value(1),
-        glow: new Animated.Value(0),
-      });
-    });
+    prevMap.forEach((pos, id) => { if (!seen.has(id)) removeBall(id, pos); });
 
     if (removed.length) {
       setGhosts(g => [...g, ...removed]);
@@ -1038,8 +468,9 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
         else if (lastMatch.maxSize === 4) kind = 'big4';
 
         let subText = '';
-        if (lastMatch.chains > 1) subText = `${lastMatch.chains}× CHAIN`;
-        if (lastMatch.combo > 1) {
+        if (lastMatch.label != null) subText = lastMatch.label; // full-board modes
+        else if (lastMatch.chains > 1) subText = `${lastMatch.chains}× CHAIN`;
+        if (lastMatch.label == null && lastMatch.combo > 1) {
           subText = subText ? `${subText}  ×${lastMatch.combo} COMBO` : `×${lastMatch.combo} COMBO`;
         }
 
@@ -1070,29 +501,36 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
     }
 
     // ── Bomb blast ring ────────────────────────────────────────────────────
-    // Triggered by a new `lastBombBlast` arriving (guarded by ID to prevent
+    // One ring per bomb that went off in this step (guarded by ID to prevent
     // re-spawning on re-renders with the same event).
-    if (lastBombBlast && lastBlastIdRef.current !== lastBombBlast.id) {
-      lastBlastIdRef.current = lastBombBlast.id;
-      const blast = {
-        id: lastBombBlast.id,
-        cx: (lastBombBlast.col + 0.5) * cellSize,
-        cy: (lastBombBlast.row + 0.5) * cellSize,
+    if (lastMatch?.centres?.length && lastBlastIdRef.current !== lastMatch.id) {
+      lastBlastIdRef.current = lastMatch.id;
+      const rings = lastMatch.centres.map((centre, i) => ({
+        id: `${lastMatch.id}-${i}`,
+        cx: (centre.col + 0.5) * cellSize,
+        cy: (centre.row + 0.5) * cellSize,
         ring:    new Animated.Value(0.1),
         opacity: new Animated.Value(0.9),
         flash:   new Animated.Value(1.0),
         flashOp: new Animated.Value(0.75),
-      };
-      setBlasts(b => [...b, blast]);
-      const removeBlast = () => setBlasts(b => b.filter(x => x.id !== blast.id));
-      Animated.parallel([
-        Animated.timing(blast.ring,    { toValue: 1,   duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: false }),
-        Animated.timing(blast.opacity, { toValue: 0,   duration: 380, useNativeDriver: false }),
-        Animated.timing(blast.flash,   { toValue: 2.5, duration: 200, easing: Easing.out(Easing.quad),  useNativeDriver: false }),
-        Animated.timing(blast.flashOp, { toValue: 0,   duration: 250, useNativeDriver: false }),
-      ]).start(removeBlast);
-      setTimeout(removeBlast, 500);
+      }));
+      setBlasts(b => [...b, ...rings]);
+      rings.forEach((blast) => {
+        const removeBlast = () => setBlasts(b => b.filter(x => x.id !== blast.id));
+        Animated.parallel([
+          Animated.timing(blast.ring,    { toValue: 1,   duration: 380, easing: Easing.out(Easing.cubic), useNativeDriver: false }),
+          Animated.timing(blast.opacity, { toValue: 0,   duration: 380, useNativeDriver: false }),
+          Animated.timing(blast.flash,   { toValue: 2.5, duration: 200, easing: Easing.out(Easing.quad),  useNativeDriver: false }),
+          Animated.timing(blast.flashOp, { toValue: 0,   duration: 250, useNativeDriver: false }),
+        ]).start(removeBlast);
+        setTimeout(removeBlast, 500);
+      });
     }
+
+    spawnSides.forEach(side => sfx.playSpawn(side));
+
+    // This render ran before the new balls had a position, so it skipped them.
+    if (added) redraw(n => n + 1);
 
     // stopTogether: false — a quick second swipe interrupts some of these
     // tweens; by default that would stop all the others mid-flight and leave
@@ -1100,7 +538,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
     if (moves.length) Animated.parallel(moves, { stopTogether: false }).start();
     // Landing bounces start once the fall/slide tween finishes.
     if (bounces.length) {
-      setTimeout(() => bounces.forEach(landingBounce), FALL_DURATION);
+      setTimeout(() => bounces.forEach(landingBounce), moveMs);
     }
   }, [board, cellSize, lastMatch]);
 
@@ -1396,7 +834,7 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
 const TAP_THRESHOLD = 10;
 
 const BoardWithControls = React.memo(({
-  board, label, onColSlide, onRowSlide, onCenterTap, disabled, selectedCol, cellSize, boardPx, tapToMove, lastMatch, colWrap, powerUps, freezeActive, lastBombBlast,
+  board, label, onColSlide, onRowSlide, onCenterTap, disabled, selectedCol, cellSize, boardPx, tapToMove, lastMatch, colWrap, powerUps, freezeActive, move, moveMs = FALL_DURATION, onDragStart,
 }) => {
   // Animate the freeze border in/out as freezeActive changes
   const freezeAnim = useRef(new Animated.Value(0)).current;
@@ -1452,8 +890,8 @@ const BoardWithControls = React.memo(({
   const swipeThreshold = cellSize * 0.45;
 
   // Always-fresh callbacks/values without stale closure
-  const cbRef = useRef({ onColSlide, onRowSlide, onCenterTap, disabled, cellSize, boardPx, swipeThreshold, tapToMove });
-  cbRef.current = { onColSlide, onRowSlide, onCenterTap, disabled, cellSize, boardPx, swipeThreshold, tapToMove };
+  const cbRef = useRef({ onColSlide, onRowSlide, onCenterTap, onDragStart, disabled, cellSize, boardPx, swipeThreshold, tapToMove });
+  cbRef.current = { onColSlide, onRowSlide, onCenterTap, onDragStart, disabled, cellSize, boardPx, swipeThreshold, tapToMove };
 
   const gestureStart   = useRef({ col: 0, row: 0, x: 0 });
   const gestureHandled = useRef(false);
@@ -1532,6 +970,8 @@ const BoardWithControls = React.memo(({
           } else {
             dragAxisRef.current = 'none';
           }
+          // The drag preview has to move the real board, so end any playback.
+          if (dragAxisRef.current !== 'none') cbRef.current.onDragStart?.();
         }
 
         if (dragAxisRef.current === 'col') {
@@ -1589,7 +1029,7 @@ const BoardWithControls = React.memo(({
     })
   ).current;
 
-  const { elements: ballElements, absorbDragOffset } = useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerUps, lastBombBlast);
+  const { elements: ballElements, absorbDragOffset } = useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerUps, move, moveMs);
   absorbDragRef.current = absorbDragOffset;
 
   return (
@@ -1727,9 +1167,11 @@ export default function GameScreen({ navigation, route }) {
   const mode        = route?.params?.mode ?? 'ai';
   const ballCount    = route?.params?.ballCount ?? 5;
   const aiDifficulty = route?.params?.aiDifficulty ?? DEFAULT_AI_DIFFICULTY;
-  const resumeData   = route?.params?.resumeData ?? null;
+  const resumeData   = route?.params?.resumeData ?? null; // see createInitialState
   const insets = useSafeAreaInsets();
-  const isSolo  = mode === 'solo-time' || mode === 'solo-normal' || mode === 'relax' || mode === 'mayhem';
+  const choices = useChoices();
+  const timedCombo = usesRelaxMechanics(mode); // the full-board modes, drawn by PlayBoard
+  const isSolo  = mode === 'solo-normal' || timedCombo;
 
   // Recompute board sizing whenever the viewport changes (resize/orientation).
   // Solo modes render a single board, so it can use nearly the full width.
@@ -1746,9 +1188,35 @@ export default function GameScreen({ navigation, route }) {
   );
 
   // Keep a ref to always-current state for the keyboard handler
+  const [usedKeys, setUsedKeys] = useState(false); // then the chosen column is marked
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  // ── Chain playback ───────────────────────────────────────────────────────────
+  // state is already final after a move; `chain` says how much of it to show.
+  // The clock keeps running meanwhile: a chain never blocks the next swipe, and
+  // stopping it would make long chains worth extra time on the leaderboard.
+  const chain = useChainPlayback(state.playback, state.boards[0]);
+  const finishChain = chain.finish;
+  const shownScore    = state.scores[0] - chain.pending;
+  // A timed bomb that takes the last seconds is seen going off first.
+  const [seenBoom, setSeenBoom] = useState(state.boom);
+  useEffect(() => {
+    const timer = setTimeout(() => setSeenBoom(state.boom), 900);
+    return () => clearTimeout(timer);
+  }, [state.boom]);
+  const shownGameOver = state.gameOver && !chain.playing && seenBoom === state.boom;
+  useEffect(() => { if (state.paused) finishChain(); }, [state.paused]);
+
+  // Until the last step has landed, show the power-ups as they were at this step,
+  // so a bomb still looks like a bomb until it goes off.
+  const shownPowerUps = useMemo(() => {
+    const live = state.powerUps ?? {};
+    if (!chain.playing) return live;
+    return Object.fromEntries(Object.entries(chain.powerUps ?? {})
+      .filter(([id]) => id !== state.boom?.ball) // a timed bomb that went off meanwhile
+      .map(([id, pu]) => [id, live[id] ?? pu]));
+  }, [chain.playing, chain.powerUps, state.powerUps, state.boom]);
 
 
   // ── "Tap to move" setting (toggled in the Settings menu) ─────────────────────
@@ -1797,21 +1265,18 @@ export default function GameScreen({ navigation, route }) {
   }, []);
 
   const handleCancelLeave = useCallback(() => {
-    sfx.playClick();
     setShowLeaveConfirm(false);
     dispatch({ type: 'SET_PAUSED', value: pausedBeforeConfirmRef.current });
   }, []);
 
   const handleConfirmLeave = useCallback(() => {
-    sfx.playClick();
     setShowLeaveConfirm(false);
     // Persist RELAX state so the player can resume from the menu
     if (mode === 'relax' && !stateRef.current.gameOver) {
       const s = stateRef.current;
       const saveData = {
         board:         s.boards[0],
-        score:         s.scores[0],
-        combos:        [s.combos?.[0] ?? 0],
+        score:         s.scores[0] + s.comboBank, // a combo does not carry over, its points do
         zenXP:         s.zenXP ?? 0,
         zenLevel:      s.zenLevel ?? 1,
         zenXPRequired: s.zenXPRequired ?? zenXPForLevel(1),
@@ -1845,84 +1310,6 @@ export default function GameScreen({ navigation, route }) {
     const t = setInterval(() => dispatch({ type: 'TICK' }), 1000);
     return () => clearInterval(t);
   }, [mode, state.gameOver, state.paused, showTutorial]);
-
-  // ── Mayhem power-up spawning ─────────────────────────────────────────────────
-  // One random power-up every 10 s (periodic), plus an extra one when the
-  // player lands a chain, combo, or match-5.
-  useEffect(() => {
-    if (mode !== 'mayhem' || state.gameOver || state.paused || showTutorial) return;
-    const t = setInterval(() => dispatch({ type: 'SPAWN_POWERUP' }), 10000);
-    return () => clearInterval(t);
-  }, [mode, state.gameOver, state.paused, showTutorial]);
-
-  useEffect(() => {
-    if (mode !== 'mayhem' || !state.lastMatch) return;
-    const { chains, combo, maxSize } = state.lastMatch;
-    if (chains > 1 || combo > 1 || maxSize >= 5) dispatch({ type: 'SPAWN_POWERUP' });
-  }, [mode, state.lastMatch]);
-
-  // ── Mayhem danger glow — pulsing red screen border when tbomb is active ───────
-  // Pulse speed escalates in four tiers as the timer counts down:
-  //   tier 1 (8–7 s): slow   600 ms half-cycle
-  //   tier 2 (6–5 s): medium 350 ms
-  //   tier 3 (4–3 s): fast   200 ms
-  //   tier 4 (2–1 s): frantic 120 ms
-  // The effect only restarts the loop when the tier changes, not every second.
-  const dangerGlowAnim    = useRef(new Animated.Value(0)).current;
-  const dangerGlowLoopRef = useRef(null);
-  const dangerTierRef     = useRef(0);
-
-  useEffect(() => {
-    if (mode !== 'mayhem') return;
-    const puMap = state.powerUps ?? {};
-    const tbombs = Object.values(puMap).filter(p => p.type === 'tbomb');
-    const minTimer = (tbombs.length > 0 && !state.gameOver)
-      ? Math.min(...tbombs.map(p => p.timer ?? 8)) : Infinity;
-
-    const newTier = minTimer <= 2 ? 4 : minTimer <= 4 ? 3 : minTimer <= 6 ? 2 : minTimer <= 8 ? 1 : 0;
-    if (newTier === dangerTierRef.current) return; // no tier change
-    dangerTierRef.current = newTier;
-
-    if (dangerGlowLoopRef.current) { dangerGlowLoopRef.current.stop(); dangerGlowLoopRef.current = null; }
-
-    if (newTier === 0) {
-      Animated.timing(dangerGlowAnim, { toValue: 0, duration: 300, useNativeDriver: false }).start();
-      return;
-    }
-    const halfDur = [0, 600, 350, 200, 120][newTier];
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(dangerGlowAnim, { toValue: 0.9,  duration: halfDur, useNativeDriver: false }),
-      Animated.timing(dangerGlowAnim, { toValue: 0.15, duration: halfDur, useNativeDriver: false }),
-    ]));
-    loop.start();
-    dangerGlowLoopRef.current = loop;
-  }, [mode, state.powerUps, state.gameOver]);
-
-  // ── Countdown vignette (TIME BLAST) ──────────────────────────────────────────
-  // Pulses as a full-screen edge-darkening overlay; speed ramps up as time drops.
-  const vignetteAnim    = useRef(new Animated.Value(0)).current;
-  const vignetteLoopRef = useRef(null);
-  const vignettePhase = (mode !== 'mayhem' || state.gameOver) ? -1
-    : (state.timeLeft ?? 61) <= 10 ? 3
-    : (state.timeLeft ?? 61) <= 20 ? 2
-    : (state.timeLeft ?? 61) <= 30 ? 1 : 0;
-
-  useEffect(() => {
-    if (vignettePhase < 0) {
-      if (vignetteLoopRef.current) { vignetteLoopRef.current.stop(); vignetteLoopRef.current = null; }
-      vignetteAnim.setValue(0);
-      return;
-    }
-    const halfDur = [1100, 750, 500, 280][vignettePhase];
-    if (vignetteLoopRef.current) vignetteLoopRef.current.stop();
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(vignetteAnim, { toValue: 1, duration: halfDur, useNativeDriver: false }),
-      Animated.timing(vignetteAnim, { toValue: 0, duration: halfDur, useNativeDriver: false }),
-    ]));
-    vignetteLoopRef.current = loop;
-    loop.start();
-    return () => { if (vignetteLoopRef.current) { vignetteLoopRef.current.stop(); vignetteLoopRef.current = null; } };
-  }, [vignettePhase]);
 
   // ── Automatic ball-add timer (solo modes) ─────────────────────────────────────
   // Every BALL_ADD_INTERVAL ms, BALL_ADD_COUNT balls drop into random columns.
@@ -2013,13 +1400,12 @@ export default function GameScreen({ navigation, route }) {
     return () => { stale = true; };
   }, [isSolo, mode, state.scores[0]]);
 
-  // ── RELAX auto-save: persist progress on every match so the player can resume ──
+  // ── RELAX auto-save: persist progress on every move so the player can resume ──
   useEffect(() => {
     if (mode !== 'relax' || state.gameOver) return;
     const saveData = {
       board:         state.boards[0],
-      score:         state.scores[0],
-      combos:        [state.combos?.[0] ?? 0],
+      score:         state.scores[0] + state.comboBank, // a combo does not carry over, its points do
       zenXP:         state.zenXP ?? 0,
       zenLevel:      state.zenLevel ?? 1,
       zenXPRequired: state.zenXPRequired ?? zenXPForLevel(1),
@@ -2027,7 +1413,17 @@ export default function GameScreen({ navigation, route }) {
       savedAt:       Date.now(),
     };
     AsyncStorage.setItem(`savedRelaxGame_${ballCount}`, JSON.stringify(saveData)).catch(() => {});
-  }, [mode, state.scores[0], state.zenLevel, state.gameOver]);
+  }, [mode, state.boards[0], state.scores[0], state.comboBank, state.zenLevel, state.gameOver]);
+
+  // The Daily Challenge is saved from its first look on.
+  useEffect(() => {
+    if (mode !== 'daily') return;
+    const save = dailySave(state);
+    AsyncStorage.getItem(DAILY_KEY).then((v) => { // another tab may be further, or on the next day
+      if (!isBehind(save, v)) return AsyncStorage.setItem(DAILY_KEY, JSON.stringify(save));
+      return null;
+    }).catch(() => {});
+  }, [mode, state.boards[0], state.movesLeft]);
 
   // Clear save when the session is intentionally ended (End Session / time's up)
   useEffect(() => {
@@ -2055,28 +1451,33 @@ export default function GameScreen({ navigation, route }) {
         case 'ArrowLeft':
         case 'a':
         case 'A':
+          setUsedKeys(true);
           dispatch({ type: 'SELECT_COL', delta: -1 });
           e.preventDefault();
           break;
         case 'ArrowRight':
         case 'd':
         case 'D':
+          setUsedKeys(true);
           dispatch({ type: 'SELECT_COL', delta: 1 });
           e.preventDefault();
           break;
         case 'ArrowUp':
         case 'w':
         case 'W':
+          finishChain();
           dispatch({ type: 'COL_SLIDE', player: 0, col: s.selectedCol, dir: 'up' });
           e.preventDefault();
           break;
         case 'ArrowDown':
         case 's':
         case 'S':
+          finishChain();
           dispatch({ type: 'COL_SLIDE', player: 0, col: s.selectedCol, dir: 'down' });
           e.preventDefault();
           break;
         case ' ':
+          finishChain();
           dispatch({ type: 'ROW_SLIDE', player: 0, dir: 'right' });
           e.preventDefault();
           break;
@@ -2090,15 +1491,22 @@ export default function GameScreen({ navigation, route }) {
   }, []); // register once; stateRef always has current state
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
-  const handleP1ColSlide = useCallback((col, dir) => {
+  // The old boards have empty cells: a column whose end cell is taken cannot move.
+  const canSlide = (player, col, dir) => timedCombo
+    || (dir === 'up' ? !stateRef.current.boards[player][0][col] : canSlideDown(stateRef.current.boards[player], col));
+  const handleP1ColSlide = useCallback((col, dir, toGo) => {
+    if (!canSlide(0, col, dir)) return;
     sfx.playMove();
+    finishChain(toGo);
     dispatch({ type: 'COL_SLIDE', player: 0, col, dir });
   }, []);
-  const handleP1RowSlide = useCallback((dir) => {
+  const handleP1RowSlide = useCallback((dir, toGo) => {
     sfx.playMove();
+    finishChain(toGo);
     dispatch({ type: 'ROW_SLIDE', player: 0, dir });
   }, []);
   const handleP2ColSlide = useCallback((col, dir) => {
+    if (!canSlide(1, col, dir)) return;
     sfx.playMove();
     dispatch({ type: 'COL_SLIDE', player: 1, col, dir });
   }, []);
@@ -2108,6 +1516,7 @@ export default function GameScreen({ navigation, route }) {
   }, []);
   const handleP1CenterTap = useCallback(() => {
     sfx.playMove();
+    finishChain();
     dispatch({ type: 'SPAWN_WAVE', player: 0 });
   }, []);
   const handleP2CenterTap = useCallback(() => {
@@ -2115,32 +1524,40 @@ export default function GameScreen({ navigation, route }) {
     dispatch({ type: 'SPAWN_WAVE', player: 1 });
   }, []);
 
+  const restart = useCallback(() => {
+    sfx.playClick();
+    if (mode === 'relax') AsyncStorage.removeItem(`savedRelaxGame_${ballCount}`).catch(() => {});
+    dispatch({ type: 'RESET', day: dayOf() });
+  }, [mode, ballCount]);
+
   // ── Leaderboard save ─────────────────────────────────────────────────────────
+  // A slow answer about an earlier game must not change this one.
+  const gameNo = useRef(0);
+  const saving = useRef(-1);
   const saveToLeaderboard = useCallback(async () => {
+    const no = gameNo.current;
+    if (saving.current === no) return; // a second tap
+    saving.current = no;
     const score = stateRef.current.scores[0];
     const name  = lbName.trim() || 'Player';
     setLbSaveError(null);
     try {
       await AsyncStorage.setItem('lbPlayerName', name); // always persist name
-      let savedToBoard = false;
-      if (isNewBest && score > 0) {
-        const qualifies = await scoreQualifies(`${mode}-${ballCount}`, score).catch(() => true);
-        if (qualifies) {
-          await saveScore(`${mode}-${ballCount}`, name, score);
-          savedToBoard = true;
-        }
-      }
+      const qualifies = await scoreQualifies(`${mode}-${ballCount}`, score).catch(() => true);
+      if (qualifies) await saveScore(`${mode}-${ballCount}`, name, score);
+      if (gameNo.current !== no) return;
       setShowNameEntry(false);
-      if (savedToBoard) setLbSaved(true);
-      sfx.playClick();
+      if (qualifies) setLbSaved(true);
     } catch (e) {
-      setLbSaveError(`Could not save: ${e?.code ?? e?.message ?? 'unknown error'}`);
+      if (gameNo.current === no) setLbSaveError(`Could not save: ${e?.code ?? e?.message ?? 'unknown error'}`);
+    } finally {
+      if (saving.current === no) saving.current = -1;
     }
-  }, [lbName, mode, isNewBest]);
+  }, [lbName, mode]);
 
   // ── Sound effects: matches, chains, penalties, game over ─────────────────────
   useEffect(() => {
-    if (!state.lastMatch) return;
+    if (!state.lastMatch || usesRelaxMechanics(mode)) return;
     if (state.lastMatch.chains > 1) {
       sfx.playChain(state.lastMatch.chains);
       haptics.vibrateChain();
@@ -2151,25 +1568,51 @@ export default function GameScreen({ navigation, route }) {
     if (!isSolo) sfx.playPenalty();
   }, [state.lastMatch]);
 
-  // Show name-entry when:
-  //   a) player just beat their best AND qualifies for leaderboard, OR
-  //   b) player has never set a name (first game — prompt so future runs are pre-filled).
+  // Full-board modes: one sound per step as it pops, rising through the chain.
   useEffect(() => {
-    if (!state.gameOver || !isSolo || mode === 'relax') return;
+    const step = chain.event;
+    if (!step) return;
+    sfx.playMatch(step.count, step.n);
+    const went = new Set(step.effects.map(effect => effect.type));
+    if (step.burst) sfx.playBurst();
+    if (went.has('bomb')) sfx.playBomb();
+    if (went.has('lightning')) sfx.playLightning();
+    if (went.has('colorbomb')) sfx.playColourBomb();
+    if (went.has('freeze')) sfx.playFreeze();
+    if (went.has('multiplier')) sfx.playDouble();
+    if (went.has('tbomb')) sfx.playTbombDefuse();
+    went.delete('wild');
+    if (went.size) haptics.vibratePowerUp();
+    else haptics.vibrateMatch(step.maxSize, step.burst > 0);
+  }, [chain.event]);
+
+  // A timed bomb went off: it costs time and the unpaid points, not the game.
+  useEffect(() => {
+    if (!state.boom) return;
+    sfx.playBomb();
+    haptics.vibrateGameOver();
+  }, [state.boom]);
+
+  // Ask for a name after the best score of this season, if it belongs on the
+  // leaderboard. The high score of the menu may come from older rules.
+  useEffect(() => {
+    if (!state.gameOver || mode !== 'mayhem' || state.scores[0] <= 0) return undefined;
+    const no = gameNo.current;
     const score = state.scores[0];
-    // First-time player: prompt regardless of score
-    if (!lbName) {
-      setShowNameEntry(true);
-      return;
-    }
-    if (!isNewBest || score <= 0) return;
-    scoreQualifies(`${mode}-${ballCount}`, score)
-      .then(qualifies => { if (qualifies) setShowNameEntry(true); })
-      .catch(() => { setShowNameEntry(true); });
+    const board = `${mode}-${ballCount}`;
+    const ask = () => { if (gameNo.current === no) setShowNameEntry(true); };
+    AsyncStorage.getItem(seasonBest(board)).then((v) => {
+      if (score <= (parseInt(v, 10) || 0)) return;
+      AsyncStorage.setItem(seasonBest(board), String(score)).catch(() => {});
+      scoreQualifies(board, score).then(yes => yes && ask()).catch(ask);
+    }).catch(() => {});
+    return () => { gameNo.current++; };
   }, [state.gameOver]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const opened = useRef(state.gameOver); // a finished Daily Challenge, looked at again
   useEffect(() => {
-    if (!state.gameOver) return;
+    if (!shownGameOver) opened.current = false;
+    if (!shownGameOver || opened.current) return;
     haptics.vibrateGameOver();
     if (isSolo) {
       sfx.playRoundEnd();
@@ -2180,55 +1623,34 @@ export default function GameScreen({ navigation, route }) {
     } else {
       sfx.playWin();
     }
-  }, [state.gameOver]);
+  }, [shownGameOver]);
 
-  const { boards, scores, gameOver, winner, lastMatch, selectedCol, paused, timeLeft } = state;
+  const { boards, scores, gameOver, winner, lastMatch, selectedCol, paused } = state;
   const zenXP         = state.zenXP         ?? 0;
   const zenLevel      = state.zenLevel      ?? 1;
   const zenXPRequired = state.zenXPRequired ?? 20;
-  const powerUps       = state.powerUps ?? {};
-  const freezeLeft     = state.freezeLeft ?? 0;
-  const multiplierLeft = state.multiplierLeft ?? 0;
-  const mayhemOverReason = state.mayhemOverReason ?? null;
-  const lastBombBlast   = state.lastBombBlast ?? null;
-  const lastTbombDefuse = state.lastTbombDefuse ?? 0;
-  // Consecutive-matching-move streak (already drives score multiplier)
-  const streakCombo = isSolo ? (state.combos?.[0] ?? 0) : 0;
+  // These show once their marble has popped, not as soon as the move is made.
+  const freezeLeft     = chain.waitingFor('freeze') ? state.playback.freezeLeft : state.freezeLeft ?? 0;
+  const multiplierLeft = chain.waitingFor('multiplier') ? state.playback.multiplierLeft : state.multiplierLeft ?? 0;
+  const timeLeft = mode === 'mayhem' ? Math.max(0, state.timeLeft - chain.pendingBursts * BURST_SECONDS) : state.timeLeft;
+  const shownCombo = (chain.playing ? chain.combo : state.combos[0]) ?? 0;
+  const comboBar = useComboTimer({
+    match: state.lastMatch?.id,
+    active: timedCombo && mode !== 'daily' && state.combos[0] > 0 && !chain.playing,
+    stopped: paused || gameOver || showTutorial !== false,
+    windowMs: comboWindow(mode),
+    onEnd: match => dispatch({ type: 'COMBO_END', match }),
+  });
 
-  // ── Power-up sound effects ─────────────────────────────────────────────────────
-  // Freeze: play when freezeLeft transitions from 0 to positive (i.e. freeze activated)
-  const prevFreezeLeftRef = useRef(0);
-  useEffect(() => {
-    if (freezeLeft > 0 && prevFreezeLeftRef.current === 0) sfx.playFreeze();
-    prevFreezeLeftRef.current = freezeLeft;
-  }, [freezeLeft]);
-
-  // Bomb: play each time a new bomb blast fires (guarded by blast id)
-  const prevBombBlastIdRef = useRef(null);
-  useEffect(() => {
-    if (!lastBombBlast) { prevBombBlastIdRef.current = null; return; } // new round
-    if (lastBombBlast.id !== prevBombBlastIdRef.current) {
-      prevBombBlastIdRef.current = lastBombBlast.id;
-      sfx.playBomb();
-      haptics.vibratePowerUp();
-    }
-  }, [lastBombBlast]);
-
-  // Tbomb defuse: triumphant sound each time a timed bomb is matched/defused
-  const prevTbombDefuseRef = useRef(0);
-  useEffect(() => {
-    if (lastTbombDefuse > prevTbombDefuseRef.current) {
-      sfx.playTbombDefuse();
-      haptics.vibratePowerUp();
-    }
-    prevTbombDefuseRef.current = lastTbombDefuse; // also follows the drop to 0 on reset
-  }, [lastTbombDefuse]);
+  // If time runs out during a chain, the combo ends on screen after its last step.
+  const comboOver = useRef(null);
+  if (!chain.playing) comboOver.current = state.comboOver;
 
   // ── Score pop animation ───────────────────────────────────────────────────────
   const scorePop = useRef(new Animated.Value(1)).current;
   const prevScoreRef = useRef(0);
   useEffect(() => {
-    const s = scores[0];
+    const s = shownScore;
     if (s > prevScoreRef.current) {
       Animated.sequence([
         Animated.timing(scorePop, { toValue: 1.45, duration: 110, useNativeDriver: true }),
@@ -2236,7 +1658,7 @@ export default function GameScreen({ navigation, route }) {
       ]).start();
     }
     prevScoreRef.current = s;
-  }, [scores[0]]);
+  }, [shownScore]);
 
   // ── Animated score tick-up (#7) ───────────────────────────────────────────────
   // Displayed score ticks smoothly toward the real score rather than jumping.
@@ -2244,9 +1666,9 @@ export default function GameScreen({ navigation, route }) {
   const [displayedScore, setDisplayedScore]   = useState(0);
   const scoreTickRafRef   = useRef(null);
   useEffect(() => {
-    const target = scores[0];
+    const target = shownScore;
     const start  = displayedScoreRef.current;
-    if (target === start) return;
+    if (timedCombo || target === start) return; // PlayBoard counts for itself
     const diff     = target - start;
     const duration = Math.min(700, Math.max(180, Math.abs(diff) * 1.5));
     const startTime = Date.now();
@@ -2264,15 +1686,14 @@ export default function GameScreen({ navigation, route }) {
     if (scoreTickRafRef.current) cancelAnimationFrame(scoreTickRafRef.current);
     scoreTickRafRef.current = requestAnimationFrame(tick);
     return () => { if (scoreTickRafRef.current) cancelAnimationFrame(scoreTickRafRef.current); };
-  }, [scores[0]]);
+  }, [shownScore]);
   // ── Chain popup animation ─────────────────────────────────────────────────────
   const chainPopOpacity = useRef(new Animated.Value(0)).current;
   const chainPopScale   = useRef(new Animated.Value(0.5)).current;
   const [chainPopLabel, setChainPopLabel] = useState('');
   useEffect(() => {
-    if (!state.lastMatch || state.lastMatch.chains <= 1) return;
-    const n = state.lastMatch.chains;
-    setChainPopLabel(`CHAIN ×${n}!`);
+    if (timedCombo || !(lastMatch?.chains > 1)) return;
+    setChainPopLabel(`CHAIN ×${lastMatch.chains}!`);
     chainPopOpacity.setValue(0);
     chainPopScale.setValue(0.5);
     Animated.sequence([
@@ -2283,43 +1704,57 @@ export default function GameScreen({ navigation, route }) {
       Animated.delay(700),
       Animated.timing(chainPopOpacity, { toValue: 0, duration: 300, useNativeDriver: true }),
     ]).start();
-  }, [state.lastMatch]);
+  }, [lastMatch]);
 
   const p2Label = mode === 'ai' ? 'CPU' : 'P2';
 
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
     <View style={{ flex: 1,
-      backgroundColor: mode === 'mayhem' ? '#130808' : mode === 'relax' ? '#071518' : '#080815',
-      ...Platform.select({ web: {
-        background: mode === 'mayhem'
-          ? 'radial-gradient(ellipse at 50% 45%, #2A100A 0%, #130808 68%)'
-          : mode === 'relax'
-          ? 'radial-gradient(ellipse at 50% 45%, #0A2220 0%, #071518 68%)'
-          : 'radial-gradient(ellipse at 50% 45%, #14143A 0%, #080815 68%)',
-      }})
+      backgroundColor: '#080815',
+      ...Platform.select({ web: { background: 'radial-gradient(ellipse at 50% 45%, #14143A 0%, #080815 68%)' } }),
     }}>
 
-      {/* ── Timer vignette (TIME BLAST) — pulses faster as time runs out ─── */}
-      {mode === 'mayhem' && (
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, {
-            zIndex: 5,
-            opacity: vignetteAnim.interpolate({
-              inputRange: [0, 1],
-              outputRange: [
-                (state.timeLeft ?? 61) <= 10 ? 0.12 : (state.timeLeft ?? 61) <= 30 ? 0.04 : 0,
-                (state.timeLeft ?? 61) <= 10 ? 0.72 : (state.timeLeft ?? 61) <= 20 ? 0.52 : (state.timeLeft ?? 61) <= 30 ? 0.38 : 0.22,
-              ],
-            }),
-            ...Platform.select({ web: {
-              background: 'radial-gradient(ellipse at 50% 50%, transparent 28%, rgba(210,15,0,0.88) 100%)',
-            }}),
-          }]}
+      {timedCombo && (
+        <PlayBoard
+          width={winWidth}
+          height={winHeight}
+          insets={insets}
+          choices={choices}
+          mode={mode}
+          board={chain.board}
+          move={state.playback}
+          kind={chain.kind}
+          moveMs={chain.moveMs}
+          event={chain.event}
+          powerUps={shownPowerUps}
+          comboOver={comboOver.current}
+          score={shownScore}
+          timeLeft={timeLeft}
+          movesLeft={state.movesLeft}
+          frozen={freezeLeft}
+          double={multiplierLeft}
+          level={zenLevel}
+          levelPart={zenXP / zenXPRequired}
+          combo={shownCombo}
+          comboBar={comboBar}
+          playing={chain.playing}
+          disabled={gameOver || paused || !!showTutorial}
+          paused={paused}
+          gameOver={gameOver}
+          boom={state.boom}
+          tapToMove={tapToMove}
+          column={usedKeys ? selectedCol : null}
+          onColSlide={handleP1ColSlide}
+          onRowSlide={handleP1RowSlide}
+          onDragStart={finishChain}
+          onBack={requestLeave}
+          onRestart={restart}
+          onPause={() => { sfx.playClick(); dispatch({ type: 'TOGGLE_PAUSE' }); }}
         />
       )}
 
+      {!timedCombo && (
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={[
@@ -2343,28 +1778,6 @@ export default function GameScreen({ navigation, route }) {
               </View>
 
 
-              {(mode === 'solo-time' || mode === 'mayhem') && (
-                <View style={styles.scoreBlock}>
-                  <Text style={[styles.scoreLabel, freezeLeft > 0 && styles.freezeLabel]}>
-                    {freezeLeft > 0 ? '❄ FROZEN' : 'TIME'}
-                  </Text>
-                  <Text style={[
-                    styles.scoreVal,
-                    timeLeft <= 10 && styles.timeWarning,
-                    freezeLeft > 0 && styles.freezeVal,
-                  ]}>
-                    {formatTime(timeLeft)}
-                  </Text>
-                  {mode === 'mayhem' && multiplierLeft > 0 && (
-                    <View style={styles.multBarWrap}>
-                      <View style={styles.multBarOuter}>
-                        <View style={[styles.multBarInner, { width: `${(multiplierLeft / 8) * 100}%` }]} />
-                      </View>
-                      <Text style={styles.multBarLabel}>×2</Text>
-                    </View>
-                  )}
-                </View>
-              )}
             </>
           ) : (
             <>
@@ -2393,11 +1806,7 @@ export default function GameScreen({ navigation, route }) {
 
           {/* Reset button */}
           <TouchableOpacity
-            onPress={() => {
-              sfx.playClick();
-              if (mode === 'relax') AsyncStorage.removeItem(`savedRelaxGame_${ballCount}`).catch(() => {});
-              dispatch({ type: 'RESET' });
-            }}
+            onPress={restart}
             style={styles.headerBtn}
           >
             <Text style={styles.headerBtnTxt}>↺</Text>
@@ -2407,7 +1816,7 @@ export default function GameScreen({ navigation, route }) {
         {/* Ball-add timer indicator — thin line that fills up over
             BALL_ADD_INTERVAL ms, then resets when new balls drop in.
             Not shown in Zen Mode/Time Attack, which have no such timer. */}
-        {isSolo && !usesRelaxMechanics(mode) && (
+        {isSolo && (
           <View style={styles.ballAddTrack}>
             <Animated.View
               style={[
@@ -2418,30 +1827,12 @@ export default function GameScreen({ navigation, route }) {
           </View>
         )}
 
-        {mode === 'relax' && (
-          <View style={styles.zenProgressRow}>
-            <Text style={styles.zenLevelTxt}>LEVEL {zenLevel}</Text>
-            <View style={styles.zenBarTrack}>
-              <View style={[styles.zenBarFill, { width: `${Math.round((zenXP / zenXPRequired) * 100)}%` }]} />
-            </View>
-          </View>
-        )}
-
-        {/* Streak / combo indicator — shown when the player has a consecutive matching streak */}
-        {isSolo && (
-          <View style={styles.streakRow}>
-            <Text style={[styles.streakTxt, streakCombo < 2 && { opacity: 0 }]}>
-              🔥 ×{Math.max(streakCombo, 2)} STREAK
-            </Text>
-          </View>
-        )}
-
         {/* Boards */}
         {isSolo ? (
           <View style={styles.soloRow}>
             <BoardWithControls
               board={boards[0]}
-              label={mode === 'solo-time' ? 'TIME ATTACK' : mode === 'relax' ? 'RELAX' : mode === 'mayhem' ? 'TIME BLAST' : 'CHALLENGE'}
+              label="CHALLENGE"
               onColSlide={handleP1ColSlide}
               onRowSlide={handleP1RowSlide}
               onCenterTap={handleP1CenterTap}
@@ -2451,10 +1842,7 @@ export default function GameScreen({ navigation, route }) {
               boardPx={boardPx}
               tapToMove={tapToMove}
               lastMatch={lastMatch}
-              colWrap={usesRelaxMechanics(mode)}
-              powerUps={powerUps}
-              freezeActive={freezeLeft > 0}
-              lastBombBlast={lastBombBlast}
+              colWrap={false}
             />
           </View>
         ) : (
@@ -2494,9 +1882,10 @@ export default function GameScreen({ navigation, route }) {
         )}
 
       </ScrollView>
+      )}
 
       {/* Chain popup overlay — appears briefly above board on multi-chain matches */}
-      {isSolo && (
+      {isSolo && !timedCombo && (
         <Animated.View
           pointerEvents="none"
           style={[styles.chainPopOverlay, { opacity: chainPopOpacity }]}
@@ -2509,168 +1898,39 @@ export default function GameScreen({ navigation, route }) {
         </Animated.View>
       )}
 
-      {/* Mayhem danger border — full-screen pulsing red ring when a timed bomb is active */}
-      {mode === 'mayhem' && (
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, styles.dangerBorder, { opacity: dangerGlowAnim }]}
-        />
-      )}
-
-      {/* Pause overlay */}
       {paused && !gameOver && !showLeaveConfirm && (
-        <View style={styles.overlay}>
-          <Text style={styles.goTitle}>⏸  PAUSED</Text>
-
-          <TouchableOpacity style={styles.goBtn} onPress={() => { sfx.playClick(); dispatch({ type: 'TOGGLE_PAUSE' }); }}>
-            <Text style={styles.goBtnTxt}>▶  Resume</Text>
-          </TouchableOpacity>
-          {mode === 'relax' && (
-            <TouchableOpacity
-              style={[styles.goBtn, styles.goBtnEndSession]}
-              onPress={() => { sfx.playClick(); dispatch({ type: 'ZEN_END_SESSION' }); }}
-            >
-              <Text style={[styles.goBtnTxt, styles.goBtnTxtSecondary]}>⏹  End Session</Text>
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity
-            style={[styles.goBtn, styles.goBtnSecondary]}
-            onPress={handleConfirmLeave}
-          >
-            <Text style={[styles.goBtnTxt, styles.goBtnTxtSecondary]}>Main Menu</Text>
-          </TouchableOpacity>
-        </View>
+        <PauseScreen
+          onResume={() => dispatch({ type: 'TOGGLE_PAUSE' })}
+          onEnd={mode === 'relax' ? () => dispatch({ type: 'ZEN_END_SESSION' }) : null}
+          onMenu={handleConfirmLeave}
+        />
       )}
 
       {/* Leave-game confirmation (triggered by phone/browser back gesture) */}
       {showLeaveConfirm && (
-        <View style={styles.overlay}>
-          <Text style={styles.goTitle}>Leave Game?</Text>
-          <Text style={styles.leaveMsg}>
-            {mode === 'relax'
-              ? 'Your game is saved. You can resume it from the menu.'
-              : 'Your progress in this match will be lost.'}
-          </Text>
-
-          <TouchableOpacity style={styles.goBtn} onPress={handleConfirmLeave}>
-            <Text style={styles.goBtnTxt}>Leave to Menu</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.goBtn, styles.goBtnSecondary]} onPress={handleCancelLeave}>
-            <Text style={[styles.goBtnTxt, styles.goBtnTxtSecondary]}>Cancel</Text>
-          </TouchableOpacity>
-        </View>
+        <LeaveScreen saved={mode === 'relax' || (mode === 'daily' && state.day === dayOf())} onLeave={handleConfirmLeave} onStay={handleCancelLeave} />
       )}
 
-      {/* Game over overlay */}
-      {gameOver && (
-        <View style={styles.overlay}>
-          {isSolo ? (
-            <>
-              <Text style={styles.goTitle}>
-                {mode === 'relax'
-                ? '✅  SESSION ENDED'
-                : (mode === 'solo-time' || mode === 'mayhem')
-                ? (mayhemOverReason === 'bomb' ? '💀  BOMB EXPLODED!' : "⏰  TIME'S UP!")
-                : '🔒  STUCK!'}
-              </Text>
-
-              <View style={styles.goScores}>
-                <View style={styles.goScoreCol}>
-                  <Text style={styles.goScoreLabel}>SCORE</Text>
-                  <Text style={styles.goScoreVal}>{scores[0]}</Text>
-                </View>
-                <Text style={styles.goScoreSep}>—</Text>
-                <View style={styles.goScoreCol}>
-                  <Text style={[styles.goScoreLabel, isNewBest && styles.newBestLabel]}>
-                    {isNewBest ? '🏆 NEW BEST' : 'BEST'}
-                  </Text>
-                  <Text style={[styles.goScoreVal, isNewBest && styles.newBestVal]}>{bestScore}</Text>
-                </View>
-              </View>
-              {mode === 'relax' && zenLevel > 1 && (
-                <Text style={styles.zenLevelReached}>Level {zenLevel} reached</Text>
-              )}
-            </>
-          ) : (
-            <>
-              <Text style={styles.goTitle}>
-                {winner === 0 ? '🏆  P1 WINS' :
-                 winner === 1 ? (mode === 'ai' ? '🤖  CPU WINS' : '🏆  P2 WINS') :
-                 'DRAW'}
-              </Text>
-
-              <View style={styles.goScores}>
-                <View style={styles.goScoreCol}>
-                  <Text style={styles.goScoreLabel}>P1</Text>
-                  <Text style={styles.goScoreVal}>{scores[0]}</Text>
-                </View>
-                <Text style={styles.goScoreSep}>—</Text>
-                <View style={styles.goScoreCol}>
-                  <Text style={styles.goScoreLabel}>{p2Label}</Text>
-                  <Text style={styles.goScoreVal}>{scores[1]}</Text>
-                </View>
-              </View>
-            </>
-          )}
-
-          {/* Leaderboard name-entry: shown on qualifying score OR first-time player */}
-          {isSolo && showNameEntry && !lbSaved && (
-            <View style={styles.nameEntryBox}>
-              <Text style={styles.nameEntryTitle}>
-                {isNewBest ? '🏆 Enter your name' : '👤 Set your player name'}
-              </Text>
-              {!isNewBest && (
-                <Text style={styles.nameEntryHint}>Save your name for the leaderboard</Text>
-              )}
-              <TextInput
-                style={styles.nameEntryInput}
-                value={lbName}
-                onChangeText={setLbName}
-                placeholder="Your name"
-                placeholderTextColor="#444"
-                maxLength={20}
-                returnKeyType="done"
-                onSubmitEditing={saveToLeaderboard}
-                autoFocus
-              />
-              <TouchableOpacity style={styles.nameSaveBtn} onPress={saveToLeaderboard}>
-                <Text style={styles.nameSaveBtnTxt}>
-                  {isNewBest ? 'Save to Leaderboard' : 'Save Name'}
-                </Text>
-              </TouchableOpacity>
-              {lbSaveError && (
-                <Text style={styles.lbSaveErrorTxt}>{lbSaveError}</Text>
-              )}
-              <TouchableOpacity onPress={() => { sfx.playClick(); setShowNameEntry(false); }}>
-                <Text style={styles.nameSkipTxt}>Skip</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-          {isSolo && lbSaved && (
-            <Text style={styles.lbSavedTxt}>✓ Score saved to leaderboard!</Text>
-          )}
-
-          <TouchableOpacity style={styles.goBtn} onPress={() => { sfx.playClick(); dispatch({ type: 'RESET' }); }}>
-            <Text style={styles.goBtnTxt}>▶  Play Again</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.goBtn, styles.goBtnSecondary]}
-            onPress={() => { sfx.playClick(); navigation.navigate('Menu'); }}
-          >
-            <Text style={[styles.goBtnTxt, styles.goBtnTxtSecondary]}>Main Menu</Text>
-          </TouchableOpacity>
-        </View>
+      {shownGameOver && (
+        <GameOverScreen
+          title={isSolo ? { relax: 'Session ended', daily: 'Daily done', 'solo-normal': 'Stuck' }[mode] ?? "Time's up"
+            : winner == null ? 'Draw' : winner === 0 ? 'Player 1 wins' : mode === 'ai' ? 'Computer wins' : 'Player 2 wins'}
+          scores={scores}
+          best={!isSolo ? null : state.attempt > 1 ? state.best.score : bestScore}
+          isNewBest={state.attempt > 1 ? state.best.attempt === state.attempt : isNewBest}
+          note={mode === 'relax' && zenLevel > 1 ? `Level ${zenLevel} reached` : null}
+          colour={chain.event?.matches.at(-1)?.type}
+          daily={mode === 'daily' ? state : null}
+          name={isSolo && showNameEntry && !lbSaved ? { value: lbName, onChange: setLbName, onSave: saveToLeaderboard, error: lbSaveError, onSkip: () => setShowNameEntry(false) } : null}
+          saved={lbSaved}
+          onAgain={() => dispatch({ type: 'RESET', day: dayOf() })}
+          onMenu={() => navigation.navigate('Menu')}
+        />
       )}
 
-      {/* First-run tutorial — animated step-by-step */}
-      <TutorialModal
-        visible={showTutorial === true}
-        showDismiss
-        onClose={(dontShow) => {
-          if (dontShow) AsyncStorage.setItem('tutorialDismissed', 'true');
-          setShowTutorial(false);
-        }}
-      />
+      {showTutorial === true && (
+        <TutorialModal onClose={() => { AsyncStorage.setItem('tutorialDismissed', 'true').catch(() => {}); setShowTutorial(false); }} />
+      )}
     </View>
   );
 }
@@ -2699,36 +1959,6 @@ const styles = StyleSheet.create({
   scoreLabel:   { color: '#555', fontSize: 10, letterSpacing: 1 },
   scoreVal:     { color: '#FFF', fontSize: 24, fontWeight: 'bold' },
 
-  // 2× multiplier countdown bar (shown under TIME block in Mayhem)
-  // ── Zen Mode progress bar ──────────────────────────────────────────────────
-  zenProgressRow:  { flexDirection: 'column', paddingHorizontal: 12, paddingTop: 4, paddingBottom: 6, gap: 4, borderBottomWidth: 1, borderBottomColor: '#0D0D22' },
-  zenLevelTxt:     { color: '#2ED573', fontSize: 14, fontWeight: 'bold', letterSpacing: 1 },
-  zenBarTrack:     { width: '100%', height: 10, backgroundColor: '#1A1A38', borderRadius: 5, overflow: 'hidden' },
-  zenBarFill:      { height: '100%', backgroundColor: '#2ED573', borderRadius: 5 },
-  zenLevelReached: { color: '#2ED573', fontSize: 14, fontWeight: 'bold', textAlign: 'center', marginTop: 8, letterSpacing: 1 },
-  goBtnEndSession: { borderColor: '#FF6B35', borderWidth: 1.5, backgroundColor: 'transparent' },
-
-  multBarWrap: {
-    // Out of the layout flow, so the board doesn't jump when it appears
-    position: 'absolute', bottom: -6, alignSelf: 'center',
-    width: 64, height: 6,
-  },
-  multBarOuter: {
-    width: '100%', height: '100%', borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden',
-  },
-  multBarInner: {
-    position: 'absolute', left: 0, top: 0, bottom: 0,
-    backgroundColor: '#FFD700', borderRadius: 3,
-  },
-  multBarLabel: {
-    // Beside the bar: above it would cover the time
-    position: 'absolute', left: '100%', marginLeft: 5, top: -5,
-    fontSize: 13, lineHeight: 16, fontWeight: 'bold',
-    color: '#FFD700',
-    ...Platform.select({ web: { textShadow: '0 0 4px rgba(255,215,0,0.8)' } }),
-  },
-  timeWarning:  { color: '#FF4757' },
   vsText:       { color: '#333', fontSize: 14, fontWeight: 'bold' },
 
   // Ball-add timer indicator — thin transparent line below the header that
@@ -2763,10 +1993,6 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
   },
-  popupText_normal: {},
-  popupText_big4: { color: '#FFA500', fontSize: 22 },
-  popupText_big5: { color: '#FF4D6D', fontSize: 26 },
-  popupText_chain: { color: '#5FE0FF', fontSize: 24 },
   popupSubText: {
     fontWeight: 'bold',
     color: '#FFD700',
@@ -2777,10 +2003,6 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
   },
-  popupSubText_normal: {},
-  popupSubText_big4: { color: '#FFA500' },
-  popupSubText_big5: { color: '#FF4D6D' },
-  popupSubText_chain: { color: '#5FE0FF' },
 
   // Boards container
   boardsRow: { flexDirection: 'row', alignItems: 'flex-start' },
@@ -2876,45 +2098,6 @@ const styles = StyleSheet.create({
     borderColor: '#3A2000',
   },
 
-  // Row slide buttons
-  rowSlideRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 6,
-  },
-  rowSlideBtn: {
-    width: 36,
-    height: 32,
-    backgroundColor: '#1E3060',
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rowSlideBtnDim: { backgroundColor: '#0D0D1A' },
-  rowSlideTxt:    { color: '#6688CC', fontSize: 16, fontWeight: 'bold' },
-  rowSlideTxtDim: { color: '#2A2A44' },
-  matchLabel:     { color: '#5A3A00', fontSize: 9, letterSpacing: 1 },
-
-  // Keyboard hint
-  kbHint: {
-    color: '#2A2A44',
-    fontSize: 10,
-    letterSpacing: 0.5,
-    marginTop: 12,
-  },
-
-  // Game over overlay
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.92)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 100,
-  },
-  goTitle:      { color: '#FFD700', fontSize: 32, fontWeight: 'bold', letterSpacing: 2, marginBottom: 20 },
-  leaveMsg:     { color: '#999', fontSize: 14, textAlign: 'center', marginBottom: 28, marginTop: -8 },
-
   // Power-up overlay on balls (Mayhem mode)
   puOverlay: {
     position: 'absolute',
@@ -3007,13 +2190,6 @@ const styles = StyleSheet.create({
     }),
   },
 
-  // Full-screen pulsing red border rendered when a timed bomb is active (Mayhem)
-  dangerBorder: {
-    borderWidth: 6,
-    borderColor: '#FF2020',
-    zIndex: 50,
-  },
-
   // Glowing ice border around the board while a freeze power-up is active
   freezeBorder: {
     borderRadius: 6,
@@ -3038,23 +2214,6 @@ const styles = StyleSheet.create({
     }),
   },
 
-  // Streak/combo indicator row
-  streakRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 24,
-  },
-  streakTxt: {
-    color: '#FF9B2E',
-    fontSize: 13,
-    fontWeight: 'bold',
-    letterSpacing: 1.5,
-    ...Platform.select({
-      web: { textShadow: '0 0 10px rgba(255,155,46,0.7)' },
-    }),
-  },
-
   chainPopOverlay: {
     position: 'absolute',
     top: 0, left: 0, right: 0, bottom: 0,
@@ -3076,98 +2235,13 @@ const styles = StyleSheet.create({
     }),
   },
 
-  // Frozen-timer display in header
-  freezeLabel: { color: '#7DF9FF' },
-  freezeVal:   { color: '#7DF9FF' },
-  goScores:     { flexDirection: 'row', alignItems: 'center', marginBottom: 36 },
-  goScoreCol:   { alignItems: 'center', minWidth: 80 },
-  goScoreLabel: { color: '#666', fontSize: 12, letterSpacing: 1 },
-  goScoreVal:   { color: '#FFF', fontSize: 40, fontWeight: 'bold' },
-  goScoreSep:   { color: '#333', fontSize: 24, marginHorizontal: 16 },
-  newBestLabel: { color: '#FFD700' },
-  newBestVal:   { color: '#FFD700' },
-  goBtn: {
-    backgroundColor: '#1E90FF',
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 48,
-    marginBottom: 12,
-    minWidth: 220,
-    alignItems: 'center',
-  },
-  goBtnSecondary:    { backgroundColor: 'transparent', borderWidth: 1, borderColor: '#333' },
-  goBtnTxt:          { color: '#FFF', fontSize: 17, fontWeight: 'bold', letterSpacing: 1 },
-  goBtnTxtSecondary: { color: '#666' },
-
-  // Leaderboard name-entry (shown in game-over overlay)
-  nameEntryBox: {
-    backgroundColor: '#0D0D22',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#FFD700',
-    padding: 18,
-    marginBottom: 20,
-    width: '80%',
-    maxWidth: 320,
-    alignItems: 'center',
-  },
-  nameEntryTitle: {
-    color: '#FFD700',
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginBottom: 4,
-    letterSpacing: 1,
-  },
-  nameEntryHint: {
-    color: '#888',
-    fontSize: 12,
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  nameEntryInput: {
-    width: '100%',
-    backgroundColor: '#13132B',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#2A2A55',
-    color: '#FFF',
-    fontSize: 18,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  nameSaveBtn: {
-    backgroundColor: '#1E90FF',
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 24,
-    marginBottom: 10,
-    width: '100%',
-    alignItems: 'center',
-  },
-  nameSaveBtnTxt: {
-    color: '#FFF',
-    fontSize: 15,
-    fontWeight: 'bold',
-  },
-  nameSkipTxt: {
-    color: '#333',
-    fontSize: 13,
-    paddingVertical: 4,
-  },
-  lbSaveErrorTxt: {
-    color: '#FF6B6B',
-    fontSize: 12,
-    marginTop: 6,
-    textAlign: 'center',
-  },
-  lbSavedTxt: {
-    color: '#2ED573',
-    fontSize: 14,
-    fontWeight: 'bold',
-    marginBottom: 16,
-    letterSpacing: 0.5,
-  },
-
+  // Chosen by name: see `styles[...]`
+  popupText_normal: {},
+  popupText_big4: { color: '#FFA500', fontSize: 22 },
+  popupText_big5: { color: '#FF4D6D', fontSize: 26 },
+  popupText_chain: { color: '#5FE0FF', fontSize: 24 },
+  popupSubText_normal: {},
+  popupSubText_big4: { color: '#FFA500' },
+  popupSubText_big5: { color: '#FF4D6D' },
+  popupSubText_chain: { color: '#5FE0FF' },
 });

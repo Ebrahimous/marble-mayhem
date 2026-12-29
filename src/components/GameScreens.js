@@ -1,0 +1,151 @@
+/** GameScreens.js: what covers the board: paused, leaving and game over. */
+import React, { useState } from 'react';
+import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { shareText } from '../daily';
+import { INK, NOTE, PAPER, FLAT, WARN, DISPLAY, BODY, colourOf, mix } from '../look';
+import { pose, random } from '../board/roll';
+import { Button, Painting, click, words } from './ui';
+
+const number = n => n.toLocaleString('en-US');
+
+/** Paper over everything, so nobody studies the board with the clock stopped. One pool of colour. */
+function Cover({ colour, children }) {
+  const { width: W, height: H } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const r = Math.min(230, W * 0.52, H * 0.34);
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: PAPER }]} accessibilityViewIsModal>
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <Painting width={W} height={H} paint={g => g.paint(W / 2, H * 0.42, r, FLAT[colour], 2 + colour)} />
+      </View>
+      <ScrollView
+        showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.middle, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}
+      >
+        {children}
+      </ScrollView>
+    </View>
+  );
+}
+
+export const PauseScreen = ({ onResume, onEnd, onMenu }) => (
+  <Cover colour={1}>
+    <Text style={styles.paused} accessibilityRole="header">Paused</Text>
+    <View style={styles.buttons}>
+      <Button label="Resume" wide onPress={onResume} />
+      {onEnd && <Button label="End session" wide outline style={styles.onPool} onPress={onEnd} />}
+      <Button label="Main menu" wide outline style={styles.onPool} onPress={onMenu} />
+    </View>
+  </Cover>
+);
+
+export const LeaveScreen = ({ saved, onLeave, onStay }) => (
+  <Cover colour={3}>
+    <Text style={words.big} accessibilityRole="header">Leave?</Text>
+    <Text style={[words.body, styles.text]}>
+      {saved ? 'Your game is saved. You can go on with it from the menu.' : 'This game will be lost.'}
+    </Text>
+    <View style={styles.buttons}>
+      <Button label="Keep playing" wide onPress={onStay} />
+      <Button label="Main menu" wide outline style={styles.onPool} onPress={onLeave} />
+    </View>
+  </Cover>
+);
+
+/** The moves of the Daily Challenge: a marble for each match, a dot for a move without one. */
+function Trail({ trail }) {
+  const step = 27;
+  return (
+    <Painting
+      width={step * 10} height={step * 2 + 4} ground={PAPER} style={{ borderRadius: 16 }}
+      paint={(g) => {
+        const rand = random(3);
+        const at = trail.map((type, i) => ({ type, x: (i % 10 + 0.5) * step, y: (Math.floor(i / 10) + 0.5) * step + 1 }));
+        at.filter(q => !q.type).forEach(q => g.circle(q.x, q.y, 4, mix(PAPER, INK, 0.3)));
+        const list = at.filter(q => q.type).map(q => ({ ...q, r: 10.5, c: colourOf(q.type), m: pose(rand) }));
+        list.forEach(q => g.shadow(q.x, q.y, q.r));
+        g.marbles(list, PAPER);
+      }}
+    />
+  );
+}
+
+/** Gives the text to the phone's own share menu, or copies it. Returns what to tell the player. */
+async function share(text) {
+  if (navigator.share && navigator.maxTouchPoints > 0) {
+    try { await navigator.share({ text }); return ''; } catch (e) { if (e.name === 'AbortError') return ''; }
+  }
+  try { await navigator.clipboard.writeText(text); return 'Copied. Paste it anywhere.'; } catch { /* the older way */ }
+  const box = document.createElement('textarea');
+  box.value = text;
+  box.style.cssText = 'position:fixed;opacity:0;font-size:16px';
+  document.body.appendChild(box);
+  box.select();
+  const done = document.execCommand('copy');
+  box.remove();
+  return done ? 'Copied. Paste it anywhere.' : 'This browser does not allow copying.';
+}
+
+export function GameOverScreen({ title, scores, best, isNewBest, note, colour, daily, name, saved, onAgain, onMenu }) {
+  const [told, setTold] = useState('');
+  const again = daily?.attempt > 1; // then `best` is the best of the day
+  return (
+    <Cover colour={colour ? colourOf(colour) : 3}>
+      <Text style={[words.big, { textAlign: 'center' }]} accessibilityRole="header">{title}</Text>
+      <Text style={styles.score} adjustsFontSizeToFit numberOfLines={1}>{scores.map(number).join(' : ')}</Text>
+      {best != null && (
+        <Text style={words.body}>{isNewBest ? (again ? 'Your best today' : 'Your new best') : <>{again ? 'Best today' : 'Best score'} <Text style={{ fontWeight: '700' }}>{number(best)}</Text></>}</Text>
+      )}
+      {note && <Text style={words.strong}>{note}</Text>}
+
+      {daily && (
+        <View style={styles.daily}>
+          <Trail trail={daily.trail} />
+          <Text style={[words.body, { marginTop: 10, minHeight: 23 }]} aria-live="polite">{told || 'New marbles tomorrow.'}</Text>
+        </View>
+      )}
+
+      {name && (
+        <View style={styles.name}>
+          <Text style={words.strong}>Your name for the leaderboard</Text>
+          <TextInput
+            style={styles.input} value={name.value} onChangeText={name.onChange} placeholder="Name" placeholderTextColor={NOTE}
+            accessibilityLabel="Your name for the leaderboard" maxLength={20} returnKeyType="done" onSubmitEditing={name.onSave} autoFocus
+          />
+          {name.error && <Text style={[words.body, { color: WARN, textAlign: 'center' }]}>{name.error}</Text>}
+          <Button label="Save score" wide onPress={name.onSave} />
+          <TouchableOpacity style={styles.skip} onPress={click(name.onSkip)} accessibilityRole="button">
+            <Text style={words.strong}>Skip</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+      {saved && <Text style={[words.strong, { marginTop: 14 }]}>Your score is on the leaderboard.</Text>}
+
+      {!name && (
+        <View style={styles.buttons}>
+          {daily && <Button label={daily.best.attempt === daily.attempt ? 'Share result' : 'Share best'} wide onPress={async () => setTold(await share(shareText({ day: daily.day, ...daily.best }, window.location.origin)))} />}
+          {onAgain && <Button label="Play again" wide onPress={onAgain} />}
+          <Button label="Main menu" wide outline style={styles.onPool} onPress={onMenu} />
+        </View>
+      )}
+    </Cover>
+  );
+}
+
+const styles = StyleSheet.create({
+  middle: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  paused: { fontFamily: DISPLAY, fontSize: 47, lineHeight: 56, color: INK },
+  score: { fontFamily: DISPLAY, fontSize: 'min(64px, 15vw)', lineHeight: 76, color: INK, textAlign: 'center' },
+  text: { maxWidth: 300, textAlign: 'center', marginTop: 6 },
+  buttons: { gap: 12, marginTop: 28 },
+  onPool: { backgroundColor: PAPER },
+  daily: { marginTop: 16, alignItems: 'center' },
+  name: { marginTop: 22, width: 280, alignItems: 'center', gap: 10 },
+  input: {
+    width: '100%', height: 48, borderRadius: 24, borderWidth: 2, borderColor: INK, backgroundColor: PAPER, paddingHorizontal: 18,
+    fontFamily: BODY, fontSize: 17, color: INK, textAlign: 'center',
+  },
+  skip: { minHeight: 44, minWidth: 100, alignItems: 'center', justifyContent: 'center' },
+});

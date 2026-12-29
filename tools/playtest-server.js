@@ -1,5 +1,6 @@
 // Serves dist/ for play-testing. Build first: npx expo export --platform web
-//   node tools/playtest-server.js [folder] [port]
+//   node tools/playtest-server.js [folder] [port] [address]
+// Only this computer can open it, unless you give this computer's Wi-Fi address.
 // Safe by design: the page can only talk to this server, so test games never
 // reach the online leaderboard. It also adds window.__game() for testers.
 const http = require('http');
@@ -8,7 +9,8 @@ const path = require('path');
 
 const root = path.resolve(process.argv[2] || path.join(__dirname, '..', 'dist'));
 const port = Number(process.argv[3] || 8770);
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png' };
+const address = process.argv[4] || '127.0.0.1';
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2' };
 const csp = "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'self'";
 
 // Finds the running game's reducer inside React: { state, dispatch } or null.
@@ -44,4 +46,4 @@ http.createServer((req, res) => {
     'Content-Security-Policy': csp, 'Cache-Control': 'no-store',
   });
   res.end(body);
-}).listen(port, '127.0.0.1', () => console.log(`Play-test copy: http://localhost:${port}`));
+}).listen(port, address, () => console.log(`Play-test copy: http://${address === '127.0.0.1' ? 'localhost' : address}:${port}`));
