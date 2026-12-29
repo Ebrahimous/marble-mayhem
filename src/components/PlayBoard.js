@@ -220,7 +220,7 @@ export default function PlayBoard({
   useLayoutEffect(() => {
     const now = performance.now();
     scene.current.stopped = paused || gameOver;
-    const edges = scene.current.show({ board, move, kind, ms: moveMs, event: event && { ...event, gives: mode === 'mayhem' } }, now);
+    const edges = scene.current.show({ board, move, kind, ms: moveMs, event }, now);
     scene.current.setPowerUps(powerUps, now);
     if (frozen) scene.current.ticking = false;
     scene.current.setFrozen(frozen > 0, now);
@@ -293,9 +293,8 @@ export default function PlayBoard({
   // ── The line of words under the board ──────────────────────────────────────
   const [note, setNote] = useState(null); // a burst or the end of a combo, for a moment
   useEffect(() => {
-    const paid = event?.matches.filter(m => m.burst).reduce((sum, m) => sum + m.pay, 0);
-    if (!paid) { setNote(null); return undefined; }
-    const on = setTimeout(() => setNote(`Burst! +${number(paid)}`), 200);
+    if (!event?.burst) { setNote(null); return undefined; }
+    const on = setTimeout(() => setNote('Burst!'), 200);
     const off = setTimeout(() => setNote(null), 1400);
     return () => { clearTimeout(on); clearTimeout(off); };
   }, [event]);

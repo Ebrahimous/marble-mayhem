@@ -8,7 +8,7 @@
  */
 import { COLS, ROWS, MAIN_ROW } from '../constants';
 import { BURST_EVERY } from '../combo';
-import { SLIDE_MS, POP_MS } from '../playback';
+import { SLIDE_MS, POP_MS, DROP_STEP } from '../playback';
 import { colourOf } from '../look';
 import { roll, unroll, pose, random, RADIUS } from './roll';
 
@@ -41,6 +41,7 @@ export class Scene {
 
   reset() {
     this.balls = new Map();
+    this.started = false;                // the first board stands still at once
     this.pops = [];
     this.drag = null;
     this.move = null;
@@ -56,7 +57,7 @@ export class Scene {
 
   clearCombo() {
     this.run = [];                       // matches since the last burst
-    this.burst = null;                   // the last burst: { t, c, k, run, pay, wild }
+    this.burst = null;                   // the last burst: { t, c, k, run, pay }
     this.over = 0;                       // when the combo ended
   }
 
@@ -125,24 +126,28 @@ export class Scene {
   place(board, kind, ms, event, now) {
     const seen = new Set();
     const entering = {};                 // new marbles in one column come in one behind the other
-    const known = this.balls.size > 0;
+    const sideOf = (ball, row) => ((ball.spawnSide ? ball.spawnSide === 'bottom' : row > MAIN_ROW) ? 1 : -1);
     let same = 0;
+    let drops = false;                   // the new board after a burst
     board.forEach((cells, row) => cells.forEach((ball, col) => {
       if (!ball) return;
       seen.add(ball.id);
       if (this.balls.has(ball.id)) { same++; return; }
-      const side = row > MAIN_ROW ? 1 : -1;
+      if (ball.drop) drops = true;
+      const side = sideOf(ball, row);
       entering[side + col * 10] = (entering[side + col * 10] ?? 0) + 1;
     }));
-    if (known && same === 0) { // a new game
+    if (seen.size && same === 0 && !drops) { // a new game
       this.balls.clear();
       this.pops = [];
       this.splashes = [];
       this.effects = [];
       this.shake = null;
       this.clearCombo();
+      this.started = false;
     }
-    const first = this.balls.size === 0;
+    const first = !this.started;
+    if (seen.size) this.started = true;
 
     this.balls.forEach((b, id) => {
       if (seen.has(id)) return;
@@ -165,11 +170,13 @@ export class Scene {
       if (!ball) return;
       let b = this.balls.get(ball.id);
       if (!b) {
-        const side = row > MAIN_ROW ? 1 : -1;
+        const side = sideOf(ball, row);
+        // Column after column, unless the player is already making the next move.
+        const t = now + (ball.drop && kind === 'fall' ? ms * DROP_STEP * col : 0);
         const from = side * Math.max(entering[side + col * 10], side > 0 ? ROWS - row : row + 1);
-        b = { id: ball.id, type: ball.type, c: colourOf(ball.type), row, col, x: 0, y: first ? 0 : from, t: now, ms: first ? 0 : ms, ease: kind, m: pose(this.rand), u: 0, enters: first ? 0 : now + ms };
+        b = { id: ball.id, type: ball.type, c: colourOf(ball.type), row, col, x: 0, y: first ? 0 : from, t, ms: first ? 0 : ms, ease: kind, m: pose(this.rand), u: 0, isNew: !first, enters: first ? 0 : t + ms };
         this.balls.set(ball.id, b);
-        if (!first) { this.stir(now + ms); this.edges.add(side > 0 ? 'bottom' : 'top'); }
+        if (!first) { this.stir(t + ms); this.edges.add(side > 0 ? 'bottom' : 'top'); }
       } else {
         let dx = col - b.col;
         let dy = row - b.row;
@@ -200,22 +207,18 @@ export class Scene {
   /** Which marbles are power-ups: { id: { type, timer } }. */
   setPowerUps(powerUps, now) {
     this.ticking = false;
-    const { burst } = this;
     this.balls.forEach((b) => {
       const pu = powerUps?.[b.id];
       const u = b.wild ? MARK.wild : MARK[pu?.type] ?? 0;
       b.n = pu?.timer ?? 0;
       if (u === MARK.tbomb && b.n > 0 && b.n < 4) this.ticking = true;
+      const isNew = b.isNew;
+      b.isNew = false;
+      if (isNew && u) { b.u = u; return; } // it falls in as one
       if (u === b.u) return;
       b.was = b.u;
       b.u = u;
       b.turn = now;
-      // The wild marble a burst gives away flies to its place first.
-      if (u === MARK.wild && burst && !burst.wild && !this.run.length && burst.gives && now - burst.t < 900) {
-        burst.wild = b.id;
-        burst.flies = Math.max(now, burst.t + 280);
-        b.turn = burst.flies + 420;
-      }
       this.stir(b.turn + 350);
     });
   }
@@ -229,7 +232,7 @@ export class Scene {
       this.before = this.colour;
       this.colour = match.c;
       if (m.burst) {
-        this.burst = { ...match, run: this.run, gives: event.gives };
+        this.burst = { ...match, run: this.run };
         this.run = [];
         this.shake = { t: now, by: 5 };
       }

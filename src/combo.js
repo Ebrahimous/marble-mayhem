@@ -8,11 +8,15 @@
  * paid into the score by a burst, by the end of the combo or by the end of the
  * game, so they are never lost.
  *
+ * A burst also clears the whole board: every marble pays, and a new board falls
+ * in (see resolveMatchesRelax). x2 does not double what a burst pays.
+ *
  * The numbers here are first guesses, to be tuned by playing.
  */
 
 export const BURST_EVERY = 8;   // a burst at combo 8, 16, 24...
-export const BURST_BONUS = 300; // points for each burst
+export const BURST_BONUS = 100; // points for each burst, on top of the marbles it clears
+export const BURST_POWER_UP = 50; // a power-up it clears; an ordinary marble pays the usual 10
 const STEP_BONUS = 0.25;        // extra score per combo step...
 const MAX_BONUS  = 1;           // ...up to double
 
@@ -40,7 +44,7 @@ export function scoreCombo(steps, combo, bank, double) {
     bank += Math.round(points * comboBonus(combo));
     const burst = step.kind === 'match' && combo % BURST_EVERY === 0 ? combo / BURST_EVERY : 0;
     if (burst) {
-      points += bank + BURST_BONUS;
+      points += bank + BURST_BONUS + (step.swept ?? 0);
       bank = 0;
       bursts += 1;
     }

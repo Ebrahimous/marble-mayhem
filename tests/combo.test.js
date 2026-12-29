@@ -5,7 +5,7 @@ const path = require('node:path');
 const { current, seeded, withSeed } = require('./load');
 
 const game = current();
-const { scoreCombo, BURST_EVERY, BURST_BONUS } = require(path.join(__dirname, '../src/combo.js'));
+const { scoreCombo, BURST_EVERY, BURST_BONUS, BURST_POWER_UP } = require(path.join(__dirname, '../src/combo.js'));
 const TYPES = ['freeze', 'bomb', 'tbomb', 'lightning', 'multiplier', 'colorbomb', 'wild'];
 const match = (points = 30) => ({ kind: 'match', points });
 const MAIN_ROW = 4;
@@ -29,6 +29,33 @@ test('a burst pays the bank and the bonus, and the combo goes on', () => {
   assert.equal(at8.gain, 100 + at7.bank + 100 + BURST_BONUS);
   const at16 = scoreCombo(Array(BURST_EVERY).fill(match(100)), at8.combo, 0, 1);
   assert.equal(at16.steps.at(-1).burst, 2);
+});
+
+test('a burst clears the board: 10 for a marble, 50 for a power-up, and an earned reward stays', () => {
+  const { engine } = game;
+  for (let seed = 1; seed <= 200; seed++) {
+    withSeed(seed, () => {
+      const board = engine.createFullBoard();
+      const size = 3 + (seed % 3);
+      board[MAIN_ROW].forEach((ball, col) => { ball.type = col < size ? 'red' : 'blue'; });
+      if (size === 3) board[MAIN_ROW][4].type = 'green';
+      const powerUps = {
+        [board[0][0].id]: { type: 'bomb' }, [board[8][4].id]: { type: 'tbomb', timer: 3 }, [board[4][1].id]: { type: 'freeze' },
+      };
+      const { steps, powerUps: left, board: after } = engine.resolveMatchesRelax(board, powerUps, true, 1);
+      const [step] = steps;
+      const prize = size > 3 ? 1 : 0;
+      assert.equal(steps.length, 1);
+      assert.equal(step.cleared.length, 45 - prize);
+      assert.equal(step.swept, (45 - size - 2) * 10 + 2 * BURST_POWER_UP);
+      assert.deepEqual(step.effects.map(e => e.type), ['freeze'], 'only the matched one goes off');
+      assert.deepEqual(Object.keys(left), prize ? [String(step.made)] : []);
+      assert.ok(after.flat().every(ball => ball && (ball.drop || ball.id === step.made)));
+      assert.equal(engine.findMatch(after[MAIN_ROW]), null);
+    });
+  }
+  const swept = scoreCombo([{ ...match(30), swept: 420 }], BURST_EVERY - 1, 75, 1);
+  assert.equal(swept.gain, 30 + 75 + 30 + BURST_BONUS + 420);
 });
 
 test('the x2 power-up doubles match points and extras, not the burst bonus', () => {

@@ -114,7 +114,7 @@ One word for players: **Combo**. Never "Chain" or "Streak". The rules and the nu
 | First match | `Combo` |
 | 2 and up | `Combo 5` |
 | Last two steps before a burst | `Combo 6, 2 to go`, `Combo 7, 1 to go` |
-| Burst, from 200 to 1400 ms, or until the next match | `Burst! +551` (bank and bonus together) |
+| Burst, from 200 to 1400 ms, or until the next match | `Burst!` (the row shows what it paid) |
 | Combo over, 1200 ms, no bar | `Combo 5  +161` (nothing after a combo of 1) |
 
 **Steps. Both looks hold; nothing shrinks while the combo lives.**
@@ -151,11 +151,11 @@ Drop sizes are for `p` = 71 and scale with `p`.
 - **Wild marbles:** the flash, drops, small marbles and the resting marble use the matched colour, never white or many colours. The size counts the wilds.
 - **Falling marbles:** exactly the same effects at any step. The label and pops follow `k`. A new match stops the older row effect; only one shows at a time. The buzz is by size, instead of today's double pulse for a chain.
 - **Relax:** the same, without x2.
-- **When it is also the burst (8th, 16th match): the burst wins.** Kept: the large `+60` or `+100` and the pop from the middle out. Skipped: the row flash or wave, the drops or small marbles, the bigger resting marble and its buzz. The burst's own colour, shake and buzz `[40, 40, 60, 40, 140]` play once. A 3 as the burst shows `Combo 8`.
+- **When it is also the burst (8th, 16th match): the burst wins.** Kept: the large `+60` or `+100` and the pop from the middle out. Skipped: the row flash or wave, the drops or small marbles, the bigger resting marble and its buzz. The burst's own colour, shake and buzz `[40, 40, 60, 40, 140]` play once. The label is the payout.
 - **Strength:** a 5 lasts 620 ms in one band of the screen, with 16 drops. The burst lasts up to 900 ms over the whole screen, with about 60, a shake and a new ground.
 - **Reduced motion:** all five pop together. The flash (4) or the full-width 1.7 `p` band (5) fades in over 150 ms and out at the times above, without moving. The label appears at full size. No drops or small marbles. The bigger resting marble simply appears. The buzz has its own setting and stays.
 
-**The burst.** 0 = the pop of the last match. All of it is over by 900 ms, and it is behind the board marbles. The only thing that passes over them is the small wild marble.
+**The burst.** 0 = the pop of the last match. All of it is over by 900 ms, and it is behind the board marbles.
 
 | Time | Spill | The big one |
 |---|---|---|
@@ -166,11 +166,12 @@ Drop sizes are for `p` = 71 and scale with `p`.
 | 300-700 ms | The score counts up and swells 18% once | The same. Score and time are ink with a 7 px ground-colour outline until the new marble is behind them. |
 | 380-760 ms | | A new marble drops in from above, one 10 px bounce |
 
-**The wild marble** (not in Relax, which gets points only).
+**The board during a burst.** The burst clears every marble and a new board falls in. The rules are in `src/combo.js`: 10 points for a marble, 50 for a power-up, plus 100.
 
-- 280 ms: a small wild marble, 36% size, leaves the burst (row centre, or the foot of the big marble). It follows its target marble by id, not by cell, in a low arc, and lands at 700 ms.
-- 700-980 ms: the target shrinks to 0 in 80 ms, returns as a wild at 112% in 120 ms, and settles in 80 ms. An ink ring, 3 px, opens behind it and fades in 350 ms.
-- The rule applies at once; only the drawing is late. If the marble is matched first, skip the drawing.
+- The marbles pop outward from the middle of the match, 40 ms a cell. Power-ups that were not matched do not go off.
+- The whole payout, `+836`, stands over the empty board from 110 to 850 ms: 1.5 `p` high, ink with a 3 px white edge.
+- The new marbles drop in from the top as full columns, 420 `k` ms each, every column 8% of that after the one to its left. All have landed about 0.9 s after the pop. A swipe before that starts at once.
+- A bomb, lightning or colour bomb earned by the same match stays in its cell. In TIME BLAST one of the new marbles is wild.
 
 **Combo 9 to 16.** The steps start again from the smallest size, but the ground keeps a tint of the burst's colour: 28% in Spill, 45% in The big one. So a second round never looks like the start. The count goes on: `Combo 9`. The next burst changes the tint.
 
@@ -186,14 +187,14 @@ A combo of 1 ends with the same movement, without words. After a burst with no n
 
 **Never block.** These effects run on their own clock. A swipe during a burst starts at once. A new match during a burst starts step 1 on the new ground.
 
-**Reduced motion.** Each new size and colour cross-fades in 150 ms where it stands. No flying marbles, drops, wave, bounce, breathing, turning, swelling score or shake. Spill's burst: full colour for 500 ms, then a fade to the new ground. The big one's burst: a cross-fade to the new marble and ground. The wild marble changes in place. The bar still drains, because it is information.
+**Reduced motion.** Each new size and colour cross-fades in 150 ms where it stands. No flying marbles, drops, wave, bounce, breathing, turning, swelling score or shake. Spill's burst: full colour for 500 ms, then a fade to the new ground. The big one's burst: a cross-fade to the new marble and ground. The bar still drains, because it is information.
 
 **Sound, for phase 5.**
 
 - Step: one short glass "tock", one note higher at each step.
 - Match of 4: the tock with a second note above it. Match of 5: five quick tocks from the middle out, then one longer ring.
 - Near the burst: the same tock with a soft held note under it for the last two steps, stopping when the combo ends.
-- Burst: a deep, soft pop, then a quick shower of small glass clicks, and one bright note when the wild marble lands.
+- Burst: a deep, soft pop, then a quick shower of small glass clicks, and one bright note when the new board lands.
 - End: two or three quick clicks going up into the score, never a falling sound.
 
 ## 7. Power-ups
@@ -251,7 +252,7 @@ Times come from `src/playback.js`; do not add others to the playback of falling 
 | Match of 3 | small | `+30` for the first match, then `Combo 2`, `Combo 3` | none |
 | Match of 4 | medium: row flash (section 6) | `+60` | none |
 | Match of 5 | large, about half a burst: row wave (section 6) | `+100` | none |
-| Burst | peak, the biggest moment in the game | `Combo 8`, or `+60`, `+100` | 5 px |
+| Burst | peak, the biggest moment in the game | the whole payout | 5 px |
 | Bomb | large: the drops or small marbles of a match of 5, from the bomb, without the wave | | 6 px |
 | Lightning, colour bomb | medium: section 7 | | none |
 | Timed bomb goes off | large: section 7. It costs 10 seconds and the unpaid combo points, not the game | | 8 px |

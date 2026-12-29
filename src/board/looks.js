@@ -50,22 +50,6 @@ function board(g, L, S, now, ground, o, shrink) {
   g.marbles(list, ground, L.p, o.help);
 }
 
-/** The small wild marble that flies from a burst to its place. */
-function flyingWild(g, L, S, now, ground, o, x0, y0) {
-  const { burst } = S;
-  if (S.still || !burst?.wild) return;
-  const a = now - burst.flies;
-  const b = S.balls.get(burst.wild);
-  if (a < 0 || a > 420 || !b) return;
-  const [ox, oy] = S.offset(b, now);
-  const u = smooth(a / 420);
-  const x = x0 + (L.x + (b.col + ox + 0.5) * L.p - x0) * u;
-  const y = y0 + (L.y + (b.row + oy + 0.5) * L.p - y0) * u - Math.sin(u * Math.PI) * L.p * 0.5;
-  const r = L.p * RADIUS * 0.36;
-  g.shadow(x, y, r);
-  g.marbles([{ x, y, r, c: 0, u: 7, v: STYLE[o.style], m: roll(REST, u * 3, u * 2) }], ground);
-}
-
 // ── One match ────────────────────────────────────────────────────────────────
 
 /** Behind the row: a 4 flashes all of it, a 5 sends a wave to both edges. */
@@ -133,6 +117,15 @@ export function rowLabel(L, S, now) {
   const e = S.last;
   if (!e || S.over) return null;
   const a = now - e.t;
+  if (e.burst) { // what it paid, over the empty board
+    const v = (a - 110) / 180;
+    if (v <= 0 || a >= 850) return null;
+    return {
+      text: `+${(e.points + e.pay).toLocaleString('en-US')}`, x: L.x + COLS / 2 * L.p, y: L.mid,
+      size: L.p * 1.5, room: COLS * L.p - 20, outline: true,
+      scale: S.still ? 1 : (0.5 + 0.5 * out3(v) + 0.12 * Math.sin(clamp(v) * Math.PI)) * (1 - smooth((a - 720) / 130)),
+    };
+  }
   const hot = e.size > 3;
   const from = e.size >= 5 ? 50 * e.k : 0;
   if (a <= from || a >= (POP_MS + 190) * e.k) return null;
@@ -232,7 +225,6 @@ function spill(g, L, S, now, o) {
   board(g, L, S, now, ground, o, true);
   over(g, L, S, now);
   flyingDouble(g, L, S, now, ground, STYLE[o.style], { x: (W - Math.min(W, 450)) / 2 + 50, y: L.top + 24 });
-  flyingWild(g, L, S, now, ground, o, W / 2, mid);
   if (o.clock) icyClock(g, S, now, o.clock);
 }
 
@@ -409,7 +401,6 @@ function big(g, L, S, now, o) {
     list.forEach(q => g.circle(q.x, q.y, q.r + 1.5, WHITE));
     g.marbles(list, ground);
   }
-  flyingWild(g, L, S, now, ground, o, cx, head);
   if (o.clock) icyClock(g, S, now, o.clock);
 }
 

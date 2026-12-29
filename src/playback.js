@@ -5,11 +5,15 @@
  * what is drawn, and when, on the way there.
  */
 
+import { MAIN_ROW } from './constants';
+
 // A swipe's own match pops the moment the swipe is home: any wait feels like lag.
 export const SLIDE_MS = 100; // a swipe of a whole cell; less if the finger did part of it
 const PAUSE_MS = 70;         // still moment before each pop that falling marbles make
 export const POP_MS = 90;           // matched marbles pop, gaps stay open
 const FALL_MS  = 220;        // marbles drop into the gaps
+const DROP_MS  = 420;        // a whole new board drops in after a burst...
+export const DROP_STEP = 0.08; // ...each column this part of that time after the one before it
 const LAND_MS  = 90;         // landing, before the next step begins
 
 /**
@@ -25,11 +29,11 @@ function reach(effect, { row, col }) {
 
 /**
  * When everything in a step happens, in ms after its pop.
- *   waits   : { ballId: ms } for each marble that a power-up cleared
+ *   waits   : { ballId: ms } for each marble that a power-up or a burst cleared
  *   effects : the step's effects, each with `at` and the cells it cleared
  *   length  : until the last marble has popped
  */
-export function ripple({ cleared, effects = [] }) {
+export function ripple({ cleared, effects = [], match }) {
   const waits = {};
   const timed = [];
   const start = ball => (ball.by >= 0 ? timed[ball.by].at + reach(effects[ball.by], ball) : 0);
@@ -39,6 +43,8 @@ export function ripple({ cleared, effects = [] }) {
     timed.push({ ...effect, at: Math.min(320, source ? start(source) : 0), cells: [] });
   });
   cleared.forEach((ball) => {
+    // A burst runs out from the middle of its match.
+    if (ball.by === -2) waits[ball.id] = 40 * Math.hypot(ball.row - MAIN_ROW, ball.col + 0.5 - match.middle);
     if (!(ball.by >= 0)) return;
     waits[ball.id] = Math.min(400, start(ball));
     timed[ball.by].cells.push({ row: ball.row, col: ball.col, at: waits[ball.id] });
@@ -73,8 +79,9 @@ export function buildFrames({ slid, steps }, left = 1) {
     frames.push({ at, moveMs: FALL_MS * k, board: gaps, event: { ...step, n, k }, shown: n + 1 });
     at += ripple(step).length * k;
     const last = n === steps.length - 1;
-    frames.push({ at, moveMs: FALL_MS * k, board: last ? null : step.board, event: null, shown: n + 1 });
-    at += (FALL_MS + LAND_MS) * k;
+    const fall = step.burst ? DROP_MS : FALL_MS;
+    frames.push({ at, moveMs: fall * k, board: last ? null : step.board, event: null, shown: n + 1 });
+    at += (fall * (step.burst ? 1 + 4 * DROP_STEP : 1) + LAND_MS) * k;
     board = step.board;
   });
   frames.push({ at, moveMs: SLIDE_MS, board: null, event: null, shown: steps.length });

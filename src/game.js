@@ -31,7 +31,7 @@ import {
   getAIMove,
 } from './engine';
 
-import { scoreCombo } from './combo';
+import { BURST_EVERY, scoreCombo } from './combo';
 
 // ── Power-ups of TIME BLAST ───────────────────────────────────────────────────
 
@@ -154,7 +154,7 @@ function endCombo(state) {
 }
 
 /**
- * The reward for a burst: one ordinary marble becomes wild. Never in the match
+ * The reward for a burst: one marble of the new board is wild. Never in the match
  * row, where it could finish a match that nobody made.
  */
 function addWild(board, powerUps) {
@@ -186,7 +186,7 @@ function applySlide(state, playerIdx, slidedBoard) {
   // of the usual gravity + main-row top-up.
   const mayhem = state.mode === 'mayhem';
   const { board: settled, cleared, chains, rawScore, sizes, steps: matchSteps = [], powerUps: left } =
-    usesRelaxMechanics(state.mode) ? resolveMatchesRelax(slidedBoard, state.powerUps, mayhem) : settleBoard(slidedBoard);
+    usesRelaxMechanics(state.mode) ? resolveMatchesRelax(slidedBoard, state.powerUps, mayhem, BURST_EVERY - (combos[playerIdx] % BURST_EVERY)) : settleBoard(slidedBoard);
   boards[playerIdx] = settled;
 
   // The full-board modes score with a timed combo instead, once power-ups have

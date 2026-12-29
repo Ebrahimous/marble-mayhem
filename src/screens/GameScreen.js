@@ -1631,6 +1631,7 @@ export default function GameScreen({ navigation, route }) {
     if (!step) return;
     sfx.playMatch(step.count, step.n);
     const went = new Set(step.effects.map(effect => effect.type));
+    if (step.burst) sfx.playBurst();
     if (went.has('bomb')) sfx.playBomb();
     if (went.has('lightning')) sfx.playLightning();
     if (went.has('colorbomb')) sfx.playColourBomb();

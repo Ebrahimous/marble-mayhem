@@ -29,6 +29,7 @@
  */
 
 import { COLS, ROWS, MAIN_ROW, DEFAULT_BALL_TYPES, MATCH_MIN, SCORE_PER_BALL, MATCH_SIZE_BONUS } from './constants';
+import { BURST_POWER_UP } from './combo';
 
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
@@ -386,17 +387,21 @@ export function findMatch(row) {
  * powerUps: { ballId: { type, timer, targetColor } }. A power-up goes off when
  * its marble is cleared, by a match or by another power-up.
  * earn: a run of 4 leaves a bomb or lightning behind, a run of 5 a colour bomb.
+ * toBurst: how many matches from now the combo bursts. That match clears the
+ *   whole board, except a reward it has just earned. Power-ups it did not reach
+ *   do not go off: they pay instead. The new board never starts with a match.
  *
  * Returns { board, cleared, chains, rawScore, sizes, powerUps, steps }: one
  * makeStep() entry per round, which also has
  *   match    : { type, size, middle } (middle in cells from the left)
  *   effects  : [{ type, row, col, target }] power-ups that went off, in order;
  *              each cleared marble has `by`, the place in this list of the one
- *              that hit it, or -1 if it was part of the match
+ *              that hit it, -1 if it was part of the match, -2 if the burst took it
+ *   swept    : points for the marbles the burst took
  *   made     : id of the marble that became a power-up, or null
  *   powerUps : the power-ups on the board after this round
  */
-export function resolveMatchesRelax(board, powerUps = {}, earn = false) {
+export function resolveMatchesRelax(board, powerUps = {}, earn = false, toBurst = Infinity) {
   let current = cloneBoard(board);
   let left = powerUps;
   let totalCleared = 0;
@@ -442,26 +447,43 @@ export function resolveMatchesRelax(board, powerUps = {}, earn = false) {
       }
     }
 
+    let swept = 0;
+    const bursts = steps.length + 1 === toBurst;
+    if (bursts) {
+      before.forEach(cells => cells.forEach((ball) => {
+        if (ball === prize || by.has(ball.id)) return;
+        by.set(ball.id, -2);
+        swept += left[ball.id] ? BURST_POWER_UP : SCORE_PER_BALL;
+      }));
+      left = {};
+    }
+
     if (prize) {
       left[prize.id] = size > MATCH_MIN + 1
         ? { type: 'colorbomb', timer: null, targetColor: type }
         : { type: Math.random() < 0.5 ? 'bomb' : 'lightning', timer: null };
     }
 
-    current = applyGravity(before.map(cells => cells.map(ball => (by.has(ball.id) ? null : ball))));
-    for (let c = 0; c < COLS; c++) {
-      for (let r = 0; r < ROWS; r++) {
-        if (!current[r][c]) current[r][c] = { ...makeBall(), spawnSide: r > MAIN_ROW ? 'bottom' : 'top' };
+    const hits = [...by.values()].filter(source => source >= 0).length;
+    if (bursts) {
+      const fresh = ball => (ball === prize && ball ? ball : { ...makeBall(), spawnSide: 'top', drop: true });
+      current = before.map(cells => cells.map(fresh));
+      while (findMatch(current[MAIN_ROW])) current[MAIN_ROW] = before[MAIN_ROW].map(fresh);
+    } else {
+      current = applyGravity(before.map(cells => cells.map(ball => (by.has(ball.id) ? null : ball))));
+      for (let c = 0; c < COLS; c++) {
+        for (let r = 0; r < ROWS; r++) {
+          if (!current[r][c]) current[r][c] = { ...makeBall(), spawnSide: r > MAIN_ROW ? 'bottom' : 'top' };
+        }
       }
     }
 
-    const matched = size - (prize ? 1 : 0);
-    const points = size * SCORE_PER_BALL + (MATCH_SIZE_BONUS[size] ?? 0) + (by.size - matched) * SCORE_PER_BALL;
+    const points = size * SCORE_PER_BALL + (MATCH_SIZE_BONUS[size] ?? 0) + hits * SCORE_PER_BALL;
     totalCleared += by.size + (prize ? 1 : 0);
     rawScore += points;
     sizes.push(size);
     const step = makeStep('match', before, current, points, {
-      sizes: [size], match: { type, size, middle: from + size / 2 }, effects, made: prize?.id ?? null, powerUps: left,
+      sizes: [size], match: { type, size, middle: from + size / 2 }, effects, made: prize?.id ?? null, powerUps: left, swept,
     });
     step.cleared.forEach((ball) => { ball.by = by.get(ball.id); });
     steps.push(step);

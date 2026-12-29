@@ -230,6 +230,13 @@ export function playColourBomb() {
     ping(f, { dur: 0.22, gain: 0.13, delay: i * 0.035, harmonics: [1, 2] }));
 }
 
+/** A burst: a deep soft pop, a shower of small glass clicks, then one bright note as the new board lands. */
+export function playBurst() {
+  ping(98, { dur: 0.5, gain: 0.3, harmonics: [1, 2] });
+  for (let i = 0; i < 14; i++) ping(1500 + (i * 733) % 1900, { dur: 0.09, gain: 0.07, delay: 0.05 + i * 0.022, harmonics: [1, 2.76] });
+  [784, 1175, 1568].forEach((f, i) => ping(f, { dur: 0.7, gain: 0.12, delay: 0.85 + i * 0.03, harmonics: [1, 2] }));
+}
+
 /** The same bright note twice, the second one higher: x2. */
 export function playDouble() {
   [988, 1976].forEach((f, i) => ping(f, { dur: 0.35, gain: 0.16, delay: i * 0.11, harmonics: [1, 2, 3] }));
