@@ -29,19 +29,22 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 
 - `src/engine.js`: board rules (slides, matches, refills, AI). No React. `resolveMatchesRelax` plays the full-board modes round by round, with the power-ups inside it: each goes off with its own match.
 - `src/game.js`: game state (`gameReducer`, `applySlide`). No React.
+- `src/daily.js`, `src/random.js`: the Daily Challenge: its seeded marbles, saving and the text to share. Its moves are in `game.js`; everything random in the rules must use `rand()`, or players get different boards.
 - `src/combo.js`: the timed combo: what it pays, when it bursts, how long it waits. Tune its numbers there.
 - `src/playback.js`: timing for playing a chain back step by step. The reducer's result is already final; this only affects drawing.
 - `src/look.js`: colours, fonts and the layout of the new design; `docs/art/style-guide.md` explains them.
 - `src/settings.js`: the saved choices: board look (Spill or The big one), power-up style, stronger shapes.
-- `src/board/`: the marbles of RELAX, TIME BLAST and TIME ATTACK, on one WebGL canvas. `scene.js` knows where every marble is, `looks.js` draws the two looks, `effects.js` draws what each power-up does, `painter.js` and `marbleShader.js` put them on the canvas.
+- `src/board/`: the marbles of RELAX, TIME BLAST, Daily and TIME ATTACK, on one WebGL canvas. `scene.js` knows where every marble is, `looks.js` draws the two looks, `effects.js` draws what each power-up does, `painter.js` and `marbleShader.js` put them on the canvas.
 - `src/components/PlayBoard.js`: that canvas with the score, buttons and touch controls.
-- `src/screens/GameScreen.js`: the game screen, timers, keyboard, chain playback (`useChainPlayback`) and pop-ups. The old board (`BoardWithControls`, `useBallAnimations`) is only for the hidden modes.
-- `src/screens/MenuScreen.js`, `LeaderboardScreen.js`: menu and leaderboard.
-- `src/components/TutorialModal.js`: "How to Play".
-- `src/firebase.js`: leaderboard storage (Firestore). Its rules live in the Firebase console, not in this repo.
+- `src/screens/GameScreen.js`: the game screen, timers, keyboard and saving. `src/useChainPlayback.js` plays a move step by step; `src/components/GameScreens.js` is pause, leave and game over. The old board (`BoardWithControls`, `useBallAnimations`) is only for the hidden modes.
+- `src/screens/MenuScreen.js`, `SettingsScreen.js`, `LeaderboardScreen.js`: the other screens, made of the parts in `src/components/ui.js`. `src/board/still.js` draws their marbles.
+- `src/components/TutorialModal.js`, `src/lessons.js`: "How to play"; a board plays each lesson with the real rules.
+- `src/sounds.js`: every sound, all through one volume and limiter.
+- `tools/icon/make.js`: draws the app icons.
+- `src/firebase.js`: leaderboard storage (Firestore). Raise `SEASON` when the scoring changes: it starts an empty board. Its rules live in the Firebase console, not in this repo.
 - `public/sw.js`: service worker. It caches the manifest and game code but never the HTML page, so the game does not open offline yet.
 
-Mode names in code: TIME BLAST = `mayhem`, RELAX = `relax`, TIME ATTACK = `solo-time` (not in the menu at the moment).
+Mode names in code: TIME BLAST = `mayhem`, RELAX = `relax`, TIME ATTACK = `solo-time` (not in the menu at the moment), Daily = `daily`.
 VS Computer and 2 Players are hidden by `SHOW_MULTIPLAYER_MODES` in `MenuScreen.js`.
 
 In `scene.js` a marble has a cell and one offset from it. Swipes, falls and fingers must all go through that offset, or marbles visibly jump; `tests/scene.test.js` checks this.
@@ -55,7 +58,5 @@ Bugs 1-6 and 10-20 are fixed and were play-tested on 2026-12-28 on a local build
 Older items:
 
 1. Bug 7: leaderboard accepts fake scores (rules change in the Firebase console).
-2. Bug 8: tutorial leaves out the timed bomb and colour bomb, and describes x2 wrongly.
-3. Bug 9: "teal" marble looks grey, leaderboard difficulty is not remembered, move sound plays on blocked moves (hidden multiplayer modes only).
-4. Expo 54 is paired with React Native 0.76.5, an older version than it expects. The web build works; fix before any phone app.
-5. Make the game open offline: `public/sw.js` must save the HTML page, icons and first-visit game code, and store only successful responses.
+2. Expo 54 is paired with React Native 0.76.5, an older version than it expects. The web build works; fix before any phone app.
+3. Make the game open offline: `public/sw.js` must save the HTML page, icons and first-visit game code, and store only successful responses.

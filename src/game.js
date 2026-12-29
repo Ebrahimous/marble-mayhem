@@ -363,6 +363,7 @@ export function gameReducer(state, action) {
 }
 
 function reduce(state, action) {
+  setBallTypes(state.ballCount === 6 ? BALL_TYPES_6 : BALL_TYPES_5); // another game may have run meanwhile
   if (state.gameOver && action.type !== 'RESET' && action.type !== 'CLEAR_MESSAGE') {
     return state;
   }

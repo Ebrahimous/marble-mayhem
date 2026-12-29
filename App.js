@@ -8,6 +8,8 @@ import { StatusBar } from 'expo-status-bar';
 import MenuScreen from './src/screens/MenuScreen';
 import GameScreen from './src/screens/GameScreen';
 import LeaderboardScreen from './src/screens/LeaderboardScreen';
+import SettingsScreen from './src/screens/SettingsScreen';
+import { PAPER } from './src/look';
 
 const Stack = createNativeStackNavigator();
 
@@ -34,27 +36,23 @@ function useMobileWebSetup() {
     };
 
     setMeta('viewport', 'width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover');
-    setMeta('theme-color', '#0F0F1A');
+    setMeta('theme-color', PAPER);
     setMeta('apple-mobile-web-app-capable', 'yes');
-    setMeta('apple-mobile-web-app-status-bar-style', 'black-translucent');
+    setMeta('apple-mobile-web-app-status-bar-style', 'default');
     setMeta('mobile-web-app-capable', 'yes');
 
-    // Tell the browser this page is intentionally dark-themed. Without this,
-    // some Android Chrome builds apply their own "force dark" colour
-    // transform to pages it thinks are light-themed, which dims/desaturates
-    // our bright marble colours (e.g. red/blue/green render as muted
-    // navy/maroon/dark-green). Declaring `color-scheme: dark` opts the page
-    // out of that automatic recolouring so our palette renders as authored.
-    setMeta('color-scheme', 'dark');
-    setMeta('supported-color-schemes', 'dark');
+    // The page is light on purpose. "only" keeps Android Chrome from darkening it
+    // by itself, which would change the marble colours.
+    setMeta('color-scheme', 'only light');
 
     const style = document.createElement('style');
     style.textContent = `
       @font-face { font-family: Dela; src: url(/fonts/dela.woff2) format('woff2'); font-display: swap; }
       @font-face { font-family: Familjen; src: url(/fonts/familjen.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
-      :root { color-scheme: dark; }
+      :root { color-scheme: only light; }
       html, body, #root { height: 100%; overscroll-behavior: none; }
       body {
+        background: ${PAPER};
         touch-action: pan-x pan-y;
         -webkit-user-select: none;
         user-select: none;
@@ -63,7 +61,7 @@ function useMobileWebSetup() {
       }
     `;
     document.head.appendChild(style);
-    document.fonts?.load('20px Dela'); // before a game needs it
+    document.fonts?.load('20px Dela'); // before the first screen needs it
 
     // PWA: link manifest + register service worker.
     // Injected here instead of in index.html because Expo generates the HTML
@@ -91,15 +89,16 @@ export default function App() {
 
   return (
     <SafeAreaProvider>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
       <NavigationContainer>
         <Stack.Navigator
           initialRouteName="Menu"
-          screenOptions={{ headerShown: false, animation: 'fade' }}
+          screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: PAPER } }}
         >
           <Stack.Screen name="Menu" component={MenuScreen} />
           <Stack.Screen name="Game" component={GameScreen} />
           <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
+          <Stack.Screen name="Settings" component={SettingsScreen} />
         </Stack.Navigator>
       </NavigationContainer>
     </SafeAreaProvider>

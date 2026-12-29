@@ -1,5 +1,5 @@
 /**
- * PlayBoard.js: the board of the full-board modes (RELAX and TIME BLAST), with
+ * PlayBoard.js: the board of the full-board modes (RELAX, TIME BLAST, Daily), with
  * the score above it and the buttons under it. One canvas shows the marbles and
  * every effect; the words are real text on top of it.
  *
@@ -12,12 +12,14 @@ import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from
 import { COLS, ROWS, MAIN_ROW } from '../constants';
 import { BURST_EVERY } from '../combo';
 import { BOOM_COST } from '../game';
+import { DAILY_MOVES } from '../daily';
 import { INK, WARN, FROZEN, TRACK, DISPLAY, BODY, grid } from '../look';
 import { createPainter } from '../board/painter';
 import { Scene } from '../board/scene';
 import { drawLook, rowLabel, costLabel, bigText, GROUND, STYLE } from '../board/looks';
 import * as sfx from '../sounds';
 import Icon from './Icon';
+import { outline, placeWords, widthOf } from './words';
 
 const TAP_THRESHOLD = 10; // px: a press that moves less is a tap
 const DRAG_START = 6;     // px before a drag picks its direction
@@ -27,20 +29,6 @@ const clock = (sec) => { const s = Math.max(0, sec ?? 0); return `${Math.floor(s
 function lessMotion() {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 }
-
-let measure = null;
-/** Width of a text in the display font, in px. */
-function widthOf(text, size) {
-  measure = measure ?? document.createElement('canvas').getContext('2d');
-  measure.font = `400 ${size}px ${DISPLAY}`;
-  return measure.measureText(text).width;
-}
-
-/** An outline that every browser can draw. */
-const outline = (colour, px) => Array.from({ length: 16 }, (_, i) => {
-  const a = i / 8 * Math.PI;
-  return `${(Math.cos(a) * px).toFixed(1)}px ${(Math.sin(a) * px).toFixed(1)}px 0 ${colour}`;
-}).join(',');
 
 /**
  * Counts up to the score instead of jumping. `pay` changes when a burst or the
@@ -83,7 +71,7 @@ const RoundButton = ({ icon, label, onPress, disabled }) => (
 export default function PlayBoard({
   width, height, insets, choices, mode,
   board, move, kind, moveMs, event, powerUps, comboOver,
-  score, timeLeft, frozen, double, level, levelPart,
+  score, timeLeft, movesLeft, frozen, double, level, levelPart,
   combo, comboBar, playing,
   disabled, paused, gameOver, boom, tapToMove, column,
   onColSlide, onRowSlide, onCenterTap, onDragStart, onBack, onRestart, onPause,
@@ -91,6 +79,7 @@ export default function PlayBoard({
   const L = useMemo(() => grid(width, height, insets.top, insets.bottom), [width, height, insets.top, insets.bottom]);
   const look = choices.boardLook;
   const relax = mode === 'relax';
+  const daily = mode === 'daily';
   const still = useMemo(lessMotion, []);
   const scene = useRef(null);
   if (!scene.current) scene.current = new Scene(still);
@@ -103,9 +92,9 @@ export default function PlayBoard({
   const painter = useRef(null);
   const view = useRef({});
   const icy = frozen > 0;
-  const warn = !relax && !icy && timeLeft <= 10;
+  const warn = !relax && !daily && !icy && timeLeft <= 10;
   view.current = {
-    L, look, frozen, column, warn, ring: relax ? levelPart : timeLeft / 60,
+    L, look, frozen, column, warn, ring: relax ? levelPart : daily ? movesLeft / DAILY_MOVES : timeLeft / 60,
     style: choices.powerStyle, help: choices.strongShapes === 'true', score: number(score),
     time: relax ? '' : clock(timeLeft),
   };
@@ -115,7 +104,7 @@ export default function PlayBoard({
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block';
     host.current.appendChild(canvas);
-    const g = createPainter(canvas, mode === 'mayhem' ? STYLE[choices.powerStyle] ?? 1 : null);
+    const g = createPainter(canvas, mode === 'mayhem' || daily ? STYLE[choices.powerStyle] ?? 1 : null);
     painter.current = g;
     let frame = 0;
     let last = 0;
@@ -161,18 +150,7 @@ export default function PlayBoard({
         });
         g.end();
       }
-      const word = label.current;
-      if (word) {
-        const w = rowLabel(v.L, S, now);
-        word.style.visibility = w ? 'visible' : 'hidden';
-        if (w) {
-          if (word.textContent !== w.text) word.textContent = w.text;
-          const size = Math.min(w.size, w.size * w.room / widthOf(w.text, w.size));
-          word.style.fontSize = `${size}px`;
-          word.style.textShadow = w.outline ? outline('#FFFFFF', 3) : 'none';
-          word.style.transform = `translate(${w.x}px, ${w.y}px) translate(-50%, -50%) scale(${w.scale})`;
-        }
-      }
+      if (label.current) placeWords(label.current, rowLabel(v.L, S, now));
       if (cost.current) {
         const c = costLabel(v.L, S, now);
         const { style } = cost.current;
@@ -325,7 +303,7 @@ export default function PlayBoard({
   // ── Score and time ─────────────────────────────────────────────────────────
   const side = Math.max(0, (width - 450) / 2);
   const headSize = Math.min(40, (L.head - L.top) / 2);
-  const timeWords = frozen > 0 ? `Frozen ${frozen}` : 'Time left';
+  const timeWords = frozen > 0 ? `Frozen ${frozen}` : daily ? 'Moves left' : 'Time left';
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: GROUND[look], overflow: 'hidden' }]}>
@@ -345,7 +323,7 @@ export default function PlayBoard({
               </>
             ) : (
               <>
-                <Text style={[styles.figures, (warn || icy) && { color: icy ? FROZEN : WARN }]}>{clock(timeLeft)}</Text>
+                <Text style={[styles.figures, (warn || icy) && { color: icy ? FROZEN : WARN }]}>{daily ? movesLeft : clock(timeLeft)}</Text>
                 <Text style={[styles.small, icy && { color: FROZEN }]}>{timeWords}</Text>
               </>
             )}
@@ -357,7 +335,7 @@ export default function PlayBoard({
             <Score value={score} pay={pay} still={still} style={[styles.onMarble, { fontSize: headSize, lineHeight: headSize * 1.4 }]} />
           </View>
           <Text style={[styles.onMarble, styles.underScore, warn && [styles.lastSeconds, L.H < 700 && { fontSize: 18, lineHeight: 20 }], icy && { color: FROZEN }]}>
-            {relax ? `Level ${level}` : `${clock(timeLeft)} ${frozen > 0 ? 'frozen' : 'left'}`}
+            {relax ? `Level ${level}` : daily ? `${movesLeft} moves left` : `${clock(timeLeft)} ${frozen > 0 ? 'frozen' : 'left'}`}
           </Text>
         </View>
       )}
@@ -377,11 +355,11 @@ export default function PlayBoard({
       <View onMouseDown={e => e.preventDefault()} style={[styles.bar, { top: L.buttons, left: side + 8, right: side + 8 }]}>
         <View style={styles.barSide}>
           <RoundButton icon="back" label="Back to menu" onPress={onBack} />
-          <RoundButton icon="restart" label="Restart" onPress={onRestart} />
+          {onRestart && <RoundButton icon="restart" label="Restart" onPress={onRestart} />}
         </View>
         <View style={styles.status} pointerEvents="none">
           <Text style={[styles.statusWords, low && { fontSize: 16 }]} numberOfLines={1}>{words}</Text>
-          <View style={[styles.comboTrack, { width: barWidth, opacity: combo > 0 ? 1 : 0 }]}>
+          <View style={[styles.comboTrack, { width: barWidth, opacity: combo > 0 && !daily ? 1 : 0 }]}>
             <Animated.View style={[styles.comboFill, {
               transform: [{ translateX: playing ? 0 : comboBar.interpolate({ inputRange: [0, 1], outputRange: [-barWidth, 0] }) }],
             }]} />

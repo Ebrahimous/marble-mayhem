@@ -23,7 +23,7 @@ const EASE = {
 };
 export { POP_MS };
 const TURN_MS = 280;                     // a marble turning into a power-up
-const MARK = { lightning: 1, freeze: 2, bomb: 3, tbomb: 4, multiplier: 5, colorbomb: 6, wild: 7 };
+export const MARK = { lightning: 1, freeze: 2, bomb: 3, tbomb: 4, multiplier: 5, colorbomb: 6, wild: 7 };
 export const SPLASH_MS = 620;            // the longest effect of a single match
 export const EFFECT_MS = 900;            // the longest effect of a power-up
 const MADE_MS = 200;                     // a marble that becomes a power-up comes back when the points have faded

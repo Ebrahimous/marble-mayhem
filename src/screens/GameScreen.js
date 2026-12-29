@@ -10,8 +10,7 @@ import React, {
   useReducer, useEffect, useMemo, useRef, useCallback, useState,
 } from 'react';
 import {
-  View, Text, TouchableOpacity, Animated, Easing,
-  StyleSheet, PanResponder, ScrollView, useWindowDimensions, Platform, Modal, TextInput,
+  View, Text, TouchableOpacity, Animated, Easing, StyleSheet, PanResponder, ScrollView, useWindowDimensions, Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -27,12 +26,15 @@ import {
   createInitialState, gameReducer, usesRelaxMechanics, zenXPForLevel,
 } from '../game';
 import { comboWindow } from '../combo';
+import { DAILY_KEY, dailySave } from '../daily';
 import { useChoices } from '../settings';
-import { buildFrames, stepEvent, SLIDE_MS } from '../playback';
+import { SLIDE_MS } from '../playback';
+import { useChainPlayback } from '../useChainPlayback';
 
 import BallView from '../components/BallView';
 import PlayBoard from '../components/PlayBoard';
 import TutorialModal from '../components/TutorialModal';
+import { GameOverScreen, LeaveScreen, PauseScreen } from '../components/GameScreens';
 import * as sfx from '../sounds';
 import * as haptics from '../haptics';
 import { scoreQualifies, saveScore } from '../firebase';
@@ -54,81 +56,6 @@ const RECOVER_EASING = Easing.out(Easing.back(1.6));
 
 
 // ── Chain playback ────────────────────────────────────────────────────────────
-
-const CATCH_UP_DURATION = 90; // ms — glide to the final board when a drag cuts playback short
-/**
- * Plays a move's steps back in order. The game state is already final, so this
- * only chooses what to draw. finish() jumps to the end, so a new swipe never
- * has to wait for a chain.
- */
-function useChainPlayback(playback, liveBoard) {
-  const left = useRef(1); // how much of the cell the newest swipe still has to slide
-  const frames = useMemo(() => (playback ? buildFrames(playback, left.current) : []).map(frame => (
-    frame.event ? { ...frame, event: stepEvent([frame.event], frame.event.n) } : frame
-  )), [playback]);
-  const [pos, setPos] = useState({ playback: null, index: 0, cutShort: false });
-  const [cutEvent, setCutEvent] = useState(null); // the steps skipped by finish()
-  const timer = useRef(null);
-
-  const last = frames.length - 1;
-  const here = pos.playback === playback ? pos : { index: 0, cutShort: false };
-  const playing = here.index < last;
-  const frame = frames[here.index];
-  const shown = frame && !here.cutShort ? frame.shown : Infinity;
-
-  const now = useRef({});
-  now.current = { playback, last, playing, shown };
-
-  useEffect(() => {
-    if (last < 0) return undefined;
-    const start = Date.now();
-    const next = (index) => {
-      if (index > last) return;
-      timer.current = setTimeout(() => {
-        setPos({ playback, index, cutShort: false });
-        next(index + 1);
-      }, frames[index].at - (Date.now() - start));
-    };
-    next(1);
-    return () => clearTimeout(timer.current);
-  }, [frames]);
-
-  /** Call before a move. toGo: the part of the cell the finger has not covered. */
-  const finish = useCallback((toGo = 1) => {
-    left.current = toGo;
-    const { playback: pb, last: end, playing: busy, shown: done } = now.current;
-    if (!busy) return;
-    now.current.playing = false;
-    clearTimeout(timer.current);
-    const skipped = pb.steps.slice(done);
-    if (skipped.length) setCutEvent(stepEvent(skipped, done));
-    setPos({ playback: pb, index: end, cutShort: true });
-  }, []);
-
-  // The newest step to have popped, whether played or skipped over. Ids only go
-  // up, so an old step is never picked again and celebrated a second time.
-  const newest = useRef(null);
-  const popped = here.cutShort ? [] : frames.slice(0, here.index + 1).map(f => f.event);
-  [cutEvent, ...popped].forEach((e) => {
-    if (e && e.id > (newest.current?.id ?? 0)) newest.current = e;
-  });
-
-  const steps = playback?.steps ?? [];
-  const waiting = steps.slice(shown); // steps not popped yet
-
-  return {
-    board: frame?.board ?? liveBoard,
-    kind: here.cutShort ? 'catch' : here.index === 0 ? 'slide' : 'fall',
-    moveMs: here.cutShort ? CATCH_UP_DURATION : frame?.moveMs ?? SLIDE_MS,
-    pending: waiting.reduce((sum, step) => sum + step.points, 0),
-    waitingFor: type => waiting.some(step => step.effects.some(effect => effect.type === type)),
-    powerUps: shown > 0 ? steps.slice(0, shown).at(-1)?.powerUps : playback?.powerUps, // while playing
-    event: newest.current,
-    combo: shown > 0 ? steps.slice(0, shown).at(-1)?.combo : playback?.combo, // while playing
-    playing,
-    finish,
-  };
-}
 
 /**
  * Keeps the time a combo has left. It runs only once the last marble has landed
@@ -1239,11 +1166,11 @@ export default function GameScreen({ navigation, route }) {
   const mode        = route?.params?.mode ?? 'ai';
   const ballCount    = route?.params?.ballCount ?? 5;
   const aiDifficulty = route?.params?.aiDifficulty ?? DEFAULT_AI_DIFFICULTY;
-  const resumeData   = route?.params?.resumeData ?? null;
+  const resumeData   = route?.params?.resumeData ?? null; // see createInitialState
   const insets = useSafeAreaInsets();
   const choices = useChoices();
   const timedCombo = usesRelaxMechanics(mode); // the full-board modes, drawn by PlayBoard
-  const isSolo  = mode === 'solo-time' || mode === 'solo-normal' || mode === 'relax' || mode === 'mayhem';
+  const isSolo  = mode === 'solo-normal' || timedCombo;
 
   // Recompute board sizing whenever the viewport changes (resize/orientation).
   // Solo modes render a single board, so it can use nearly the full width.
@@ -1337,13 +1264,11 @@ export default function GameScreen({ navigation, route }) {
   }, []);
 
   const handleCancelLeave = useCallback(() => {
-    sfx.playClick();
     setShowLeaveConfirm(false);
     dispatch({ type: 'SET_PAUSED', value: pausedBeforeConfirmRef.current });
   }, []);
 
   const handleConfirmLeave = useCallback(() => {
-    sfx.playClick();
     setShowLeaveConfirm(false);
     // Persist RELAX state so the player can resume from the menu
     if (mode === 'relax' && !stateRef.current.gameOver) {
@@ -1489,6 +1414,11 @@ export default function GameScreen({ navigation, route }) {
     AsyncStorage.setItem(`savedRelaxGame_${ballCount}`, JSON.stringify(saveData)).catch(() => {});
   }, [mode, state.boards[0], state.scores[0], state.comboBank, state.zenLevel, state.gameOver]);
 
+  // The Daily Challenge is saved from its first look on: there is one try a day.
+  useEffect(() => {
+    if (mode === 'daily') AsyncStorage.setItem(DAILY_KEY, JSON.stringify(dailySave(state))).catch(() => {});
+  }, [mode, state.boards[0], state.movesLeft]);
+
   // Clear save when the session is intentionally ended (End Session / time's up)
   useEffect(() => {
     if (mode === 'relax' && state.gameOver) {
@@ -1555,7 +1485,10 @@ export default function GameScreen({ navigation, route }) {
   }, []); // register once; stateRef always has current state
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
+  // The old boards have empty cells: a column whose end cell is taken cannot move.
+  const canSlide = (player, col, dir) => timedCombo || !stateRef.current.boards[player][dir === 'up' ? 0 : ROWS - 1][col];
   const handleP1ColSlide = useCallback((col, dir, toGo) => {
+    if (!canSlide(0, col, dir)) return;
     sfx.playMove();
     finishChain(toGo);
     dispatch({ type: 'COL_SLIDE', player: 0, col, dir });
@@ -1566,6 +1499,7 @@ export default function GameScreen({ navigation, route }) {
     dispatch({ type: 'ROW_SLIDE', player: 0, dir });
   }, []);
   const handleP2ColSlide = useCallback((col, dir) => {
+    if (!canSlide(1, col, dir)) return;
     sfx.playMove();
     dispatch({ type: 'COL_SLIDE', player: 1, col, dir });
   }, []);
@@ -1574,6 +1508,7 @@ export default function GameScreen({ navigation, route }) {
     dispatch({ type: 'ROW_SLIDE', player: 1, dir });
   }, []);
   const handleP1CenterTap = useCallback(() => {
+    if (timedCombo) return; // a full board has no room for new marbles
     sfx.playMove();
     finishChain();
     dispatch({ type: 'SPAWN_WAVE', player: 0 });
@@ -1650,25 +1585,19 @@ export default function GameScreen({ navigation, route }) {
     haptics.vibrateGameOver();
   }, [state.boom]);
 
-  // Show name-entry when:
-  //   a) player just beat their best AND qualifies for leaderboard, OR
-  //   b) player has never set a name (first game — prompt so future runs are pre-filled).
+  // Ask for a name after a new best that belongs on the leaderboard.
   useEffect(() => {
-    if (!state.gameOver || !isSolo || mode === 'relax') return;
+    if (!state.gameOver || mode !== 'mayhem') return;
     const score = state.scores[0];
-    // First-time player: prompt regardless of score
-    if (!lbName) {
-      setShowNameEntry(true);
-      return;
-    }
     if (!isNewBest || score <= 0) return;
     scoreQualifies(`${mode}-${ballCount}`, score)
       .then(qualifies => { if (qualifies) setShowNameEntry(true); })
       .catch(() => { setShowNameEntry(true); });
-  }, [state.gameOver]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [state.gameOver, isNewBest]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const opened = useRef(state.gameOver); // a finished Daily Challenge, looked at again
   useEffect(() => {
-    if (!shownGameOver) return;
+    if (!shownGameOver || opened.current) return;
     haptics.vibrateGameOver();
     if (isSolo) {
       sfx.playRoundEnd();
@@ -1691,7 +1620,7 @@ export default function GameScreen({ navigation, route }) {
   const shownCombo = (chain.playing ? chain.combo : state.combos[0]) ?? 0;
   const comboBar = useComboTimer({
     match: state.lastMatch?.id,
-    active: timedCombo && state.combos[0] > 0 && !chain.playing,
+    active: timedCombo && mode !== 'daily' && state.combos[0] > 0 && !chain.playing,
     stopped: paused || gameOver || showTutorial !== false,
     windowMs: comboWindow(mode),
     onEnd: match => dispatch({ type: 'COMBO_END', match }),
@@ -1786,6 +1715,7 @@ export default function GameScreen({ navigation, route }) {
           comboOver={comboOver.current}
           score={shownScore}
           timeLeft={timeLeft}
+          movesLeft={state.movesLeft}
           frozen={freezeLeft}
           double={multiplierLeft}
           level={zenLevel}
@@ -1804,7 +1734,7 @@ export default function GameScreen({ navigation, route }) {
           onCenterTap={handleP1CenterTap}
           onDragStart={finishChain}
           onBack={requestLeave}
-          onRestart={restart}
+          onRestart={mode === 'daily' ? null : restart}
           onPause={() => { sfx.playClick(); dispatch({ type: 'TOGGLE_PAUSE' }); }}
         />
       )}
@@ -1953,160 +1883,37 @@ export default function GameScreen({ navigation, route }) {
         </Animated.View>
       )}
 
-      {/* Pause overlay */}
       {paused && !gameOver && !showLeaveConfirm && (
-        <View style={styles.overlay}>
-          <Text style={styles.goTitle}>⏸  PAUSED</Text>
-
-          <TouchableOpacity style={styles.goBtn} onPress={() => { sfx.playClick(); dispatch({ type: 'TOGGLE_PAUSE' }); }}>
-            <Text style={styles.goBtnTxt}>▶  Resume</Text>
-          </TouchableOpacity>
-          {mode === 'relax' && (
-            <TouchableOpacity
-              style={[styles.goBtn, styles.goBtnEndSession]}
-              onPress={() => { sfx.playClick(); dispatch({ type: 'ZEN_END_SESSION' }); }}
-            >
-              <Text style={[styles.goBtnTxt, styles.goBtnTxtSecondary]}>⏹  End Session</Text>
-            </TouchableOpacity>
-          )}
-          <TouchableOpacity
-            style={[styles.goBtn, styles.goBtnSecondary]}
-            onPress={handleConfirmLeave}
-          >
-            <Text style={[styles.goBtnTxt, styles.goBtnTxtSecondary]}>Main Menu</Text>
-          </TouchableOpacity>
-        </View>
+        <PauseScreen
+          onResume={() => dispatch({ type: 'TOGGLE_PAUSE' })}
+          onEnd={mode === 'relax' ? () => dispatch({ type: 'ZEN_END_SESSION' }) : null}
+          onMenu={handleConfirmLeave}
+        />
       )}
 
       {/* Leave-game confirmation (triggered by phone/browser back gesture) */}
       {showLeaveConfirm && (
-        <View style={styles.overlay}>
-          <Text style={styles.goTitle}>Leave Game?</Text>
-          <Text style={styles.leaveMsg}>
-            {mode === 'relax'
-              ? 'Your game is saved. You can resume it from the menu.'
-              : 'Your progress in this match will be lost.'}
-          </Text>
-
-          <TouchableOpacity style={styles.goBtn} onPress={handleConfirmLeave}>
-            <Text style={styles.goBtnTxt}>Leave to Menu</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.goBtn, styles.goBtnSecondary]} onPress={handleCancelLeave}>
-            <Text style={[styles.goBtnTxt, styles.goBtnTxtSecondary]}>Cancel</Text>
-          </TouchableOpacity>
-        </View>
+        <LeaveScreen saved={mode === 'relax' || mode === 'daily'} onLeave={handleConfirmLeave} onStay={handleCancelLeave} />
       )}
 
-      {/* Game over overlay */}
       {shownGameOver && (
-        <View style={styles.overlay}>
-          {isSolo ? (
-            <>
-              <Text style={styles.goTitle}>
-                {mode === 'relax'
-                ? '✅  SESSION ENDED'
-                : (mode === 'solo-time' || mode === 'mayhem')
-                ? "⏰  TIME'S UP!"
-                : '🔒  STUCK!'}
-              </Text>
-
-              <View style={styles.goScores}>
-                <View style={styles.goScoreCol}>
-                  <Text style={styles.goScoreLabel}>SCORE</Text>
-                  <Text style={styles.goScoreVal}>{scores[0]}</Text>
-                </View>
-                <Text style={styles.goScoreSep}>—</Text>
-                <View style={styles.goScoreCol}>
-                  <Text style={[styles.goScoreLabel, isNewBest && styles.newBestLabel]}>
-                    {isNewBest ? '🏆 NEW BEST' : 'BEST'}
-                  </Text>
-                  <Text style={[styles.goScoreVal, isNewBest && styles.newBestVal]}>{bestScore}</Text>
-                </View>
-              </View>
-              {mode === 'relax' && zenLevel > 1 && (
-                <Text style={styles.zenLevelReached}>Level {zenLevel} reached</Text>
-              )}
-            </>
-          ) : (
-            <>
-              <Text style={styles.goTitle}>
-                {winner === 0 ? '🏆  P1 WINS' :
-                 winner === 1 ? (mode === 'ai' ? '🤖  CPU WINS' : '🏆  P2 WINS') :
-                 'DRAW'}
-              </Text>
-
-              <View style={styles.goScores}>
-                <View style={styles.goScoreCol}>
-                  <Text style={styles.goScoreLabel}>P1</Text>
-                  <Text style={styles.goScoreVal}>{scores[0]}</Text>
-                </View>
-                <Text style={styles.goScoreSep}>—</Text>
-                <View style={styles.goScoreCol}>
-                  <Text style={styles.goScoreLabel}>{p2Label}</Text>
-                  <Text style={styles.goScoreVal}>{scores[1]}</Text>
-                </View>
-              </View>
-            </>
-          )}
-
-          {/* Leaderboard name-entry: shown on qualifying score OR first-time player */}
-          {isSolo && showNameEntry && !lbSaved && (
-            <View style={styles.nameEntryBox}>
-              <Text style={styles.nameEntryTitle}>
-                {isNewBest ? '🏆 Enter your name' : '👤 Set your player name'}
-              </Text>
-              {!isNewBest && (
-                <Text style={styles.nameEntryHint}>Save your name for the leaderboard</Text>
-              )}
-              <TextInput
-                style={styles.nameEntryInput}
-                value={lbName}
-                onChangeText={setLbName}
-                placeholder="Your name"
-                placeholderTextColor="#444"
-                maxLength={20}
-                returnKeyType="done"
-                onSubmitEditing={saveToLeaderboard}
-                autoFocus
-              />
-              <TouchableOpacity style={styles.nameSaveBtn} onPress={saveToLeaderboard}>
-                <Text style={styles.nameSaveBtnTxt}>
-                  {isNewBest ? 'Save to Leaderboard' : 'Save Name'}
-                </Text>
-              </TouchableOpacity>
-              {lbSaveError && (
-                <Text style={styles.lbSaveErrorTxt}>{lbSaveError}</Text>
-              )}
-              <TouchableOpacity onPress={() => { sfx.playClick(); setShowNameEntry(false); }}>
-                <Text style={styles.nameSkipTxt}>Skip</Text>
-              </TouchableOpacity>
-            </View>
-          )}
-          {isSolo && lbSaved && (
-            <Text style={styles.lbSavedTxt}>✓ Score saved to leaderboard!</Text>
-          )}
-
-          <TouchableOpacity style={styles.goBtn} onPress={() => { sfx.playClick(); dispatch({ type: 'RESET' }); }}>
-            <Text style={styles.goBtnTxt}>▶  Play Again</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.goBtn, styles.goBtnSecondary]}
-            onPress={() => { sfx.playClick(); navigation.navigate('Menu'); }}
-          >
-            <Text style={[styles.goBtnTxt, styles.goBtnTxtSecondary]}>Main Menu</Text>
-          </TouchableOpacity>
-        </View>
+        <GameOverScreen
+          title={isSolo ? { relax: 'Session ended', daily: 'That was today', 'solo-normal': 'Stuck' }[mode] ?? "Time's up"
+            : winner == null ? 'Draw' : winner === 0 ? 'Player 1 wins' : mode === 'ai' ? 'Computer wins' : 'Player 2 wins'}
+          scores={scores} best={isSolo ? bestScore : null} isNewBest={isNewBest}
+          note={mode === 'relax' && zenLevel > 1 ? `Level ${zenLevel} reached` : null}
+          colour={chain.event?.matches.at(-1)?.type}
+          daily={mode === 'daily' ? { day: state.day, score: scores[0], trail: state.trail } : null}
+          name={isSolo && showNameEntry && !lbSaved ? { value: lbName, onChange: setLbName, onSave: saveToLeaderboard, error: lbSaveError, onSkip: () => setShowNameEntry(false) } : null}
+          saved={lbSaved}
+          onAgain={mode === 'daily' ? null : () => dispatch({ type: 'RESET' })}
+          onMenu={() => navigation.navigate('Menu')}
+        />
       )}
 
-      {/* First-run tutorial — animated step-by-step */}
-      <TutorialModal
-        visible={showTutorial === true}
-        showDismiss
-        onClose={(dontShow) => {
-          if (dontShow) AsyncStorage.setItem('tutorialDismissed', 'true');
-          setShowTutorial(false);
-        }}
-      />
+      {showTutorial === true && (
+        <TutorialModal onClose={() => { AsyncStorage.setItem('tutorialDismissed', 'true').catch(() => {}); setShowTutorial(false); }} />
+      )}
     </View>
   );
 }
@@ -2137,8 +1944,6 @@ const styles = StyleSheet.create({
 
   // 2× multiplier countdown bar (shown under TIME block in Mayhem)
   // ── Zen Mode progress bar ──────────────────────────────────────────────────
-  zenLevelReached: { color: '#2ED573', fontSize: 14, fontWeight: 'bold', textAlign: 'center', marginTop: 8, letterSpacing: 1 },
-  goBtnEndSession: { borderColor: '#FF6B35', borderWidth: 1.5, backgroundColor: 'transparent' },
 
   vsText:       { color: '#333', fontSize: 14, fontWeight: 'bold' },
 
@@ -2174,10 +1979,6 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
   },
-  popupText_normal: {},
-  popupText_big4: { color: '#FFA500', fontSize: 22 },
-  popupText_big5: { color: '#FF4D6D', fontSize: 26 },
-  popupText_chain: { color: '#5FE0FF', fontSize: 24 },
   popupSubText: {
     fontWeight: 'bold',
     color: '#FFD700',
@@ -2188,10 +1989,6 @@ const styles = StyleSheet.create({
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
   },
-  popupSubText_normal: {},
-  popupSubText_big4: { color: '#FFA500' },
-  popupSubText_big5: { color: '#FF4D6D' },
-  popupSubText_chain: { color: '#5FE0FF' },
 
   // Boards container
   boardsRow: { flexDirection: 'row', alignItems: 'flex-start' },
@@ -2288,43 +2085,10 @@ const styles = StyleSheet.create({
   },
 
   // Row slide buttons
-  rowSlideRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: 6,
-  },
-  rowSlideBtn: {
-    width: 36,
-    height: 32,
-    backgroundColor: '#1E3060',
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  rowSlideBtnDim: { backgroundColor: '#0D0D1A' },
-  rowSlideTxt:    { color: '#6688CC', fontSize: 16, fontWeight: 'bold' },
-  rowSlideTxtDim: { color: '#2A2A44' },
-  matchLabel:     { color: '#5A3A00', fontSize: 9, letterSpacing: 1 },
 
   // Keyboard hint
-  kbHint: {
-    color: '#2A2A44',
-    fontSize: 10,
-    letterSpacing: 0.5,
-    marginTop: 12,
-  },
 
   // Game over overlay
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0,0,0,0.92)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    zIndex: 100,
-  },
-  goTitle:      { color: '#FFD700', fontSize: 'min(32px, 7.4vw)', fontWeight: 'bold', letterSpacing: 2, marginBottom: 20, textAlign: 'center' },
-  leaveMsg:     { color: '#999', fontSize: 14, textAlign: 'center', marginBottom: 28, marginTop: -8 },
 
   // Power-up overlay on balls (Mayhem mode)
   puOverlay: {
@@ -2468,95 +2232,17 @@ const styles = StyleSheet.create({
   },
 
   // Frozen-timer display in header
-  goScores:     { flexDirection: 'row', alignItems: 'center', marginBottom: 36 },
-  goScoreCol:   { alignItems: 'center', minWidth: 80 },
-  goScoreLabel: { color: '#666', fontSize: 12, letterSpacing: 1 },
-  goScoreVal:   { color: '#FFF', fontSize: 40, fontWeight: 'bold' },
-  goScoreSep:   { color: '#333', fontSize: 24, marginHorizontal: 16 },
-  newBestLabel: { color: '#FFD700' },
-  newBestVal:   { color: '#FFD700' },
-  goBtn: {
-    backgroundColor: '#1E90FF',
-    borderRadius: 12,
-    paddingVertical: 14,
-    paddingHorizontal: 48,
-    marginBottom: 12,
-    minWidth: 220,
-    alignItems: 'center',
-  },
-  goBtnSecondary:    { backgroundColor: 'transparent', borderWidth: 1, borderColor: '#333' },
-  goBtnTxt:          { color: '#FFF', fontSize: 17, fontWeight: 'bold', letterSpacing: 1 },
-  goBtnTxtSecondary: { color: '#666' },
 
   // Leaderboard name-entry (shown in game-over overlay)
-  nameEntryBox: {
-    backgroundColor: '#0D0D22',
-    borderRadius: 14,
-    borderWidth: 1,
-    borderColor: '#FFD700',
-    padding: 18,
-    marginBottom: 20,
-    width: '80%',
-    maxWidth: 320,
-    alignItems: 'center',
-  },
-  nameEntryTitle: {
-    color: '#FFD700',
-    fontSize: 16,
-    fontWeight: 'bold',
-    marginBottom: 4,
-    letterSpacing: 1,
-  },
-  nameEntryHint: {
-    color: '#888',
-    fontSize: 12,
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  nameEntryInput: {
-    width: '100%',
-    backgroundColor: '#13132B',
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#2A2A55',
-    color: '#FFF',
-    fontSize: 18,
-    paddingVertical: 10,
-    paddingHorizontal: 14,
-    marginBottom: 12,
-    textAlign: 'center',
-  },
-  nameSaveBtn: {
-    backgroundColor: '#1E90FF',
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 24,
-    marginBottom: 10,
-    width: '100%',
-    alignItems: 'center',
-  },
-  nameSaveBtnTxt: {
-    color: '#FFF',
-    fontSize: 15,
-    fontWeight: 'bold',
-  },
-  nameSkipTxt: {
-    color: '#333',
-    fontSize: 13,
-    paddingVertical: 4,
-  },
-  lbSaveErrorTxt: {
-    color: '#FF6B6B',
-    fontSize: 12,
-    marginTop: 6,
-    textAlign: 'center',
-  },
-  lbSavedTxt: {
-    color: '#2ED573',
-    fontSize: 14,
-    fontWeight: 'bold',
-    marginBottom: 16,
-    letterSpacing: 0.5,
-  },
 
+
+  // Chosen by name: see `styles[...]`
+  popupText_normal: {},
+  popupText_big4: { color: '#FFA500', fontSize: 22 },
+  popupText_big5: { color: '#FF4D6D', fontSize: 26 },
+  popupText_chain: { color: '#5FE0FF', fontSize: 24 },
+  popupSubText_normal: {},
+  popupSubText_big4: { color: '#FFA500' },
+  popupSubText_big5: { color: '#FF4D6D' },
+  popupSubText_chain: { color: '#5FE0FF' },
 });

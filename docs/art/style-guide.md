@@ -97,6 +97,7 @@ Dela 8.8 KB + Familjen 12.4 KB = 21 KB. Both are free (SIL Open Font License; ke
 | Score, time | Top left, top right | Inside the big marble, centred; time 16 px bold below |
 | Time left | Text | Text, and a ring 8 px thick, 9 px outside the marble |
 | Relax | Level and a bar 120 x 10 | "Level 4" and the ring |
+| Daily | Moves left, large, instead of the time. No restart, no combo bar | "12 moves left" and the ring |
 | On a match | Flat colour spreads over more of the screen, and stays | Matched marbles become beads and run into the big one, which takes their colour, turns, grows, and stays grown |
 
 **Text on the big marble.** Score and time never move or hide. White on red, blue, green and purple; ink on amber and ice. Green is 32% deeper here so that white reads on it. Lowest contrast measured: 4.7 to 1. The big marble's lowest point stays at `h = boardY - 14`; it grows up and sideways only, behind the board, and the ring ends 1 px above the board.
@@ -285,17 +286,18 @@ All: paper ground, ink text, flat pools, at most three large marbles, no boxes o
 
 | Screen | Layout |
 |---|---|
-| Menu | As on the page: two fixed layouts, 390 wide (from 790 high) and 360 wide, centred on bigger screens. No saved game: Relax shows one button, "Play". |
+| Menu | Three modes in rows of 160 (121 on small screens), each a marble and a flat pool: Time Blast amber, Relax green with its marble on the right, Daily blue. Then Easy or Hard, and Leaderboard, How to play, Settings. Two fixed layouts, 390 wide (from 790 high) and 360 wide, centred on bigger screens. No saved game: Relax shows one button, "Play". |
 | Pause | Board covered by paper at 100%, so nobody studies it with the clock stopped. "Paused" at 47, one blue pool, then Resume (ink), End session (Relax only), Main menu (outline). |
-| Game over | One pool in the last matched colour. "Time's up", "Boom" or "Session ended" at 35, score at 64, best score at 17. Name input 48 high. Play again (ink), Main menu (outline). |
+| Game over | One pool in the last matched colour. "Time's up", "Session ended" or "That was today" at 35, score at 64, best score at 17. Name input 48 high, only after a new best that belongs on the leaderboard. Play again (ink), Main menu (outline). |
+| Daily, over | The same, with the 20 moves as small marbles in two rows: the matched colour, or a grey dot for a move without a match. Share result (ink), Main menu (outline). |
 | Leaderboard | Title 26. Rows 52 high, thin ink line at 14% between. Top three show a 32 px amber, ice or red marble with the place number beside it. Own row: amber pool at 55%. |
-| How to play | One idea per page, a real small board, one sentence at 17, Next (ink). Use the player's own board look and power-up style. |
+| How to play | One idea per page: a board that plays by itself with the real rules, in the player's own look, a finger mark, a title at 19 and one or two sentences at 17. The last page lists the power-ups. Skip at the top, Next (ink). |
 
 Buttons: 44 high at least, fully rounded, 18 px side padding. Main: ink with white text. Second: 2 px ink outline. One main button per screen.
 
 ## 11. App icon
 
-Spill's icon: a red marble on amber, blue and coral pools over paper. Full-bleed square, no text and no built-in corners. Export 180, 192 and 512 px. For the "maskable" version, use marble radius 26% at (56%, 56%), so it stays inside the round safe area. Set `background_color` and `theme_color` to `#F6F1E8`.
+Spill's icon: a red marble on amber, blue and coral pools over paper. Full-bleed square, no text and no built-in corners. Export 180, 192 and 512 px. `tools/icon/make.js` draws all four. For the "maskable" version, use marble radius 26% in the middle, so it stays inside the round safe area. Set `background_color` and `theme_color` to `#F6F1E8`.
 
 ## 12. Do and don't
 
