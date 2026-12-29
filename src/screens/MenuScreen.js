@@ -124,7 +124,6 @@ function topOf(picture, height) {
 }
 
 let opening = null; // what the opening is drawn from, while it plays
-let opened = false; // by itself it plays once in a launch
 
 /**
  * The marble drops into the title. It plays on `canvas`, over the finished menu,
@@ -230,8 +229,6 @@ export default function MenuScreen({ navigation }) {
         putMarble(c, made, red, W);
         parts.current = { ground, made: topOf(made, top), L, W, H };
         if (opening) opening = parts.current; // painted again while it plays
-        else if (!opened) playOpening(stage.current, parts.current);
-        opened = true;
       }}
     />
   ), [L, W, H]);
@@ -259,6 +256,7 @@ export default function MenuScreen({ navigation }) {
     return () => { open = false; };
   }, [ballCount]);
   useFocusEffect(read);
+  useFocusEffect(useCallback(() => playOpening(stage.current, parts.current), [])); // the menu is painted by now
   useEffect(() => { // a new day may have begun while the game was in the background
     if (Platform.OS !== 'web') return undefined;
     const seen = () => { if (!document.hidden) read(); };
