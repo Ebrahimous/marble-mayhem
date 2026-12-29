@@ -1474,7 +1474,7 @@ export default function GameScreen({ navigation, route }) {
     return () => { stale = true; };
   }, [isSolo, mode, state.scores[0]]);
 
-  // ── RELAX auto-save: persist progress on every match so the player can resume ──
+  // ── RELAX auto-save: persist progress on every move so the player can resume ──
   useEffect(() => {
     if (mode !== 'relax' || state.gameOver) return;
     const saveData = {
@@ -1487,7 +1487,7 @@ export default function GameScreen({ navigation, route }) {
       savedAt:       Date.now(),
     };
     AsyncStorage.setItem(`savedRelaxGame_${ballCount}`, JSON.stringify(saveData)).catch(() => {});
-  }, [mode, state.scores[0], state.comboBank, state.zenLevel, state.gameOver]);
+  }, [mode, state.boards[0], state.scores[0], state.comboBank, state.zenLevel, state.gameOver]);
 
   // Clear save when the session is intentionally ended (End Session / time's up)
   useEffect(() => {
