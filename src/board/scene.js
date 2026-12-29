@@ -148,6 +148,7 @@ export class Scene {
         wait: five ? 35 * k * Math.abs(b.col - 2) : 0,
         len: (five ? 60 : POP_MS) * k,
         match: b.row === MAIN_ROW && !!event?.matches.length,
+        bead: this.beadColour(b, event),
       });
       this.stir(now + 320);
     });
@@ -180,6 +181,12 @@ export class Scene {
       if (ball.type !== 'wild') { b.type = ball.type; b.c = colourOf(ball.type); }
       b.wild = ball.type === 'wild';
     }));
+  }
+
+  /** A wild marble goes into the big one in the colour it was matched as. */
+  beadColour(b, event) {
+    const m = b.wild && event?.matches.find(e => Math.abs(b.col + 0.5 - e.middle) < e.size / 2);
+    return m ? colourOf(m.type) : b.c;
   }
 
   /** Which marbles are power-ups: { id: { type, timer } }. */

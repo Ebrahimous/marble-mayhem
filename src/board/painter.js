@@ -93,7 +93,7 @@ class GLPainter {
     const { gl } = this;
     const id = program(gl, VERTEX, fragment(plain));
     const at = {};
-    ['px', 'dim', 'help', 'M', 'A', 'B', 'G', 'K', 'V', 'U', 'cnt', 'beat', 'T', 'D', 'Q', 'CA', 'CB'].forEach((n) => { at[n] = gl.getUniformLocation(id, n); });
+    ['px', 'dim', 'fade', 'help', 'M', 'A', 'B', 'G', 'K', 'V', 'U', 'cnt', 'beat', 'T', 'D', 'Q', 'CA', 'CB'].forEach((n) => { at[n] = gl.getUniformLocation(id, n); });
     gl.useProgram(id);
     gl.uniform3fv(at.CA, A.flat());
     gl.uniform3fv(at.CB, B.flat());
@@ -196,7 +196,7 @@ class GLPainter {
   }
 
   /**
-   * list: { x, y, r, c, m, u, v, n (timer), beat, dim, big }.
+   * list: { x, y, r, c, m, u, v, n (timer), beat, dim, big, alpha (not for power-ups) }.
    * near: cells this far apart light each other, 0 for none. help: Stronger shapes.
    */
   marbles(list, ground, near = 0, help = false) {
@@ -232,6 +232,7 @@ class GLPainter {
           gl.uniform1f(at.help, help ? 1 : 0);
         }
         gl.uniform1f(at.dim, q.dim || 0);
+        gl.uniform1f(at.fade, q.alpha ?? 1);
         gl.uniform1f(at.px, 1 / (q.r * scale));
         gl.uniformMatrix3fv(at.M, false, q.m || REST);
         gl.uniform4f(at.Q, q.x * scale / this.w * 2 - 1, 1 - q.y * scale / this.h * 2, q.r * scale / this.w * 2, -q.r * scale / this.h * 2);
@@ -306,7 +307,7 @@ class FlatPainter {
       const g = c.createRadialGradient(q.x - q.r * 0.35, q.y - q.r * 0.45, q.r * 0.1, q.x, q.y, q.r);
       g.addColorStop(0, q.u === 7 ? '#FFFFFF' : SHAPE[q.c]);
       g.addColorStop(1, q.u === 7 ? '#D8D4D0' : MAIN[q.c]);
-      this.circle(q.x, q.y, q.r, g);
+      this.circle(q.x, q.y, q.r, g, q.alpha ?? 1);
       const sign = q.u === 4 ? String(q.n) : SIGNS[q.u || 0];
       if (!sign) return;
       c.fillStyle = q.c === 3 || q.c === 5 || q.u === 7 ? '#1E1A1C' : '#FFFFFF';

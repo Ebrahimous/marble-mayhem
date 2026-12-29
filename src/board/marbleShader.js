@@ -11,7 +11,7 @@ void main(){ e = p * (1.08 + px); gl_Position = vec4(Q.xy + e * Q.zw, 0., 1.); }
 const head = plain => `precision highp float;
 ${plain ? 'const int U=0; const int V=0;' : 'uniform int V,U;'}
 `;
-export const fragment = plain => head(plain) + `varying vec2 e; uniform float px; uniform mat3 M; uniform vec3 A,B,G,CA[6],CB[6]; uniform int K; uniform float cnt,beat,dim,help; uniform vec3 T[8]; uniform vec4 D[8]; uniform sampler2D S;
+export const fragment = plain => head(plain) + `varying vec2 e; uniform float px; uniform mat3 M; uniform vec3 A,B,G,CA[6],CB[6]; uniform int K; uniform float cnt,beat,dim,help,fade; uniform vec3 T[8]; uniform vec4 D[8]; uniform sampler2D S;
 const vec3 L=vec3(-.4034,-.5002,.7664),INK=vec3(.013,.011,.014);
 float sdBox(vec2 p,vec2 b,float r){p=abs(p)-b+r;return length(max(p,0.))+min(max(p.x,p.y),0.)-r;}
 float field(vec3 q,int k){
@@ -99,7 +99,7 @@ vec4 shade(vec2 p){
 }
 void main(){
   vec4 s=vec4(0);
-  if(U==0){float r=length(e),al=clamp((1.-r)/px+.5,0.,1.);if(al<=0.)discard;vec2 p=e*min(1.,.9995/max(r,1e-4));s=vec4(shade(p).rgb,1.);vec3 c=s.rgb;vec3 k=max(c-.78,0.);c=min(c,.78)+.22*(1.-exp(-k/.30));c=mix(c,vec3(1.),dim);gl_FragColor=vec4(srgb(c)*al,al);return;}
+  if(U==0){float r=length(e),al=clamp((1.-r)/px+.5,0.,1.);if(al<=0.)discard;al*=fade;vec2 p=e*min(1.,.9995/max(r,1e-4));s=vec4(shade(p).rgb,1.);vec3 c=s.rgb;vec3 k=max(c-.78,0.);c=min(c,.78)+.22*(1.-exp(-k/.30));c=mix(c,vec3(1.),dim);gl_FragColor=vec4(srgb(c)*al,al);return;}
   for(int i=0;i<9;i++){vec2 o=(vec2(mod(float(i),3.),floor(float(i)/3.))-1.)/3.*px;vec4 v=shade(e+o);vec3 k=max(v.rgb-.78,0.);v.rgb=min(v.rgb,.78)+.22*(1.-exp(-k/.30));s+=vec4(v.rgb*v.a,v.a);}
   s/=9.;if(s.a<=0.)discard;gl_FragColor=vec4(srgb(mix(s.rgb/s.a,vec3(1.),dim))*s.a,s.a);
 }`;

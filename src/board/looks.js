@@ -208,7 +208,10 @@ function spill(g, L, S, now, o) {
   }
   flood(g, L, S, S.run, now, ground);
   if (S.steps) rowEffect(g, L, S, S.run.at(-1), now);
-  allThrown(L, S, now, 'drop').forEach(q => g.circle(q.x, q.y, q.r, WHITE));
+  allThrown(L, S, now, 'drop').forEach((q) => { // the rim shows them on the flood, the colour on paper
+    g.circle(q.x, q.y, q.r + Math.min(3, q.r * 0.4), WHITE);
+    g.circle(q.x, q.y, q.r, FLAT[q.c]);
+  });
   [4, 5].forEach(row => g.rect(0, L.y + row * L.p - 1.5, W, 3, INK));
   board(g, L, S, now, ground, o, true);
   flyingWild(g, L, S, now, ground, o, W / 2, mid);
@@ -224,6 +227,10 @@ const bigSize = (L, s) => {
   return s < 1 ? rest : rest * (1.12 + (BIG_MAX - 1.12) * fullness(s) ** 1.3);
 };
 const popEnd = e => e.t + POP_MS * e.k;             // when the beads reach it
+
+/** When the last match changes the big marble's colour. */
+const changes = S => popEnd(S.last) + (S.still && S.last === S.burst ? 90 : 10);
+const TINT = 0.45;                                  // how much of its colour a burst leaves on the ground
 
 /** One small marble for each match rests inside, along the lower edge, on both sides of the score. */
 function inside(L, S, run, now, r, half) {
@@ -244,9 +251,12 @@ function inside(L, S, run, now, r, half) {
 /** Everything the words on the big marble need to know. */
 export function bigText(L, S, now) {
   const e = S.last;
-  const colour = e && now > popEnd(e) + 10 ? S.colour : S.before;
-  const bare = !S.still && S.burst && !S.steps && now - popEnd(S.burst) - 90 >= 0 && now - popEnd(S.burst) - 90 < 415;
-  return { dark: bare || (e ? colour : S.colour) === 3 || (e ? colour : S.colour) === 5, bare: !!bare };
+  const B = S.burst;
+  const colour = !e || now > changes(S) ? S.colour : S.before;
+  const bare = !S.still && B && !S.steps && now - popEnd(B) - 90 >= 0 && now - popEnd(B) - 90 < 415;
+  // Its outline takes the new ground colour once that has reached the words.
+  const ground = B && now - B.t > 400 ? mix(BLUSH, FLAT[B.c], TINT) : BLUSH;
+  return { dark: bare || colour === 3 || colour === 5, bare: !!bare, ground };
 }
 
 function big(g, L, S, now, o) {
@@ -259,7 +269,7 @@ function big(g, L, S, now, o) {
   let ground = BLUSH;
   g.rect(0, 0, W, H, BLUSH);
   if (B) {
-    const tint = mix(BLUSH, FLAT[B.c], 0.45 * (1 - smooth(ending / 500)));
+    const tint = mix(BLUSH, FLAT[B.c], TINT * (1 - smooth(ending / 500)));
     if (S.still) g.rect(0, 0, W, H, tint, (a - 300) / 150);
     else if (a < 900) {
       const wave = Math.hypot(cx, H) * 1.12 * smooth((a - 250) / 600);
@@ -283,7 +293,6 @@ function big(g, L, S, now, o) {
     const last = run.at(-1);
     const n = run.length;
     if (!n) return rest;
-    if (S.still) return bigSize(L, now < popEnd(last) + 10 ? n - 1 : n);
     const from = bigSize(L, n - 1);
     const r = from + (bigSize(L, n) - from) * out3((now - popEnd(last)) / 200);
     return r * (1 + ({ 4: 0.04, 5: 0.06 }[last.size] ?? 0.02) * Math.sin(clamp((now - popEnd(last)) / 320) * Math.PI));
@@ -294,24 +303,38 @@ function big(g, L, S, now, o) {
   let r;
   if (B && broke < 0) r = grown(B.run.slice(0, -1)) * (1 + (S.still ? 0 : 0.05) * clamp((broke + 90) / 90));
   else if (fresh && broke < 560) { gone = !S.still && broke < 170; r = rest; } else r = grown(S.run);
+  // Less motion: the old size and colour fade into the new ones where they stand.
+  let old = null;
+  let part = 1;
+  if (S.still && e) {
+    const n = S.steps;
+    const cut = ending ? S.over : fresh ? popEnd(B) + 90 : changes(S);
+    r = ending ? rest : bigSize(L, n);
+    old = { r: bigSize(L, ending ? n : fresh ? BURST_EVERY - 1 : n - 1), c: ending ? S.colour : S.before };
+    part = clamp((now - cut) / 150);
+  }
   r *= 1 + 0.008 * breathe(S, now);
   S.splashes.forEach((s) => { if (!S.still) r *= 1 + 0.05 * Math.sin(clamp((now - s.t) / 320) * Math.PI); });
-  if (ending) r = rest + (r - rest) * (S.still ? 0 : 1 - smooth((ending - 150) / 450));
-  const y = head - r;
+  if (ending && !S.still) r = rest + (r - rest) * (1 - smooth((ending - 150) / 450));
   const drop = !S.still && fresh && broke >= 170 && broke < 560
     ? (broke < 430 ? (1 - ((broke - 170) / 260) ** 2) * -(head + 20) : -10 * Math.sin((broke - 430) / 130 * Math.PI)) : 0;
 
-  if (!gone) g.shadow(cx + 6 - r * 0.14, y + drop + 8 - r * 0.2, (r + 34) / 1.26);
   // The ring is the game's own clock, or the level in Relax.
-  const ring = r + 9;
-  let half = Math.acos(Math.max(-1, Math.min(1, -y / ring)));
-  if (ring * Math.sin(half) > cx) half = Math.asin(cx / ring);
-  g.arc(cx, y, ring, 8, 0, Math.PI, INK, 0.16);
-  if (o.ring > 0.004) g.arc(cx, y, ring, 8, Math.PI / 2 + half * (1 - o.ring), half * o.ring, o.warn ? WARN : INK);
-
-  const colour = e && now > popEnd(e) + 10 ? S.colour : e ? S.before : S.colour;
+  const marble = (size, c, alpha) => {
+    const at = head - size;
+    if (!gone) g.shadow(cx + 6 - size * 0.14, at + drop + 8 - size * 0.2, (size + 34) / 1.26, alpha);
+    const ring = size + 9;
+    let half = Math.acos(Math.max(-1, Math.min(1, -at / ring)));
+    if (ring * Math.sin(half) > cx) half = Math.asin(cx / ring);
+    g.arc(cx, at, ring, 8, 0, Math.PI, o.warn ? WARN : INK, (o.warn ? 0.35 : 0.16) * alpha);
+    if (o.ring > 0.004) g.arc(cx, at, ring, 8, Math.PI / 2 + half * (1 - o.ring), half * o.ring, o.warn ? WARN : INK, alpha);
+    if (!gone) g.marbles([{ x: cx, y: at + drop, r: size, c, big: true, alpha, m: mul(BIG_POSE, rotX(-turn * 1.1)) }], ground);
+  };
   const turn = S.still ? 0 : S.turns - 1 + (e ? out3((now - popEnd(e)) / 200) : 1);
-  if (!gone) g.marbles([{ x: cx, y: y + drop, r, c: colour, big: true, m: mul(BIG_POSE, rotX(-turn * 1.1)) }], ground);
+  if (!old) marble(r, !e || now > changes(S) ? S.colour : S.before, 1);
+  else if (part <= 0) { marble(old.r, old.c, 1); r = old.r; } else if (part >= 1) marble(r, S.colour, 1);
+  else if (r >= old.r) { marble(old.r, old.c, 1); marble(r, S.colour, part); } // the bigger one fades
+  else { marble(r, S.colour, 1); marble(old.r, old.c, 1 - part); }
 
   // The burst: small marbles, always behind the board.
   if (!S.still && B && broke >= 0 && broke < 680) {
@@ -320,7 +343,7 @@ function big(g, L, S, now, o) {
     const bits = Array.from({ length: o.light ? 28 : 56 }, (_, i) => {
       const angle = (rand() * 2 - 1) * 1.45;
       const speed = 300 + 620 * rand();
-      const x0 = cx + (rand() * 2 - 1) * W * 0.42;
+      const x0 = cx + (rand() * 2 - 1) * Math.min(W, 480) * 0.42;
       const y0 = L.top * 0.5 + rand() * (head - L.top * 0.5);
       const vx = Math.sin(angle) * speed * 0.8;
       const vy = -330 + Math.cos(angle) * speed * 0.7;
@@ -344,7 +367,7 @@ function big(g, L, S, now, o) {
       const x0 = L.x + b.px * p;
       const y0 = L.y + b.py * p;
       const s = (1 - 0.64 * out3(age / 110)) * (u > 0.85 ? 1 - (u - 0.85) / 0.15 : 1);
-      return { x: x0 + (cx - x0) * v, y: y0 + (head - r * 0.2 - y0) * v, r: p * RADIUS * s, c: b.c, m: roll(b.m, (cx - x0) * v / p, (head - y0) * v / p) };
+      return { x: x0 + (cx - x0) * v, y: y0 + (head - r * 0.2 - y0) * v, r: p * RADIUS * s, c: b.bead, m: roll(b.m, (cx - x0) * v / p, (head - y0) * v / p) };
     }), ground);
   }
 
@@ -361,7 +384,7 @@ function big(g, L, S, now, o) {
     list.forEach(q => g.circle(q.x, q.y, q.r + 1.5, WHITE));
     g.marbles(list, ground);
   }
-  flyingWild(g, L, S, now, ground, o, cx, head - 20);
+  flyingWild(g, L, S, now, ground, o, cx, head);
 }
 
 export const GROUND = { spill: PAPER, big: BLUSH };

@@ -39,7 +39,7 @@ See it live: `docs/art/style-guide.html`. Code to port: `tools/art/marble.js` (m
 | Blush: The big one | `#F1D8CD` |
 | Row strip in The big one | `#FFF9F4` |
 | Track behind a bar or ring | ink at 16% |
-| Warning, last 10 seconds: time text and ring | `#BE0F06` |
+| Warning, last 10 seconds: time text and ring. In The big one the whole ring track is this at 35%, and the time grows from 16 to 22 px (18 below 700 high) instead of turning red. | `#BE0F06` |
 
 **Light:** one soft light from the upper left, towards the viewer: `(-0.40, -0.50, 0.77)`. The white window shine and the shadow never roll. Shadow: right 0.14 r, down 0.20 r, spread 1.26 r, brown-black `rgba(52,34,30)`, 62% in the middle to 0%. Marble radius is 0.4775 `p`; one cell is a third of a turn.
 
@@ -129,7 +129,7 @@ One word for players: **Combo**. Never "Chain" or "Streak". The rules and the nu
 
 At 55% the flood has less than half the colourfulness of a marble (17-36 against 63-81).
 
-**Matches of 3, 4 and 5.** Every match adds 1 to the combo; size changes only the moment. 0 = the pop. These effects run on their own clock, not scaled by `k`, and sit behind the board marbles. (The matched marbles' own beads in The big one still run over the board at 36%.) Colours are the flat colours; drops are white.
+**Matches of 3, 4 and 5.** Every match adds 1 to the combo; size changes only the moment. 0 = the pop. These effects run on their own clock, not scaled by `k`, and sit behind the board marbles. (The matched marbles' own beads in The big one still run over the board at 36%.) Colours are the flat colours; drops are the matched colour with a 3 px white rim, so they show on paper and on the flood.
 
 | | 3 | 4 | 5 |
 |---|---|---|---|
