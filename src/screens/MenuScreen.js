@@ -110,7 +110,7 @@ export default function MenuScreen({ navigation }) {
     </TouchableOpacity>
   );
   const dailyWords = !daily ? `${DAILY_MOVES} moves, once a day`
-    : daily.movesLeft ? `${daily.movesLeft} moves left` : `Today: ${number(daily.score)}`;
+    : daily.movesLeft ? `${daily.movesLeft} ${daily.movesLeft === 1 ? 'move' : 'moves'} left` : `Today: ${number(daily.score)}`;
 
   return (
     <View style={{ flex: 1, backgroundColor: PAPER, overflow: 'hidden' }}>

@@ -300,7 +300,7 @@ export default function PlayBoard({
   // ── Score and time ─────────────────────────────────────────────────────────
   const side = Math.max(0, (width - 450) / 2);
   const headSize = Math.min(40, (L.head - L.top) / 2);
-  const timeWords = frozen > 0 ? `Frozen ${frozen}` : daily ? 'Moves left' : 'Time left';
+  const timeWords = frozen > 0 ? `Frozen ${frozen}` : daily ? (movesLeft === 1 ? 'Move left' : 'Moves left') : 'Time left';
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: GROUND[look], overflow: 'hidden' }]}>
@@ -332,7 +332,7 @@ export default function PlayBoard({
             <Score value={score} pay={pay} still={still} style={[styles.onMarble, { fontSize: headSize, lineHeight: headSize * 1.4 }]} />
           </View>
           <Text style={[styles.onMarble, styles.underScore, warn && [styles.lastSeconds, L.H < 700 && { fontSize: 18, lineHeight: 20 }], icy && { color: FROZEN }]}>
-            {relax ? `Level ${level}` : daily ? `${movesLeft} moves left` : `${clock(timeLeft)} ${frozen > 0 ? 'frozen' : 'left'}`}
+            {relax ? `Level ${level}` : daily ? `${movesLeft} ${movesLeft === 1 ? 'move' : 'moves'} left` : `${clock(timeLeft)} ${frozen > 0 ? 'frozen' : 'left'}`}
           </Text>
         </View>
       )}
