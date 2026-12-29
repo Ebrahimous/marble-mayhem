@@ -28,7 +28,7 @@ const LOWEST = 520; // below this height everything shrinks together
  * Where everything is, for any screen. The three modes are rows that share the
  * height between the title and the difficulty switch, each in its own puddle of
  * paint, with the marble left, right and left. The puddles run off a phone's
- * screen, right, left and right. On a low screen the title is one line.
+ * screen, right, left and right. On a low screen the title is smaller.
  */
 function layout(W, H, insets) {
   const room = H - insets.top - insets.bottom;
@@ -44,8 +44,7 @@ function layout(W, H, insets) {
   const first = from + (to - from - 3 * pitch) / 2 + pitch / 2;
   const left = (big ? 40 : 30) + r;            // the marbles of Timed and Daily
   const right = Math.max(w - r - (big ? 38 : 28), 22 + (big ? 214 : 197) + 8 + r); // clear of the two Relax buttons
-  const free = w - 30 - Math.min(36, W * 0.088) * 9.5; // beside a title of one line
-  const extra = line ? { r: Math.min(38, free), x: w, y: 30 } : { r: big ? 46 : 38, x: w - 28, y: big ? 56 : 44 };
+  const extra = line ? { r: 38, x: w, y: 30 } : { r: big ? 46 : 38, x: w - 28, y: big ? 56 : 44 };
   return {
     big, line, w, h, k, r, extra, row: pitch - 8, words: left + r + 18,
     x: (W - w * k) / 2, y: insets.top + (room - h * k) / 2,
@@ -255,10 +254,10 @@ export default function MenuScreen({ navigation }) {
       </View>
       <View style={{ position: 'absolute', left: L.x, top: L.y, width: L.w, height: L.h, transform: [{ scale: L.k }], transformOrigin: '0% 0%' }}>
         <Text style={[styles.title, !L.big && styles.titleSmall, L.line && styles.titleLine, hide()]} accessibilityRole="header">
-          {L.line ? 'Marble\u00a0Mayhem' : 'Marble\nMayhem'}
+          Marblot
         </Text>
         {best.mayhem > 0 && (
-          <Text style={[styles.best, hide(), { top: L.line ? 45 : L.big ? 110 : 94 }]}>Timed best <Text style={{ fontWeight: '700' }}>{number(best.mayhem)}</Text></Text>
+          <Text style={[styles.best, hide(), { top: L.line ? 45 : L.big ? 86 : 70 }]}>Timed best <Text style={{ fontWeight: '700' }}>{number(best.mayhem)}</Text></Text>
         )}
 
         {Mode(0, 'Timed', '1 minute, power-ups', () => play('mayhem'))}
@@ -311,9 +310,9 @@ export default function MenuScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  title: { position: 'absolute', left: 22, top: 10, fontFamily: DISPLAY, fontSize: 47, lineHeight: 48, color: INK },
-  titleSmall: { fontSize: 38, lineHeight: 39 },
-  titleLine: { top: 6, fontSize: 'min(36px, 8.8vw)', lineHeight: 38 },
+  title: { position: 'absolute', left: 22, top: 20, fontFamily: DISPLAY, fontSize: 58, lineHeight: 60, color: INK },
+  titleSmall: { top: 16, fontSize: 'min(46px, 14.3vw)', lineHeight: 48 },
+  titleLine: { top: 6, fontSize: 36, lineHeight: 38 },
   best: { position: 'absolute', left: 24, fontFamily: BODY, fontSize: 17, lineHeight: 22, color: INK },
   row: { position: 'absolute', justifyContent: 'center', alignItems: 'flex-start' },
   name: { fontFamily: DISPLAY, fontSize: 35, lineHeight: 37, color: INK },

@@ -1,6 +1,6 @@
 {
-  "name": "Marble Mayhem",
-  "short_name": "Marbles",
+  "name": "Marblot",
+  "short_name": "Marblot",
   "description": "Match marbles, chain combos, beat the clock.",
   "start_url": "/",
   "display": "standalone",

@@ -1,5 +1,5 @@
 /**
- * engine.js v2 — Marble Mayhem (Prototype 2.0)
+ * engine.js v2 — Marblot (Prototype 2.0)
  *
  * Board coordinate system:
  *   board[row][col]

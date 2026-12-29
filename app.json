@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Marble Mayhem",
-    "slug": "marble-mayhem",
+    "name": "Marblot",
+    "slug": "marblot",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "dark",
@@ -10,10 +10,10 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.yourname.marblemayhem"
+      "bundleIdentifier": "com.yourname.marblot"
     },
     "android": {
-      "package": "com.yourname.marblemayhem"
+      "package": "com.yourname.marblot"
     },
     "web": {
       "bundler": "metro",

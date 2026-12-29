@@ -1,5 +1,5 @@
 /**
- * GameScreen.js — Marble Mayhem Prototype 2.0
+ * GameScreen.js — Marblot Prototype 2.0
  *
  * Controls
  *   Keyboard: ← → select column   ↑ ↓ slide selected column   Space → cycle row right

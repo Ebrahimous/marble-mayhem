@@ -62,5 +62,5 @@ export const dateWords = day => `${Number(day.slice(8))} ${MONTHS[Number(day.sli
 export function shareText({ day, score, trail, attempt }, address) {
   const signs = trail.map(type => SIGNS[type] ?? '⚪');
   const rows = [signs.slice(0, 10), signs.slice(10)].map(r => r.join(''));
-  return [`Marble Mayhem Daily, ${dateWords(day)}`, `${score.toLocaleString('en-US')} points${attempt > 1 ? `, try ${attempt}` : ''}`, ...rows, address].filter(Boolean).join('\n');
+  return [`Marblot Daily, ${dateWords(day)}`, `${score.toLocaleString('en-US')} points${attempt > 1 ? `, try ${attempt}` : ''}`, ...rows, address].filter(Boolean).join('\n');
 }

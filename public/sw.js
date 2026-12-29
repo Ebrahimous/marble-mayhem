@@ -1,7 +1,7 @@
-// Marble Mayhem -- Service Worker
+// Marblot -- Service Worker
 // v2: network-first for HTML so stale cached index never breaks new builds.
 
-const CACHE = 'marble-mayhem-v3';
+const CACHE = 'marblot-v1';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(

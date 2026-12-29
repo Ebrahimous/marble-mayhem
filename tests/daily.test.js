@@ -97,5 +97,5 @@ test('the text to share', () => {
   assert.match(shareText({ day: '2027-01-31', score: 9, trail: [], attempt: 3 }), /9 points, try 3/);
   const trail = ['red', null, 'blue', 'green', 'amber', 'purple', ...Array(14).fill(null)];
   assert.equal(shareText({ day: '2027-01-31', score: 1240, trail }, 'https://example.com'),
-    'Marble Mayhem Daily, 31 Jan\n1,240 points\n🔴⚪🔵🟢🟡🟣⚪⚪⚪⚪\n⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪\nhttps://example.com');
+    'Marblot Daily, 31 Jan\n1,240 points\n🔴⚪🔵🟢🟡🟣⚪⚪⚪⚪\n⚪⚪⚪⚪⚪⚪⚪⚪⚪⚪\nhttps://example.com');
 });

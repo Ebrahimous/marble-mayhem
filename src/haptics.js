@@ -1,5 +1,5 @@
 /**
- * haptics.js — Vibration API wrapper for Marble Mayhem
+ * haptics.js — Vibration API wrapper for Marblot
  *
  * Uses the Web Vibration API (navigator.vibrate), which is supported on
  * Android Chrome/Firefox. iOS Safari does not support it — calls are

@@ -1,4 +1,4 @@
-# Marble Mayhem
+# Marblot
 
 A modern remake inspired by the Windows 98 game *Lose Your Marbles*, built with React Native and Expo. It runs in the browser on phones and computers.
 
