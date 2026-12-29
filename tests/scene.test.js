@@ -27,7 +27,8 @@ const round = (v, n) => Math.abs(v - n * Math.round(v / n)); // the edges are jo
 function assertNoJump(before, after) {
   after.forEach((b, id) => {
     const a = before.get(id);
-    if (!a) return;
+    const out = y => y <= -1 || y >= ROWS; // not on the screen: it may change edges unseen
+    if (!a || (out(a.y) && out(b.y))) return;
     assert.ok(round(a.x - b.x, COLS) < 1e-6 && round(a.y - b.y, ROWS) < 1e-6, `marble ${id} jumped from ${a.x},${a.y} to ${b.x},${b.y}`);
     a.m.forEach((v, i) => assert.ok(Math.abs(v - b.m[i]) < 1e-6, `marble ${id} turned suddenly`));
   });
@@ -61,7 +62,7 @@ function choose(state, rand) {
 
 for (const mode of ['relax', 'mayhem']) {
   test(`${mode}: marbles never jump, and always end in their cells`, (t) => {
-    let cuts = 0; let drags = 0; let bursts = 0; let labels = 0;
+    let cuts = 0; let drags = 0; let bursts = 0; let labels = 0; let held3 = 0;
     for (let seed = 1; seed <= 40; seed++) {
       const rand = seeded(seed * 77);
       withSeed(seed, () => {
@@ -70,7 +71,10 @@ for (const mode of ['relax', 'mayhem']) {
         const g = paper();
         let state = game.createInitialState(mode, seed % 2 ? 5 : 6);
         let now = 1000;
-        const draw = () => { scene.tidy(now); drawLook(seed % 2 ? 'spill' : 'big', g, L, scene, now, { style: 'shape', help: false, ring: 0.5 }); if (rowLabel(L, scene, now)) labels++; };
+        let late = null;
+        const draw = () => { scene.tidy(now); drawLook(seed % 2 ? 'spill' : 'big', g, L, scene, now, { style: 'shape', help: false, ring: 0.5 }); if (rowLabel(L, scene, now)) labels++;
+          const drawn = scene.marbles(now); // a marble on its way in is never drawn twice
+          assert.ok(drawn.every((q, i) => !(scene.balls.get(q.id).enters > now) || drawn.findIndex(o => o.id === q.id) === i), 'ghost marble'); };
         const show = (view) => {
           const before = seen(scene, now);
           scene.show(view, now);
@@ -87,12 +91,20 @@ for (const mode of ['relax', 'mayhem']) {
             const start = seen(scene, now);
             scene.dragTo(...line, 0);
             assertNoJump(start, seen(scene, now));
+            if (late) { // the finger has moved before the final board arrives
+              now += 5;
+              scene.dragTo(...line, 0.3);
+              held3++;
+              show({ ...late, kind: 'catch', ms: 90 });
+              late = null;
+            }
             for (let k = 1; k < 6; k++) { now += 16; scene.dragTo(...line, (forward ? 1 : -1) * k * 0.17); draw(); }
             const held = seen(scene, now);
             scene.release(now);
             assertNoJump(held, seen(scene, now));
           }
           if (rand() < 0.1) { now += 400; continue; } // let go without a move
+          late = null; // it belonged to the move before
           state = game.gameReducer(state, action({ row, col, forward }));
           const { playback } = state;
           const frames = buildFrames(playback);
@@ -108,7 +120,8 @@ for (const mode of ['relax', 'mayhem']) {
             if (rand() < 0.15) { // the next swipe comes at once; the last boards are never shown
               cuts++;
               now += rand() * 100;
-              if (rand() < 0.5) show({ board: state.boards[0], move: playback, kind: 'catch', ms: 90, event });
+              const end = { board: state.boards[0], move: playback, kind: 'catch', ms: 90, event };
+              if (rand() < 0.4) show(end); else if (rand() < 0.7) late = end;
               break;
             }
           }
@@ -128,7 +141,7 @@ for (const mode of ['relax', 'mayhem']) {
         assertSettled(scene, state.boards[0], now);
       });
     }
-    t.diagnostic(JSON.stringify({ cuts, drags, bursts, labels }));
+    t.diagnostic(JSON.stringify({ cuts, drags, bursts, labels, 'boards changed under a finger': held3 }));
     assert.ok(cuts > 50 && drags > 1000 && bursts > 5 && labels > 50);
   });
 }

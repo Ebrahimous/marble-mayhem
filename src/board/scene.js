@@ -29,6 +29,7 @@ export const SPLASH_MS = 620;            // the longest effect of a single match
 export class Scene {
   constructor(still = false) {
     this.still = still;                  // the player asked for less motion
+    this.stopped = false;                // paused or over: nothing pulses
     this.rand = random(7);
     this.reset();
   }
@@ -60,28 +61,31 @@ export class Scene {
     const left = b.ms > 0 ? 1 - EASE[b.ease](clamp((now - b.t) / b.ms)) : 0;
     let x = b.x * left;
     let y = b.y * left;
-    const { drag } = this;
-    if (drag) {
-      if (drag.axis === 'row' ? b.row === drag.index : b.col === drag.index) {
-        if (drag.axis === 'row') x += drag.by; else y += drag.by;
-      }
+    if (this.held(b)) {
+      if (this.drag.axis === 'row') x += this.drag.by; else y += this.drag.by;
     }
     return [x, y];
   }
+
+  /** Is this marble in the line under the finger? */
+  held(b) { return !!this.drag && (this.drag.axis === 'row' ? b.row : b.col) === this.drag.index; }
 
   /** Put a marble in a cell `dx, dy` away without a jump: it travels the rest. */
   send(b, row, col, dx, dy, now, ms, ease) {
     const [ox, oy] = this.offset(b, now);
     const m = roll(b.m, ox, oy);
-    b.x = ox - dx;
-    b.y = oy - dy;
-    b.m = unroll(m, b.x, b.y);
+    b.m = unroll(m, ox - dx, oy - dy);
     b.row = row;
     b.col = col;
+    // The finger's own part is added while it is down, so it is not kept here.
+    const by = this.held(b) ? this.drag.by : 0;
+    b.x = ox - dx - (by && this.drag.axis === 'row' ? by : 0);
+    b.y = oy - dy - (by && this.drag.axis === 'col' ? by : 0);
     b.t = now;
     b.ms = ms;
     b.ease = ease;
     b.loops = ease === 'slide';          // only a swipe goes round the edge
+    if (b.enters > now) b.enters = now + ms;
     this.stir(now + ms);
   }
 
@@ -94,8 +98,10 @@ export class Scene {
    *   move  : the move it belongs to (state.playback)
    *   kind  : 'slide', 'fall' or 'catch'; ms: how long marbles take
    *   event : the newest step to have popped (see stepEvent in playback.js)
+   * Returns the edges that new marbles came in from: 'top', 'bottom' or both.
    */
   show({ board, move, kind, ms, event }, now) {
+    this.edges = new Set();
     // A new move came before the last one had finished: start from its end.
     if (move && move !== this.move && this.balls.size && move.base !== this.board) {
       this.place(move.base, 'catch', 90, null, now);
@@ -107,6 +113,7 @@ export class Scene {
     this.place(board, newMove || kind !== 'slide' ? kind : 'fall', ms, fresh, now);
     this.board = board;
     if (fresh) this.celebrate(fresh, now);
+    return [...this.edges];
   }
 
   place(board, kind, ms, event, now) {
@@ -151,15 +158,21 @@ export class Scene {
       if (!b) {
         const side = row > MAIN_ROW ? 1 : -1;
         const from = side * Math.max(entering[side + col * 10], side > 0 ? ROWS - row : row + 1);
-        b = { id: ball.id, type: ball.type, c: colourOf(ball.type), row, col, x: 0, y: first ? 0 : from, t: now, ms: first ? 0 : ms, ease: kind, m: pose(this.rand), u: 0 };
+        b = { id: ball.id, type: ball.type, c: colourOf(ball.type), row, col, x: 0, y: first ? 0 : from, t: now, ms: first ? 0 : ms, ease: kind, m: pose(this.rand), u: 0, enters: first ? 0 : now + ms };
         this.balls.set(ball.id, b);
-        if (!first) this.stir(now + ms);
+        if (!first) { this.stir(now + ms); this.edges.add(side > 0 ? 'bottom' : 'top'); }
       } else {
         let dx = col - b.col;
         let dy = row - b.row;
         // Only a swipe goes round the edge, always by one cell.
         if (kind === 'slide') {
-          if (Math.abs(dy) === ROWS - 1) dy = -Math.sign(dy);
+          if (Math.abs(dy) === ROWS - 1) {
+            dy = -Math.sign(dy);
+            // Still outside, waiting to come in: it comes in at the other edge instead.
+            const y = b.row + this.offset(b, now)[1];
+            if (b.enters > now && (y <= -1 || y >= ROWS)) Object.assign(b, { row: row - dy, x: 0, y: 0, ms: 0 });
+            else b.enters = 0;
+          }
           if (Math.abs(dx) === COLS - 1) dx = -Math.sign(dx);
         }
         if (dx || dy) this.send(b, row, col, dx, dy, now, ms, kind);
@@ -241,6 +254,7 @@ export class Scene {
       b.ms = SLIDE_MS;
       b.ease = 'slide';
       b.loops = true;
+      if (b.enters > now) b.enters = now + SLIDE_MS;
     });
     this.stir(now + SLIDE_MS);
   }
@@ -259,7 +273,7 @@ export class Scene {
   get last() { return this.run.at(-1) ?? this.burst; }
 
   busy(now) {
-    return now < this.until || !!this.drag || (!this.still && (this.ticking
+    return now < this.until || !!this.drag || (!this.still && !this.stopped && (this.ticking
       || (this.steps >= BURST_EVERY - 2 && !this.over)));
   }
 
@@ -288,8 +302,7 @@ export class Scene {
       };
       add(x, y);
       // Going round the edge, it leaves on one side and comes in on the other.
-      const { drag } = this;
-      if (b.loops || (drag && (drag.axis === 'row' ? b.row : b.col) === drag.index)) {
+      if ((b.loops || this.held(b)) && !(b.enters > now)) {
         if (ox && (x < 0.5 || x > COLS - 0.5)) add(x + (x < 0.5 ? COLS : -COLS), y);
         if (oy && (y < 0.5 || y > ROWS - 0.5)) add(x, y + (y < 0.5 ? ROWS : -ROWS));
       }
