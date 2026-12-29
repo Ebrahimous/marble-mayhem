@@ -74,7 +74,7 @@ export default function PlayBoard({
   score, timeLeft, movesLeft, frozen, double, level, levelPart,
   combo, comboBar, playing,
   disabled, paused, gameOver, boom, tapToMove, column,
-  onColSlide, onRowSlide, onCenterTap, onDragStart, onBack, onRestart, onPause,
+  onColSlide, onRowSlide, onDragStart, onBack, onRestart, onPause,
 }) {
   const L = useMemo(() => grid(width, height, insets.top, insets.bottom), [width, height, insets.top, insets.bottom]);
   const look = choices.boardLook;
@@ -89,7 +89,6 @@ export default function PlayBoard({
   const label = useRef(null);
   const cost = useRef(null);       // what a timed bomb took
   const headline = useRef(null);   // the words on the big marble
-  const painter = useRef(null);
   const view = useRef({});
   const icy = frozen > 0;
   const warn = !relax && !daily && !icy && timeLeft <= 10;
@@ -105,7 +104,6 @@ export default function PlayBoard({
     canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block';
     host.current.appendChild(canvas);
     const g = createPainter(canvas, mode === 'mayhem' || daily ? STYLE[choices.powerStyle] ?? 1 : null);
-    painter.current = g;
     let frame = 0;
     let last = 0;
     let ring = view.current.ring;
@@ -217,7 +215,7 @@ export default function PlayBoard({
 
   // ── Touch ──────────────────────────────────────────────────────────────────
   const now = useRef({});
-  now.current = { p: L.p, disabled, tapToMove, onColSlide, onRowSlide, onCenterTap, onDragStart };
+  now.current = { p: L.p, disabled, tapToMove, onColSlide, onRowSlide, onDragStart };
   const touch = useRef({ col: 0, row: 0, axis: null });
   const responder = useRef(null);
   if (!responder.current) {
@@ -260,8 +258,7 @@ export default function PlayBoard({
         else if (tap && x < TAP_THRESHOLD && y < TAP_THRESHOLD) {
           const middle = Math.floor(COLS / 2);
           if (row !== MAIN_ROW) now.current.onColSlide(col, row < MAIN_ROW ? 'up' : 'down');
-          else if (col === middle) now.current.onCenterTap();
-          else now.current.onRowSlide(col < middle ? 'left' : 'right');
+          else if (col !== middle) now.current.onRowSlide(col < middle ? 'left' : 'right');
         }
       },
       onPanResponderTerminate: letGo,

@@ -6,7 +6,7 @@ const path = require('node:path');
 const { current, seeded, withSeed } = require('./load');
 
 const game = current();
-const { dayOf, dailySave, readDaily, shareText, DAILY_MOVES } = require(path.join(__dirname, '../src/daily.js'));
+const { dayOf, dailySave, readDaily, shareText, isBehind, DAILY_MOVES } = require(path.join(__dirname, '../src/daily.js'));
 const start = (day, save) => game.createInitialState('daily', 5, { day, save });
 const look = s => JSON.stringify([dailySave(s), s.gameOver]);
 const moveOf = r => (r() < 0.3 ? { type: 'ROW_SLIDE', player: 0, dir: r() < 0.5 ? 'left' : 'right' }
@@ -46,6 +46,16 @@ test('days differ, and a save counts only on its own day', () => {
   assert.ok(readDaily(save, '2027-01-31'));
   [[save, '2027-02-01'], [null, '2027-01-31'], ['{', '2027-01-31'], ['{"day":"2027-01-31"}', '2027-01-31']]
     .forEach(([text, day]) => assert.equal(readDaily(text, day), null));
+});
+
+test('an older game never replaces a newer one', () => {
+  const save = (day, movesLeft) => ({ day, movesLeft });
+  const behind = (a, b) => isBehind(save(...a), JSON.stringify(save(...b)));
+  assert.equal(behind(['2027-01-31', 19], ['2027-01-31', 0]), true);
+  assert.equal(behind(['2027-01-31', 3], ['2027-02-01', 20]), true);
+  assert.equal(behind(['2027-01-31', 5], ['2027-01-31', 6]), false);
+  assert.equal(behind(['2027-02-01', 20], ['2027-01-31', 0]), false);
+  assert.equal(isBehind(save('2027-01-31', 20), null), false);
 });
 
 test('it does not change the chance of other games', () => {

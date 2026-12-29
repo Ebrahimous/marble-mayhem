@@ -25,8 +25,9 @@ import {
 import {
   createInitialState, gameReducer, usesRelaxMechanics, zenXPForLevel,
 } from '../game';
+import { canSlideDown } from '../engine';
 import { comboWindow } from '../combo';
-import { DAILY_KEY, dailySave } from '../daily';
+import { DAILY_KEY, dailySave, dayOf, isBehind } from '../daily';
 import { useChoices } from '../settings';
 import { SLIDE_MS } from '../playback';
 import { useChainPlayback } from '../useChainPlayback';
@@ -37,7 +38,7 @@ import TutorialModal from '../components/TutorialModal';
 import { GameOverScreen, LeaveScreen, PauseScreen } from '../components/GameScreens';
 import * as sfx from '../sounds';
 import * as haptics from '../haptics';
-import { scoreQualifies, saveScore } from '../firebase';
+import { scoreQualifies, saveScore, seasonBest } from '../firebase';
 
 // ── Ball fall/clear animation ─────────────────────────────────────────────────
 
@@ -1416,7 +1417,12 @@ export default function GameScreen({ navigation, route }) {
 
   // The Daily Challenge is saved from its first look on: there is one try a day.
   useEffect(() => {
-    if (mode === 'daily') AsyncStorage.setItem(DAILY_KEY, JSON.stringify(dailySave(state))).catch(() => {});
+    if (mode !== 'daily') return;
+    const save = dailySave(state);
+    AsyncStorage.getItem(DAILY_KEY).then((v) => { // another tab may be further, or on the next day
+      if (!isBehind(save, v)) return AsyncStorage.setItem(DAILY_KEY, JSON.stringify(save));
+      return null;
+    }).catch(() => {});
   }, [mode, state.boards[0], state.movesLeft]);
 
   // Clear save when the session is intentionally ended (End Session / time's up)
@@ -1486,7 +1492,8 @@ export default function GameScreen({ navigation, route }) {
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
   // The old boards have empty cells: a column whose end cell is taken cannot move.
-  const canSlide = (player, col, dir) => timedCombo || !stateRef.current.boards[player][dir === 'up' ? 0 : ROWS - 1][col];
+  const canSlide = (player, col, dir) => timedCombo
+    || (dir === 'up' ? !stateRef.current.boards[player][0][col] : canSlideDown(stateRef.current.boards[player], col));
   const handleP1ColSlide = useCallback((col, dir, toGo) => {
     if (!canSlide(0, col, dir)) return;
     sfx.playMove();
@@ -1508,7 +1515,6 @@ export default function GameScreen({ navigation, route }) {
     dispatch({ type: 'ROW_SLIDE', player: 1, dir });
   }, []);
   const handleP1CenterTap = useCallback(() => {
-    if (timedCombo) return; // a full board has no room for new marbles
     sfx.playMove();
     finishChain();
     dispatch({ type: 'SPAWN_WAVE', player: 0 });
@@ -1525,27 +1531,29 @@ export default function GameScreen({ navigation, route }) {
   }, [mode, ballCount]);
 
   // ── Leaderboard save ─────────────────────────────────────────────────────────
+  // A slow answer about an earlier game must not change this one.
+  const gameNo = useRef(0);
+  const saving = useRef(-1);
   const saveToLeaderboard = useCallback(async () => {
+    const no = gameNo.current;
+    if (saving.current === no) return; // a second tap
+    saving.current = no;
     const score = stateRef.current.scores[0];
     const name  = lbName.trim() || 'Player';
     setLbSaveError(null);
     try {
       await AsyncStorage.setItem('lbPlayerName', name); // always persist name
-      let savedToBoard = false;
-      if (isNewBest && score > 0) {
-        const qualifies = await scoreQualifies(`${mode}-${ballCount}`, score).catch(() => true);
-        if (qualifies) {
-          await saveScore(`${mode}-${ballCount}`, name, score);
-          savedToBoard = true;
-        }
-      }
+      const qualifies = await scoreQualifies(`${mode}-${ballCount}`, score).catch(() => true);
+      if (qualifies) await saveScore(`${mode}-${ballCount}`, name, score);
+      if (gameNo.current !== no) return;
       setShowNameEntry(false);
-      if (savedToBoard) setLbSaved(true);
-      sfx.playClick();
+      if (qualifies) setLbSaved(true);
     } catch (e) {
-      setLbSaveError(`Could not save: ${e?.code ?? e?.message ?? 'unknown error'}`);
+      if (gameNo.current === no) setLbSaveError(`Could not save: ${e?.code ?? e?.message ?? 'unknown error'}`);
+    } finally {
+      if (saving.current === no) saving.current = -1;
     }
-  }, [lbName, mode, isNewBest]);
+  }, [lbName, mode]);
 
   // ── Sound effects: matches, chains, penalties, game over ─────────────────────
   useEffect(() => {
@@ -1585,15 +1593,21 @@ export default function GameScreen({ navigation, route }) {
     haptics.vibrateGameOver();
   }, [state.boom]);
 
-  // Ask for a name after a new best that belongs on the leaderboard.
+  // Ask for a name after the best score of this season, if it belongs on the
+  // leaderboard. The high score of the menu may come from older rules.
   useEffect(() => {
-    if (!state.gameOver || mode !== 'mayhem') return;
+    if (!state.gameOver || mode !== 'mayhem' || state.scores[0] <= 0) return undefined;
+    const no = gameNo.current;
     const score = state.scores[0];
-    if (!isNewBest || score <= 0) return;
-    scoreQualifies(`${mode}-${ballCount}`, score)
-      .then(qualifies => { if (qualifies) setShowNameEntry(true); })
-      .catch(() => { setShowNameEntry(true); });
-  }, [state.gameOver, isNewBest]); // eslint-disable-line react-hooks/exhaustive-deps
+    const board = `${mode}-${ballCount}`;
+    const ask = () => { if (gameNo.current === no) setShowNameEntry(true); };
+    AsyncStorage.getItem(seasonBest(board)).then((v) => {
+      if (score <= (parseInt(v, 10) || 0)) return;
+      AsyncStorage.setItem(seasonBest(board), String(score)).catch(() => {});
+      scoreQualifies(board, score).then(yes => yes && ask()).catch(ask);
+    }).catch(() => {});
+    return () => { gameNo.current++; };
+  }, [state.gameOver]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const opened = useRef(state.gameOver); // a finished Daily Challenge, looked at again
   useEffect(() => {
@@ -1731,7 +1745,6 @@ export default function GameScreen({ navigation, route }) {
           column={usedKeys ? selectedCol : null}
           onColSlide={handleP1ColSlide}
           onRowSlide={handleP1RowSlide}
-          onCenterTap={handleP1CenterTap}
           onDragStart={finishChain}
           onBack={requestLeave}
           onRestart={mode === 'daily' ? null : restart}
@@ -1893,7 +1906,7 @@ export default function GameScreen({ navigation, route }) {
 
       {/* Leave-game confirmation (triggered by phone/browser back gesture) */}
       {showLeaveConfirm && (
-        <LeaveScreen saved={mode === 'relax' || mode === 'daily'} onLeave={handleConfirmLeave} onStay={handleCancelLeave} />
+        <LeaveScreen saved={mode === 'relax' || (mode === 'daily' && state.day === dayOf())} onLeave={handleConfirmLeave} onStay={handleCancelLeave} />
       )}
 
       {shownGameOver && (
@@ -1941,9 +1954,6 @@ const styles = StyleSheet.create({
   scoreBlock:   { alignItems: 'center' },
   scoreLabel:   { color: '#555', fontSize: 10, letterSpacing: 1 },
   scoreVal:     { color: '#FFF', fontSize: 24, fontWeight: 'bold' },
-
-  // 2× multiplier countdown bar (shown under TIME block in Mayhem)
-  // ── Zen Mode progress bar ──────────────────────────────────────────────────
 
   vsText:       { color: '#333', fontSize: 14, fontWeight: 'bold' },
 
@@ -2084,12 +2094,6 @@ const styles = StyleSheet.create({
     borderColor: '#3A2000',
   },
 
-  // Row slide buttons
-
-  // Keyboard hint
-
-  // Game over overlay
-
   // Power-up overlay on balls (Mayhem mode)
   puOverlay: {
     position: 'absolute',
@@ -2182,8 +2186,6 @@ const styles = StyleSheet.create({
     }),
   },
 
-  // Full-screen pulsing red border rendered when a timed bomb is active (Mayhem)
-
   // Glowing ice border around the board while a freeze power-up is active
   freezeBorder: {
     borderRadius: 6,
@@ -2208,8 +2210,6 @@ const styles = StyleSheet.create({
     }),
   },
 
-  // Streak/combo indicator row
-
   chainPopOverlay: {
     position: 'absolute',
     top: 0, left: 0, right: 0, bottom: 0,
@@ -2230,11 +2230,6 @@ const styles = StyleSheet.create({
       web: { textShadow: '0 0 24px rgba(95,224,255,0.95), 0 0 48px rgba(95,224,255,0.5)' },
     }),
   },
-
-  // Frozen-timer display in header
-
-  // Leaderboard name-entry (shown in game-over overlay)
-
 
   // Chosen by name: see `styles[...]`
   popupText_normal: {},

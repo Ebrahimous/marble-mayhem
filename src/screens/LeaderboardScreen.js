@@ -23,6 +23,7 @@ export default function LeaderboardScreen({ navigation }) {
   const [boards, setBoards] = useState({}); // for each difficulty: a list, 'failed' or nothing yet
   const [again, setAgain] = useState(0);
 
+  // It opens on the difficulty the player plays; looking at the other one changes nothing.
   useEffect(() => {
     AsyncStorage.getItem('ballCount').then(v => setBallCount(parseInt(v, 10) || 5)).catch(() => setBallCount(5));
     AsyncStorage.getItem('lbPlayerName').then(v => setMe((v ?? '').trim().toLowerCase())).catch(() => {});

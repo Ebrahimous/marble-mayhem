@@ -44,6 +44,14 @@ export function readDaily(text, day) {
   } catch { return null; }
 }
 
+/** Is this game older than the one already stored? Then it must not replace it. */
+export function isBehind(save, stored) {
+  try {
+    const { day, movesLeft } = JSON.parse(stored);
+    return day > save.day || (day === save.day && movesLeft < save.movesLeft);
+  } catch { return false; }
+}
+
 // One sign per move for the text to share: the colour that matched, or a white one for none.
 const SIGNS = { red: '🔴', blue: '🔵', green: '🟢', amber: '🟡', purple: '🟣' };
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
