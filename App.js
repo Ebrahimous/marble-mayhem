@@ -50,6 +50,8 @@ function useMobileWebSetup() {
 
     const style = document.createElement('style');
     style.textContent = `
+      @font-face { font-family: Dela; src: url(/fonts/dela.woff2) format('woff2'); font-display: swap; }
+      @font-face { font-family: Familjen; src: url(/fonts/familjen.woff2) format('woff2'); font-weight: 400 700; font-display: swap; }
       :root { color-scheme: dark; }
       html, body, #root { height: 100%; overscroll-behavior: none; }
       body {
