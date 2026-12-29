@@ -6,9 +6,9 @@
  */
 
 // A swipe's own match pops the moment the swipe is home: any wait feels like lag.
-export const SLIDE_MS = 120; // the swipe itself; must match the drag release
+export const SLIDE_MS = 100; // a swipe of a whole cell; less if the finger did part of it
 const PAUSE_MS = 70;         // still moment before each pop that falling marbles make
-export const POP_MS = 110;          // matched marbles pop, gaps stay open
+export const POP_MS = 90;           // matched marbles pop, gaps stay open
 const FALL_MS  = 220;        // marbles drop into the gaps
 const LAND_MS  = 90;         // landing, before the next step begins
 
@@ -16,6 +16,7 @@ const LAND_MS  = 90;         // landing, before the next step begins
 const speed = n => Math.max(0.6, 1 - 0.1 * n);
 
 /**
+ * left: the part of the cell the marbles still have to slide, 0 to 1.
  * Returns [{ at, moveMs, board, event }].
  *   at     : ms after the move
  *   moveMs : how long marbles take to reach their cells in this frame
@@ -24,10 +25,11 @@ const speed = n => Math.max(0.6, 1 - 0.1 * n);
  *   shown  : how many steps have popped, so the score can keep pace
  * The last frame only marks the end. A move that clears nothing has no frames.
  */
-export function buildFrames({ slid, steps }) {
+export function buildFrames({ slid, steps }, left = 1) {
   if (steps.length === 0) return [];
-  const frames = [{ at: 0, moveMs: SLIDE_MS, board: slid, event: null, shown: 0 }];
-  let at = SLIDE_MS;
+  const slide = SLIDE_MS * left;
+  const frames = [{ at: 0, moveMs: slide, board: slid, event: null, shown: 0 }];
+  let at = slide;
   let board = slid;
   steps.forEach((step, n) => {
     const k = speed(n);

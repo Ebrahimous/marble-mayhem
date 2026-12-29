@@ -145,8 +145,8 @@ export class Scene {
       const five = event?.matches.some(m => m.size === 5) && b.row === MAIN_ROW && !this.still;
       this.pops.push({
         ...b, m: roll(b.m, x, y), px: b.col + x + 0.5, py: b.row + y + 0.5, at: now,
-        wait: five ? 30 * k * Math.abs(b.col - 2) : 0,
-        len: (five ? 50 : POP_MS) * k,
+        wait: five ? 25 * k * Math.abs(b.col - 2) : 0,
+        len: (five ? 40 : POP_MS) * k,
         match: b.row === MAIN_ROW && !!event?.matches.length,
         bead: this.beadColour(b, event),
       });

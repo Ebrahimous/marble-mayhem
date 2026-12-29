@@ -256,8 +256,8 @@ export default function PlayBoard({
         const y = Math.abs(g.dy);
         letGo();
         if (off) return;
-        if (x > y && x > p * 0.45 && row === MAIN_ROW) now.current.onRowSlide(g.dx > 0 ? 'right' : 'left');
-        else if (y > x && y > p * 0.45) now.current.onColSlide(col, g.dy > 0 ? 'down' : 'up');
+        if (x > y && x > p * 0.45 && row === MAIN_ROW) now.current.onRowSlide(g.dx > 0 ? 'right' : 'left', Math.max(0, 1 - x / p));
+        else if (y > x && y > p * 0.45) now.current.onColSlide(col, g.dy > 0 ? 'down' : 'up', Math.max(0, 1 - y / p));
         else if (tap && x < TAP_THRESHOLD && y < TAP_THRESHOLD) {
           const middle = Math.floor(COLS / 2);
           if (row !== MAIN_ROW) now.current.onColSlide(col, row < MAIN_ROW ? 'up' : 'down');

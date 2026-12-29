@@ -36,8 +36,8 @@ function board(g, L, S, now, ground, o, shrink) {
     const age = now - b.at - b.wait;
     const u = clamp(age / b.len);
     if (u >= 1) return;
-    const r = L.p * RADIUS * (u < 0.35 ? 1 + 0.1 * u / 0.35 : 1.1 * (1 - ((u - 0.35) / 0.65) ** 2));
-    list.push({ x: L.x + b.px * L.p, y: L.y + b.py * L.p, r, c: b.c, m: b.m, u: b.u, n: b.n, v: STYLE[o.style], dim: 0.35 * clamp(age / 60) });
+    const r = L.p * RADIUS * (1 - smooth(u));      // it goes at once: growing first looks like lag
+    list.push({ x: L.x + b.px * L.p, y: L.y + b.py * L.p, r, c: b.c, m: b.m, u: b.u, n: b.n, v: STYLE[o.style], dim: 0.35 * clamp(age / 30) });
   });
   list.forEach((q) => {
     if (q.v === 2 && q.u === 5) {                  // x2 as two marbles
@@ -121,7 +121,7 @@ export function rowLabel(L, S, now) {
   if (!e || S.over) return null;
   const a = now - e.t;
   const hot = e.size > 3;
-  const from = e.size >= 5 ? 60 * e.k : 30;
+  const from = e.size >= 5 ? 50 * e.k : 0;
   if (a <= from || a >= (POP_MS + 190) * e.k) return null;
   const u = (a - from) / (hot ? 150 : 70);
   return {
@@ -362,11 +362,11 @@ function big(g, L, S, now, o) {
   if (!S.still && !gone) {
     g.marbles(S.popping(now).filter(b => b.match).map((b) => {
       const age = Math.max(0, now - b.at - b.wait);
-      const u = clamp(age / (300 - b.wait));
+      const u = clamp(age / (200 - b.wait));
       const v = smooth(u);
       const x0 = L.x + b.px * p;
       const y0 = L.y + b.py * p;
-      const s = (1 - 0.64 * out3(age / 110)) * (u > 0.85 ? 1 - (u - 0.85) / 0.15 : 1);
+      const s = (1 - 0.64 * out3(age / 70)) * (u > 0.85 ? 1 - (u - 0.85) / 0.15 : 1);
       return { x: x0 + (cx - x0) * v, y: y0 + (head - r * 0.2 - y0) * v, r: p * RADIUS * s, c: b.bead, m: roll(b.m, (cx - x0) * v / p, (head - y0) * v / p) };
     }), ground);
   }

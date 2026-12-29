@@ -135,7 +135,7 @@ At 55% the flood has less than half the colourfulness of a marble (17-36 against
 |---|---|---|---|
 | Row label | `+30` first, then `Combo 3` | `+60`, always | `+100`, always |
 | Label look | 0.72 `p`, ink | 0.95 `p`, ink with a 6 px white outline | 1.06 `p`, same outline |
-| Pop | All together, 110 k | All together, 110 k | Middle first, next two at 30 k, outer two at 60 k; each takes 50 k. Total still 110 k. |
+| Pop | All together, 90 k | All together, 90 k | Middle first, next two at 25 k, outer two at 50 k; each takes 40 k. Total still 90 k. |
 | Row, both looks | Spill: nothing. The big one: the three emptied cells take the colour and fade in 500 ms. | The whole row, screen edge to edge, at 100% for 140 ms, gone at 450 ms | A wave, 1.7 `p` high, runs from the middle to both screen edges in 300 ms, with an 18 px white front and 6 px white edges above and below. From 330 ms it narrows to the row and fades, gone at 620 ms. |
 | Spill, drops | none | 8, radius 8-14 px, 1.2-2.6 cells, 30-480 ms | 16, radius 10-18 px, 1.6-4.2 cells, 30-590 ms |
 | The big one, small marbles in the matched colour | none | 8, radius 0.13-0.17 `p`, same path | 16, radius 0.16-0.21 `p`, same path |
@@ -220,12 +220,12 @@ Times come from `src/playback.js`; do not add others to the playback of falling 
 
 | Moment | Time | Curve |
 |---|---|---|
-| Swipe release | 120 ms, and its match pops at once: any wait feels like lag (the owner noticed 290 ms) | ease-out cubic, same as `SLIDE_EASING` |
+| Swipe release | 100 ms for a whole cell, less if the finger did part of it, 0 if it did all. Its match pops at once: any wait feels like lag (the owner noticed 290 and 120 ms). | ease-out cubic, same as `SLIDE_EASING` |
 | Pause before a pop | 70 k | |
-| Pop | 110 k | grow to 110% in the first 35%, then shrink to 0. A match of 5 pops from the middle out inside the same time: starts at 0, 30 k, 60 k, each 50 k |
+| Pop | 90 k | shrinks to 0 at once, without growing first. In The big one the beads arrive after 200 ms. A match of 5 pops from the middle out inside the same time: starts at 0, 25 k, 50 k, each 40 k |
 | Fall | 220 k | starts slow, `u^1.7`, rolling |
 | Land | 90 k | |
-| Row label | from 30 ms after the pop to (110 + 190) k | grows from 70% in 70 ms. For a 4 or 5: from 60% to 108% and back to 100% in 150 ms; a 5 starts 60 k after the pop |
+| Row label | from the pop to (90 + 190) k | grows from 70% in 70 ms. For a 4 or 5: from 60% to 108% and back to 100% in 150 ms; a 5 starts 50 k after the pop |
 | Combo steps, burst, end | section 6 | |
 | Row flash | 3 in The big one 500 ms, 4 450 ms, 5 620 ms | section 6 |
 | Buttons, toggles, new screens | 150 ms | ease-out |

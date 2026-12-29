@@ -62,7 +62,8 @@ const CATCH_UP_DURATION = 90; // ms — glide to the final board when a drag cut
  * has to wait for a chain.
  */
 function useChainPlayback(playback, liveBoard) {
-  const frames = useMemo(() => (playback ? buildFrames(playback) : []).map(frame => (
+  const left = useRef(1); // how much of the cell the newest swipe still has to slide
+  const frames = useMemo(() => (playback ? buildFrames(playback, left.current) : []).map(frame => (
     frame.event ? { ...frame, event: stepEvent(playback, [frame.event], frame.event.n) } : frame
   )), [playback]);
   const [pos, setPos] = useState({ playback: null, index: 0, cutShort: false });
@@ -92,7 +93,9 @@ function useChainPlayback(playback, liveBoard) {
     return () => clearTimeout(timer.current);
   }, [frames]);
 
-  const finish = useCallback(() => {
+  /** Call before a move. toGo: the part of the cell the finger has not covered. */
+  const finish = useCallback((toGo = 1) => {
+    left.current = toGo;
     const { playback: pb, last: end, playing: busy, shown: done } = now.current;
     if (!busy) return;
     now.current.playing = false;
@@ -1557,14 +1560,14 @@ export default function GameScreen({ navigation, route }) {
   }, []); // register once; stateRef always has current state
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
-  const handleP1ColSlide = useCallback((col, dir) => {
+  const handleP1ColSlide = useCallback((col, dir, toGo) => {
     sfx.playMove();
-    finishChain();
+    finishChain(toGo);
     dispatch({ type: 'COL_SLIDE', player: 0, col, dir });
   }, []);
-  const handleP1RowSlide = useCallback((dir) => {
+  const handleP1RowSlide = useCallback((dir, toGo) => {
     sfx.playMove();
-    finishChain();
+    finishChain(toGo);
     dispatch({ type: 'ROW_SLIDE', player: 0, dir });
   }, []);
   const handleP2ColSlide = useCallback((col, dir) => {

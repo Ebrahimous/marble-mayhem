@@ -53,3 +53,12 @@ test('each pop carries its own combo, and later events get higher ids', () => {
   const cut = stepEvent(playback, playback.steps, 0);
   assert.deepEqual([cut.gain, cut.count, cut.combo, cut.burst], [90, 9, 8, 1]);
 });
+
+test('a match pops the moment the finger has brought it home', () => {
+  const ball = (id, type) => ({ id, type });
+  const board = Array.from({ length: 9 }, (_, r) => Array.from({ length: 5 }, (__, c) => ball(r * 5 + c + 1, 'red')));
+  const step = { kind: 'match', cleared: [{ ...board[4][0], row: 4, col: 0 }], board };
+  assert.equal(buildFrames({ slid: board, steps: [step] }, 0)[1].at, 0);
+  assert.equal(buildFrames({ slid: board, steps: [step] }, 0.5)[1].at, SLIDE_MS / 2);
+  assert.equal(buildFrames({ slid: board, steps: [step] })[1].at, SLIDE_MS);
+});
