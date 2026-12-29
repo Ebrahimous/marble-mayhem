@@ -188,6 +188,8 @@ A combo of 1 ends with the same movement, without words. After a burst with no n
 
 **Never block.** These effects run on their own clock. A swipe during a burst starts at once. A new match during a burst starts step 1 on the new ground.
 
+**Wet paint in Spill.** Every pool is a puddle like those of the menu (`paint` in `painter.js`): an uneven edge, six runs with a bead, a light edge at the top left, a short shine. It never covers less than its circle. The newest colour is mixed 70% into the ground, the one before 42%. From the start of a game two corners, top right and bottom left, keep paint in the colour of the mode, mixed 62%. Pause, leave and game over use the same puddle; The big one stays as it was.
+
 **Reduced motion.** Each new size and colour cross-fades in 150 ms where it stands. No flying marbles, drops, wave, bounce, breathing, turning, swelling score or shake. Spill's burst: full colour for 500 ms, then a fade to the new ground. The big one's burst: a cross-fade to the new marble and ground. The bar still drains, because it is information.
 
 **Sound, for phase 5.**

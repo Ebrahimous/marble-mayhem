@@ -2,7 +2,7 @@
  * looks.js: draws a Scene in one of the two board looks, Spill or The big one.
  * Ported from tools/art/guide.js; the numbers are in docs/art/style-guide.md.
  *   g : painter   L : grid()   S : Scene
- *   o : { help, ring (0 to 1), warn }
+ *   o : { tint (the colour of the mode, for the corners in Spill), help, ring (0 to 1), warn }
  */
 import { BURST_EVERY } from '../combo';
 import { COLS } from '../constants';
@@ -135,7 +135,9 @@ export function rowLabel(L, S, now) {
 
 // ── Spill ────────────────────────────────────────────────────────────────────
 
-const FLOOD = { from: 0.34, to: 0.88, newest: 0.55, before: 0.30, inner: 0.78, ground: 0.28 };
+const FLOOD = { from: 0.34, to: 0.88, newest: 0.70, before: 0.42, inner: 0.78, ground: 0.28 };
+// The flood is wet paint. A colour keeps its shape when the next one runs over it.
+const SEED = n => 1 + n * 2.3;
 const corner = L => Math.hypot(L.W / 2, Math.max(L.mid, L.H - L.mid)); // from the row to the farthest corner
 const floodSize = (L, s) => (s < 1 ? 0 : corner(L) * (FLOOD.from + (FLOOD.to - FLOOD.from) * fullness(s)));
 
@@ -144,8 +146,8 @@ function pour(g, L, run, ground, alpha = 1) {
   const n = run.length;
   if (!n) return;
   const r = floodSize(L, n);
-  if (n > 1) g.circle(L.W / 2, L.mid, r, mix(ground, FLAT[run[n - 2].c], FLOOD.before), alpha);
-  g.circle(L.W / 2, L.mid, n > 1 ? r * FLOOD.inner : r, mix(ground, FLAT[run[n - 1].c], FLOOD.newest), alpha);
+  if (n > 1) g.paint(L.W / 2, L.mid, r, mix(ground, FLAT[run[n - 2].c], FLOOD.before), SEED(n - 1), alpha);
+  g.paint(L.W / 2, L.mid, n > 1 ? r * FLOOD.inner : r, mix(ground, FLAT[run[n - 1].c], FLOOD.newest), SEED(n), alpha);
 }
 
 function flood(g, L, S, run, now, ground) {
@@ -167,9 +169,9 @@ function flood(g, L, S, run, now, ground) {
   const tx = ending ? (L.W - Math.min(L.W, 450)) / 2 + 75 : cx;
   const px = v => v + (tx - v) * go;
   const py = L.mid + (L.top + 24 - L.mid) * go;
-  if (n > 1) g.circle(px(cx), py, r * (1 - go), mix(ground, FLAT[run[n - 2].c], FLOOD.before));
-  g.circle(px(mx + (cx - mx) * out3(a / 500)), py, (n > 1 ? r * FLOOD.inner * (0.25 + 0.75 * out3(a / 340)) : r) * (1 - go),
-    mix(ground, FLAT[e.c], 1 - (1 - FLOOD.newest) * out3((a - 80) / 200)));
+  if (n > 1) g.paint(px(cx), py, r * (1 - go), mix(ground, FLAT[run[n - 2].c], FLOOD.before), SEED(n - 1));
+  g.paint(px(mx + (cx - mx) * out3(a / 500)), py, (n > 1 ? r * FLOOD.inner * (0.25 + 0.75 * out3(a / 340)) : r) * (1 - go),
+    mix(ground, FLAT[e.c], 1 - (1 - FLOOD.newest) * out3((a - 80) / 200)), SEED(n));
 }
 
 function paintDrops(g, L, B, a) {
@@ -182,7 +184,7 @@ function paintDrops(g, L, B, a) {
     const far = (0.45 + 0.75 * rand()) * L.H * 0.62 * v;
     const r = (6 + 16 * rand()) * (1 - u * u * 0.6);
     const { c } = B.run[i % B.run.length];
-    g.circle(L.W / 2 + Math.cos(angle) * far, L.mid + Math.sin(angle) * far, r, c === B.c ? PAPER : FLAT[c]);
+    g.paint(L.W / 2 + Math.cos(angle) * far, L.mid + Math.sin(angle) * far, r, c === B.c ? PAPER : FLAT[c], i);
   }
 }
 
@@ -201,18 +203,24 @@ function spill(g, L, S, now, o) {
   } else if (bursting) {
     const full = corner(L) * 1.04;
     if (a < 240) flood(g, L, S, B.run.slice(0, -1), now, PAPER);
-    g.circle(W / 2, mid, full * (0.12 + 0.88 * out3(a / 240)), FLAT[B.c]);
+    g.paint(W / 2, mid, full * (0.12 + 0.88 * out3(a / 240)), FLAT[B.c], 5);
     paintDrops(g, L, B, a);
     const wave = full * smooth((a - 330) / 470);
-    if (wave > 0) g.circle(W / 2, mid, wave + 22, WHITE);
-    g.circle(W / 2, mid, wave, ground);
+    if (wave > 0) g.paint(W / 2, mid, wave + 22, WHITE, 8);
+    g.paint(W / 2, mid, wave, ground, 8);
+  }
+  if (o.tint != null && !bursting) { // what is left of the paint that ran over the menu
+    const colour = mix(ground, FLAT[o.tint], 0.62);
+    const size = Math.min(W, 520);
+    g.paint(W + size * 0.02, L.top + size * 0.02, size * 0.27, colour, 4.1);
+    g.paint(-size * 0.03, H - size * 0.06, size * 0.25, colour, 9.4);
   }
   ice(g, L, S, now);
   flood(g, L, S, S.run, now, ground);
   if (S.steps) rowEffect(g, L, S, S.run.at(-1), now);
-  allThrown(L, S, now, 'drop').forEach((q) => { // the rim shows them on the flood, the colour on paper
-    g.circle(q.x, q.y, q.r + Math.min(3, q.r * 0.4), WHITE);
-    g.circle(q.x, q.y, q.r, FLAT[q.c]);
+  allThrown(L, S, now, 'drop').forEach((q, i) => { // the rim shows them on the flood, the colour on paper
+    g.paint(q.x, q.y, q.r + Math.min(3, q.r * 0.4), WHITE, i);
+    g.paint(q.x, q.y, q.r, FLAT[q.c], i);
   });
   under(g, L, S, now);
   [4, 5].forEach(row => g.rect(0, L.y + row * L.p - 1.5, W, 3, INK));

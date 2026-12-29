@@ -46,7 +46,7 @@ function assertSettled(scene, board, now) {
 // Accepts every drawing call and checks its numbers.
 const paper = () => {
   const check = (...v) => v.forEach(n => typeof n === 'number' && assert.ok(Number.isFinite(n), `bad number ${v}`));
-  return { rect: check, circle: check, line: check, shadow: check, arc: check, marbles: l => l.forEach(q => { check(q.x, q.y, q.r, ...q.m); assert.ok(q.c >= 0 && q.c < 6); }) };
+  return { rect: check, circle: check, paint: check, line: check, shadow: check, arc: check, marbles: l => l.forEach(q => { check(q.x, q.y, q.r, ...q.m); assert.ok(q.c >= 0 && q.c < 6); }) };
 };
 
 const action = ({ row, col, forward }) => (row ? { type: 'ROW_SLIDE', player: 0, dir: forward ? 'right' : 'left' }

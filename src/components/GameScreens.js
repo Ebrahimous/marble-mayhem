@@ -18,7 +18,7 @@ function Cover({ colour, children }) {
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: PAPER }]} accessibilityViewIsModal>
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Painting width={W} height={H} paint={g => g.circle(W / 2, H * 0.42, r, FLAT[colour])} />
+        <Painting width={W} height={H} paint={g => g.paint(W / 2, H * 0.42, r, FLAT[colour], 2 + colour)} />
       </View>
       <ScrollView
         showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled"

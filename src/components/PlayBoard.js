@@ -140,7 +140,7 @@ export default function PlayBoard({
       if (!g.lost) {
         g.begin(v.L.W, v.L.H, scale, GROUND[v.look]);
         drawLook(v.look, g, v.L, S, now, {
-          help: v.help, ring, warn: v.warn, column: v.column, light: scale < 2 && window.devicePixelRatio >= 2,
+          tint: { mayhem: 3, relax: 2, daily: 1 }[mode], help: v.help, ring, warn: v.warn, column: v.column, light: scale < 2 && window.devicePixelRatio >= 2,
           scoreHalf: v.look === 'big' ? widthOf(v.score, Math.min(40, (v.L.head - v.L.top) / 2)) / 2 : 0,
           clock: mode !== 'mayhem' || (!S.frozen && now - S.frozeAt > 500) ? null : v.look === 'big'
             ? { x: v.L.W / 2, y: v.L.head - (v.L.H < 700 ? 15 : 16), w: 122, h: v.L.H < 700 ? 18 : 24, room: 0, deep: v.L.H < 700 ? 0.15 : 0.75 } // thin snow: the score is close

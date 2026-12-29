@@ -3,7 +3,7 @@
  * order they are asked for. Sizes are CSS px. Uses WebGL; a device without it
  * gets a plainer 2D version with the same calls.
  *
- *   begin(W, H, scale, ground) ... rect circle arc shadow marbles ... end()
+ *   begin(W, H, scale, ground) ... rect circle paint arc line shadow marbles ... end()
  */
 import { MAIN, SHAPE, STRONG } from '../look';
 import { REST } from './roll';
@@ -17,12 +17,47 @@ function rgb(colour) { // '#rrggbb' to 0..1, as it is on screen
 const toLight = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const lin = colour => rgb(colour).map(toLight);
 
-// Colours and shapes that are simply filled: a band, a circle, a soft shadow or an arc.
+// Colours and shapes that are simply filled: a band, a circle, a soft shadow, an arc,
+// a line, or a puddle of wet paint like those of the menu (spill.js).
 const FLAT_VERTEX = `attribute vec2 p; attribute vec2 q; attribute vec4 c; attribute vec4 k; uniform vec2 size;
 varying vec2 e; varying vec4 colour; varying vec4 kind;
 void main(){ e = q; colour = c; kind = k; gl_Position = vec4(p.x / size.x * 2. - 1., 1. - p.y / size.y * 2., 0., 1.); }`;
 const FLAT_FRAGMENT = `precision highp float; varying vec2 e; varying vec4 colour; varying vec4 kind;
+// How deep a point lies in a puddle of radius R; s makes one differ from another.
+float puddle(vec2 q, float R, float s){
+  float r = length(q), a = atan(q.y, q.x);
+  float d = R * (1.06 + .035 * sin(3. * a + s * 1.7) + .025 * sin(5. * a + s * 2.9) + .012 * sin(9. * a + s)) - r;
+  if (d > R * .2 || R < 36. * kind.w) return d; // a drop has no runs
+  { // one of six runs, the nearest: it ends in a bead, and some have a loose drop
+    float n = mod(floor((a - s - .3) / 1.0472 + .5), 6.), h = fract(sin(n * 12.99 + s * 78.23) * 437.58), t = n * 1.0472 + s + h * .6, b = R * (.028 + .022 * h);
+    vec2 u = vec2(cos(t), sin(t)); float x = dot(q, u), y = abs(q.x * u.y - q.y * u.x), far = R * (1.13 + .11 * h);
+    float neck = b * .55 - length(vec2(max(x - far, 0.), y)), k = R * .075, m = max(k - abs(d - neck), 0.) / k;
+    d = max(max(d, neck) + m * m * k * .25, b - length(vec2(x - far, y)));
+    if (h > .45) d = max(d, b * .8 - length(vec2(x - far - b * 3.2, y - b * .3)));
+  }
+  return d;
+}
+vec4 paint(float R, float s, float px){ // px: one CSS px
+  float d = puddle(e, R, s), near = min(px, R * .06);
+  if (d < -near * 5.) return vec4(0.);
+  float a = clamp(d + .5, 0., 1.), under = 0.;
+  vec3 c = colour.rgb;
+  vec2 down = vec2(.55, .84) * near;
+  if (d < near * 9. && a > 0.) { // both sides of the edge
+    c *= 1. - .07 * clamp(.5 - puddle(e + down * 6., R, s), 0., 1.) - .10 * clamp(.5 - puddle(e + down * 2.8, R, s), 0., 1.);
+    c = mix(c, vec3(1.), .5 * clamp(.5 - puddle(e - down * 2.6, R, s), 0., 1.));
+  }
+  if (d > near * 8. && d < near * 16. && e.y < 0.) {
+    float at = atan(e.y, e.x) + 2.0, along = max(abs(at) - .2, 0.) * R; // the shine, and a dot after it
+    float shine = 2.4 * near - length(vec2(along, d - 12. * near));
+    shine = max(shine, 2.4 * near - length(vec2((at - .2) * R - 17. * near, d - 12. * near)));
+    c = mix(c, vec3(1.), .7 * clamp(shine + .5, 0., 1.));
+  }
+  if (a < 1.) under = .15 * clamp(puddle(e - vec2(2., 4.) * near, R, s) + .5, 0., 1.) * (1. - a);
+  return vec4(c * a + vec3(.2, .13, .12) * under, a + under);
+}
 void main(){ float a = 1., r = length(e);
+  if (kind.x > 4.5) { gl_FragColor = r > kind.y * 1.44 + 6. * kind.w ? vec4(0.) : (r < kind.y * .75 ? vec4(colour.rgb, 1.) : paint(kind.y, kind.z, kind.w)) * colour.a; return; }
   if (kind.x > 3.5) a = clamp(kind.z - length(vec2(max(abs(e.x) - kind.y, 0.), e.y)) + .5, 0., 1.); // line: half its length y, half its width z
   else if (kind.x > 2.5) { // arc: radius y, half its width z, half its angle w; its middle points along +x
     float an = abs(atan(e.y, e.x));
@@ -198,6 +233,14 @@ class GLPainter {
     this.quad(x, y, d + 1, d + 1, d + 1, d + 1, colour, alpha, 1, d, 0, 0);
   }
 
+  /** A puddle of wet paint that covers at least a circle of radius r. seed: its shape. */
+  paint(x, y, r, colour, seed = 1, alpha = 1) {
+    if (r <= 0.5) return;
+    const d = r * this.scale;
+    const far = d * 1.45 + 6 * this.scale;
+    this.quad(x, y, far, far, far, far, colour, alpha, 5, d, seed, this.scale);
+  }
+
   shadow(x, y, r, alpha = 1) {
     const d = r * 1.26 * this.scale;
     this.quad(x + r * 0.14, y + r * 0.2, d, d, 1, 1, '#34221e', alpha, 2, 0, 0, 0);
@@ -330,6 +373,8 @@ class FlatPainter {
     this.fill(colour, alpha);
     this.x.beginPath(); this.x.arc(x, y, r, 0, 7); this.x.fill();
   }
+
+  paint(x, y, r, colour, seed, alpha) { this.circle(x, y, r, colour, alpha); }
 
   shadow(x, y, r, alpha = 1) { this.circle(x + r * 0.14, y + r * 0.2, r, '#34221e', alpha * 0.3); }
 

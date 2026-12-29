@@ -37,8 +37,8 @@ function paintLook(look, w) {
       g.circle(w / 2, at, 61, BLUSH);
       g.marbles([{ x: w / 2, y: at, r: 57, c: 1, big: true }], BLUSH);
     } else {
-      g.circle(w / 2, y, w * 0.47, mix(PAPER, FLAT[1], 0.25));
-      g.circle(w / 2, y, w * 0.3, mix(PAPER, FLAT[0], 0.55));
+      g.paint(w * 0.42, y, w * 0.42, mix(PAPER, FLAT[1], 0.42), 3.3);
+      g.paint(w / 2, y, w * 0.27, mix(PAPER, FLAT[0], 0.72), 5.6);
       [-1, 1].forEach(side => g.rect(0, y + side * p / 2 - 1, w, 2, INK));
     }
     marbles(g, [3, 0, 0, 0, 1].map((c, i) => ({ x: w / 2 + (i - 2) * p, y, r: p * RADIUS, c })), big ? BLUSH : PAPER, p);
