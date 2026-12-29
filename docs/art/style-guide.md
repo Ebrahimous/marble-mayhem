@@ -74,7 +74,7 @@ buttonsY = min(H - bar - 44, boardY + 9p + 16)
 
 | Use | Font | Size |
 |---|---|---|
-| Title | Dela Gothic One | 47 (38 below 834 high or 390 wide) |
+| Title | Dela Gothic One | 47 (38 below 708 high or 390 wide; one line below 610 high) |
 | Mode names | Dela | 35 (29) |
 | Score and time in Spill | Dela | 35 |
 | Score in The big one | Dela | half the header, at most 40 |
@@ -286,7 +286,7 @@ All: paper ground, ink text, flat pools, at most three large marbles, no boxes o
 
 | Screen | Layout |
 |---|---|
-| Menu | Three modes in rows of 160 (121 on small screens), each a marble and a flat pool: Time Blast amber, Relax green with its marble on the right, Daily blue. Then Easy or Hard, and Leaderboard, How to play, Settings. Two fixed layouts, 390 wide (from 834 high) and 360 wide, centred on bigger screens. No saved game: Relax shows one button, "Play". |
+| Menu | Three modes in rows, each a marble and a flat pool: Time Blast amber, Relax green with its marble on the right, Daily blue. The rows share the height between the title and the Easy/Hard switch, at most 160 each; marble radius 35% and pool 77.5% of a row. Below 708 high or 390 wide: the small letters. Below 610 high (a folded phone): the title on one line. Below 520: all of it shrinks. No saved game: Relax shows one button, "Play". |
 | Pause | Board covered by paper at 100%, so nobody studies it with the clock stopped. "Paused" at 47, one blue pool, then Resume (ink), End session (Relax only), Main menu (outline). |
 | Game over | One pool in the last matched colour. "Time's up", "Session ended" or "That was today" at 35, score at 64, best score at 17. Name input 48 high, only after a new best that belongs on the leaderboard. Play again (ink), Main menu (outline). |
 | Daily, over | The same, with the 20 moves as small marbles in two rows: the matched colour, or a grey dot for a move without a match. Share result (ink), Main menu (outline). |
