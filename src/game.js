@@ -32,6 +32,8 @@ import {
 } from './engine';
 
 import { BURST_EVERY, scoreCombo } from './combo';
+import { DAILY_MOVES, luckOf } from './daily';
+import { rand, withRandom } from './random';
 
 // ── Power-ups of TIME BLAST ───────────────────────────────────────────────────
 
@@ -47,7 +49,7 @@ const ARRIVALS = [['freeze', 35], ['tbomb', 25], ['wild', 22], ['multiplier', 18
 
 function pickArrival(allowTimedBomb) {
   const list = ARRIVALS.filter(([type]) => allowTimedBomb || type !== 'tbomb');
-  let roll = Math.random() * list.reduce((sum, [, weight]) => sum + weight, 0);
+  let roll = rand() * list.reduce((sum, [, weight]) => sum + weight, 0);
   return (list.find(([, weight]) => (roll -= weight) < 0) ?? list[0])[0];
 }
 
@@ -58,15 +60,37 @@ function pickArrival(allowTimedBomb) {
 // refilled in place from the top of the column (resolveMatchesRelax)
 // instead of the usual gravity + main-row top-up / auto ball-add timer.
 export function usesRelaxMechanics(mode) {
-  return mode === 'relax' || mode === 'solo-time' || mode === 'mayhem';
+  return mode === 'relax' || mode === 'solo-time' || mode === 'mayhem' || mode === 'daily';
 }
+
+/** Modes in which matches of 4 and 5 leave a power-up, and a burst a wild marble. */
+const earnsPowerUps = mode => mode === 'mayhem' || mode === 'daily';
 
 // XP required to complete level N in Zen mode — grows ~40% per level.
 export function zenXPForLevel(level) {
   return Math.floor(20 * Math.pow(1.4, level - 1));
 }
 
+/** A Daily Challenge from its first move, or from a save (see dailySave). */
+function createDaily(day, save) {
+  setBallTypes(BALL_TYPES_5);
+  const board = save ? withFreshIds(save.board) : withRandom(luckOf(day, 0), createFullBoard);
+  const powerUps = {};
+  save?.powerUps.forEach(({ row, col, ...powerUp }) => { powerUps[board[row][col].id] = powerUp; });
+  return {
+    mode: 'daily', ballCount: 5, boards: [board], day, powerUps,
+    movesLeft: save?.movesLeft ?? DAILY_MOVES,
+    trail: save?.trail ?? [],            // for each move the colour that matched, or null
+    scores: [save?.score ?? 0], combos: [save?.combo ?? 0], comboBank: save?.bank ?? 0, comboOver: null,
+    gameOver: save?.movesLeft === 0,
+    freezeLeft: 0, multiplierLeft: 0,
+    winner: null, message: '', lastMatch: null, aiTick: 0, ballAddTick: 0, selectedCol: 0, paused: false, timeLeft: null,
+  };
+}
+
+/** resumeData: a saved RELAX game, or { day, save } for the Daily Challenge. */
 export function createInitialState(mode, ballCount = 5, resumeData = null) {
+  if (mode === 'daily') return createDaily(resumeData.day, resumeData.save);
   setBallTypes(ballCount === 6 ? BALL_TYPES_6 : BALL_TYPES_5);
   const isSolo = mode === 'solo-time' || mode === 'solo-normal' || mode === 'relax' || mode === 'mayhem';
 
@@ -102,11 +126,11 @@ export function createInitialState(mode, ballCount = 5, resumeData = null) {
     // tbomb at start, so the player isn't immediately under threat).
     const allIds = [];
     boards[0].forEach(row => row.forEach(ball => { if (ball) allIds.push(ball.id); }));
-    const count = Math.floor(Math.random() * 4); // 0, 1, 2, or 3
-    const picked = allIds.sort(() => Math.random() - 0.5).slice(0, count);
+    const count = Math.floor(rand() * 4); // 0, 1, 2, or 3
+    const picked = allIds.sort(() => rand() - 0.5).slice(0, count);
     const startPowerUps = {};
     picked.forEach(id => {
-      startPowerUps[id] = { type: Math.random() < 0.5 ? 'freeze' : 'bomb', timer: null };
+      startPowerUps[id] = { type: rand() < 0.5 ? 'freeze' : 'bomb', timer: null };
     });
     base.powerUps = startPowerUps;
     base.freezeLeft = 0;
@@ -161,7 +185,7 @@ function addWild(board, powerUps) {
   const free = board.flatMap((cells, row) => (row === MAIN_ROW ? [] : cells))
     .filter(ball => ball && ball.type !== 'wild' && !powerUps[ball.id]);
   if (free.length === 0) return { board, powerUps };
-  const { id } = free[Math.floor(Math.random() * free.length)];
+  const { id } = free[Math.floor(rand() * free.length)];
   return {
     board: board.map(cells => cells.map(ball => (ball?.id === id ? { ...ball, type: 'wild' } : ball))),
     powerUps: { ...powerUps, [id]: { type: 'wild', timer: null } },
@@ -184,9 +208,9 @@ function applySlide(state, playerIdx, slidedBoard) {
   // its own resolver — the board is always full, so cleared balls are
   // replaced by a fresh ball dropping in from the top of the column instead
   // of the usual gravity + main-row top-up.
-  const mayhem = state.mode === 'mayhem';
+  const earns = earnsPowerUps(state.mode);
   const { board: settled, cleared, chains, rawScore, sizes, steps: matchSteps = [], powerUps: left } =
-    usesRelaxMechanics(state.mode) ? resolveMatchesRelax(slidedBoard, state.powerUps, mayhem, BURST_EVERY - (combos[playerIdx] % BURST_EVERY)) : settleBoard(slidedBoard);
+    usesRelaxMechanics(state.mode) ? resolveMatchesRelax(slidedBoard, state.powerUps, earns, BURST_EVERY - (combos[playerIdx] % BURST_EVERY)) : settleBoard(slidedBoard);
   boards[playerIdx] = settled;
 
   // The full-board modes score with a timed combo instead, once power-ups have
@@ -277,7 +301,7 @@ function applySlide(state, playerIdx, slidedBoard) {
       maxSize,
       bursts: scored.bursts,
     };
-    for (let i = 0; i < scored.bursts && mayhem; i++) {
+    for (let i = 0; i < scored.bursts && earns; i++) {
       ({ board: boards[playerIdx], powerUps } = addWild(boards[playerIdx], powerUps));
     }
   }
@@ -307,7 +331,7 @@ function applySlide(state, playerIdx, slidedBoard) {
     steps,
   } : null;
 
-  return {
+  const next = {
     ...state,
     playback,
     boards,
@@ -319,14 +343,26 @@ function applySlide(state, playerIdx, slidedBoard) {
     lastMatch,
     ...(timedCombo && { comboBank }),
     aiTick: playerIdx === 1 ? state.aiTick + 1 : state.aiTick,
-    ...(mayhem && { powerUps, freezeLeft, multiplierLeft }),
+    ...(earns && { powerUps, freezeLeft, multiplierLeft }),
     ...(state.mode === 'relax'  && { zenXP, zenLevel, zenXPRequired }),
   };
+  if (state.mode !== 'daily') return next;
+
+  // The Daily Challenge counts moves: one without a match ends the combo.
+  const movesLeft = state.movesLeft - 1;
+  const after = { ...next, movesLeft, trail: [...state.trail, steps[0]?.match.type ?? null], gameOver: movesLeft === 0 };
+  return cleared === 0 || movesLeft === 0 ? endCombo(after) : after;
 }
 
 // ── Reducer ───────────────────────────────────────────────────────────────────
 
 export function gameReducer(state, action) {
+  if (state.mode !== 'daily') return reduce(state, action);
+  if (action.type === 'RESET' || action.type === 'SPAWN_WAVE') return state; // one try, and no move for nothing
+  return withRandom(luckOf(state.day, state.trail.length + 1), () => reduce(state, action));
+}
+
+function reduce(state, action) {
   if (state.gameOver && action.type !== 'RESET' && action.type !== 'CLEAR_MESSAGE') {
     return state;
   }
@@ -484,7 +520,7 @@ export function gameReducer(state, action) {
         if (ball && !existing.has(String(ball.id))) candidates.push(ball.id);
       }));
       if (candidates.length === 0) return state;
-      const id = candidates[Math.floor(Math.random() * candidates.length)];
+      const id = candidates[Math.floor(rand() * candidates.length)];
       // Never two timed bombs at once, nor one that could not go off in time.
       const type = pickArrival(state.timeLeft > TIMED_BOMB_SECONDS
         && !Object.values(state.powerUps).some(p => p.type === 'tbomb'));

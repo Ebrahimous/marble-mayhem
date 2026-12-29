@@ -30,6 +30,7 @@
 
 import { COLS, ROWS, MAIN_ROW, DEFAULT_BALL_TYPES, MATCH_MIN, SCORE_PER_BALL, MATCH_SIZE_BONUS } from './constants';
 import { BURST_POWER_UP } from './combo';
+import { rand } from './random';
 
 // ── Internal helpers ──────────────────────────────────────────────────────────
 
@@ -47,7 +48,7 @@ export function setBallTypes(types) {
 }
 
 export function randomType() {
-  return activeTypes[Math.floor(Math.random() * activeTypes.length)];
+  return activeTypes[Math.floor(rand() * activeTypes.length)];
 }
 
 export function makeBall(type) {
@@ -98,7 +99,7 @@ export function createInitialBoard() {
   // Build 25 balls and Fisher-Yates shuffle
   const balls = Array.from({ length: COLS * 5 }, () => makeBall());
   for (let i = balls.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(rand() * (i + 1));
     [balls[i], balls[j]] = [balls[j], balls[i]];
   }
 
@@ -461,7 +462,7 @@ export function resolveMatchesRelax(board, powerUps = {}, earn = false, toBurst 
     if (prize) {
       left[prize.id] = size > MATCH_MIN + 1
         ? { type: 'colorbomb', timer: null, targetColor: type }
-        : { type: Math.random() < 0.5 ? 'bomb' : 'lightning', timer: null };
+        : { type: rand() < 0.5 ? 'bomb' : 'lightning', timer: null };
     }
 
     const hits = [...by.values()].filter(source => source >= 0).length;
@@ -515,7 +516,7 @@ const LOW_COLUMN_COUNT = 3;
 function pickSpawnSide(board, c) {
   const topOpen = !board[0][c];
   const botOpen = !board[ROWS - 1][c];
-  if (topOpen && botOpen) return Math.random() < 0.5 ? 'top' : 'bottom';
+  if (topOpen && botOpen) return rand() < 0.5 ? 'top' : 'bottom';
   if (topOpen) return 'top';
   if (botOpen) return 'bottom';
   return null;
@@ -597,7 +598,7 @@ export function addRandomBalls(board, count) {
     }
     if (candidates.length === 0) break;
 
-    const c = candidates[Math.floor(Math.random() * candidates.length)];
+    const c = candidates[Math.floor(rand() * candidates.length)];
     const side = pickSpawnSide(next, c);
     const ball = makeBall();
     ball.spawnSide = side;
@@ -678,7 +679,7 @@ export function addPenaltyBall(board) {
   }
 
   const choices = topEmpty.length > 0 ? topEmpty : botEmpty;
-  const [r, c] = choices[Math.floor(Math.random() * choices.length)];
+  const [r, c] = choices[Math.floor(rand() * choices.length)];
 
   const next = cloneBoard(board);
   next[r][c] = makeBall();
