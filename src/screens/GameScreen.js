@@ -26,10 +26,12 @@ import {
 import {
   createInitialState, gameReducer, usesRelaxMechanics, zenXPForLevel,
 } from '../game';
-import { BURST_EVERY, comboWindow } from '../combo';
+import { comboWindow } from '../combo';
+import { useChoices } from '../settings';
 import { buildFrames, stepEvent, SLIDE_MS } from '../playback';
 
 import BallView from '../components/BallView';
+import PlayBoard from '../components/PlayBoard';
 import TutorialModal from '../components/TutorialModal';
 import * as sfx from '../sounds';
 import * as haptics from '../haptics';
@@ -121,6 +123,7 @@ function useChainPlayback(playback, liveBoard) {
 
   return {
     board: frame?.board ?? liveBoard,
+    kind: here.cutShort ? 'catch' : here.index === 0 ? 'slide' : 'fall',
     moveMs: here.cutShort ? CATCH_UP_DURATION : frame?.moveMs ?? SLIDE_MS,
     pending: waiting.reduce((sum, step) => sum + step.points, 0),
     waitingFor: type => waiting.some(step => step.cleared.some(ball => playback.powerUps[ball.id]?.type === type)),
@@ -1242,6 +1245,8 @@ export default function GameScreen({ navigation, route }) {
   const aiDifficulty = route?.params?.aiDifficulty ?? DEFAULT_AI_DIFFICULTY;
   const resumeData   = route?.params?.resumeData ?? null;
   const insets = useSafeAreaInsets();
+  const choices = useChoices();
+  const timedCombo = usesRelaxMechanics(mode); // the full-board modes, drawn by PlayBoard
   const isSolo  = mode === 'solo-time' || mode === 'solo-normal' || mode === 'relax' || mode === 'mayhem';
 
   // Recompute board sizing whenever the viewport changes (resize/orientation).
@@ -1259,6 +1264,7 @@ export default function GameScreen({ navigation, route }) {
   );
 
   // Keep a ref to always-current state for the keyboard handler
+  const [usedKeys, setUsedKeys] = useState(false); // then the chosen column is marked
   const stateRef = useRef(state);
   stateRef.current = state;
 
@@ -1268,7 +1274,6 @@ export default function GameScreen({ navigation, route }) {
   // stopping it would make long chains worth extra time on the leaderboard.
   const chain = useChainPlayback(state.playback, state.boards[0]);
   const finishChain = chain.finish;
-  const shownMatch    = usesRelaxMechanics(mode) ? chain.event : state.lastMatch;
   const shownScore    = state.scores[0] - chain.pending;
   const shownGameOver = state.gameOver && !chain.playing;
   useEffect(() => { if (state.paused) finishChain(); }, [state.paused]);
@@ -1389,69 +1394,6 @@ export default function GameScreen({ navigation, route }) {
     if (mode !== 'mayhem' || !state.lastMatch) return;
     if (state.lastMatch.earnsPowerUp) dispatch({ type: 'SPAWN_POWERUP' });
   }, [mode, state.lastMatch]);
-
-  // ── Mayhem danger glow — pulsing red screen border when tbomb is active ───────
-  // Pulse speed escalates in four tiers as the timer counts down:
-  //   tier 1 (8–7 s): slow   600 ms half-cycle
-  //   tier 2 (6–5 s): medium 350 ms
-  //   tier 3 (4–3 s): fast   200 ms
-  //   tier 4 (2–1 s): frantic 120 ms
-  // The effect only restarts the loop when the tier changes, not every second.
-  const dangerGlowAnim    = useRef(new Animated.Value(0)).current;
-  const dangerGlowLoopRef = useRef(null);
-  const dangerTierRef     = useRef(0);
-
-  useEffect(() => {
-    if (mode !== 'mayhem') return;
-    const puMap = state.powerUps ?? {};
-    const tbombs = Object.values(puMap).filter(p => p.type === 'tbomb');
-    const minTimer = (tbombs.length > 0 && !state.gameOver)
-      ? Math.min(...tbombs.map(p => p.timer ?? 8)) : Infinity;
-
-    const newTier = minTimer <= 2 ? 4 : minTimer <= 4 ? 3 : minTimer <= 6 ? 2 : minTimer <= 8 ? 1 : 0;
-    if (newTier === dangerTierRef.current) return; // no tier change
-    dangerTierRef.current = newTier;
-
-    if (dangerGlowLoopRef.current) { dangerGlowLoopRef.current.stop(); dangerGlowLoopRef.current = null; }
-
-    if (newTier === 0) {
-      Animated.timing(dangerGlowAnim, { toValue: 0, duration: 300, useNativeDriver: false }).start();
-      return;
-    }
-    const halfDur = [0, 600, 350, 200, 120][newTier];
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(dangerGlowAnim, { toValue: 0.9,  duration: halfDur, useNativeDriver: false }),
-      Animated.timing(dangerGlowAnim, { toValue: 0.15, duration: halfDur, useNativeDriver: false }),
-    ]));
-    loop.start();
-    dangerGlowLoopRef.current = loop;
-  }, [mode, state.powerUps, state.gameOver]);
-
-  // ── Countdown vignette (TIME BLAST) ──────────────────────────────────────────
-  // Pulses as a full-screen edge-darkening overlay; speed ramps up as time drops.
-  const vignetteAnim    = useRef(new Animated.Value(0)).current;
-  const vignetteLoopRef = useRef(null);
-  const vignettePhase = (mode !== 'mayhem' || state.gameOver) ? -1
-    : (state.timeLeft ?? 61) <= 10 ? 3
-    : (state.timeLeft ?? 61) <= 20 ? 2
-    : (state.timeLeft ?? 61) <= 30 ? 1 : 0;
-
-  useEffect(() => {
-    if (vignettePhase < 0) {
-      if (vignetteLoopRef.current) { vignetteLoopRef.current.stop(); vignetteLoopRef.current = null; }
-      vignetteAnim.setValue(0);
-      return;
-    }
-    const halfDur = [1100, 750, 500, 280][vignettePhase];
-    if (vignetteLoopRef.current) vignetteLoopRef.current.stop();
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(vignetteAnim, { toValue: 1, duration: halfDur, useNativeDriver: false }),
-      Animated.timing(vignetteAnim, { toValue: 0, duration: halfDur, useNativeDriver: false }),
-    ]));
-    vignetteLoopRef.current = loop;
-    loop.start();
-    return () => { if (vignetteLoopRef.current) { vignetteLoopRef.current.stop(); vignetteLoopRef.current = null; } };
-  }, [vignettePhase]);
 
   // ── Automatic ball-add timer (solo modes) ─────────────────────────────────────
   // Every BALL_ADD_INTERVAL ms, BALL_ADD_COUNT balls drop into random columns.
@@ -1583,12 +1525,14 @@ export default function GameScreen({ navigation, route }) {
         case 'ArrowLeft':
         case 'a':
         case 'A':
+          setUsedKeys(true);
           dispatch({ type: 'SELECT_COL', delta: -1 });
           e.preventDefault();
           break;
         case 'ArrowRight':
         case 'd':
         case 'D':
+          setUsedKeys(true);
           dispatch({ type: 'SELECT_COL', delta: 1 });
           e.preventDefault();
           break;
@@ -1649,6 +1593,12 @@ export default function GameScreen({ navigation, route }) {
     dispatch({ type: 'SPAWN_WAVE', player: 1 });
   }, []);
 
+  const restart = useCallback(() => {
+    sfx.playClick();
+    if (mode === 'relax') AsyncStorage.removeItem(`savedRelaxGame_${ballCount}`).catch(() => {});
+    dispatch({ type: 'RESET' });
+  }, [mode, ballCount]);
+
   // ── Leaderboard save ─────────────────────────────────────────────────────────
   const saveToLeaderboard = useCallback(async () => {
     const score = stateRef.current.scores[0];
@@ -1694,8 +1644,7 @@ export default function GameScreen({ navigation, route }) {
     if (step.powerUps.includes('freeze')) sfx.playFreeze();
     if (step.powerUps.includes('tbomb')) sfx.playTbombDefuse();
     if (step.centres.length || step.powerUps.includes('tbomb')) haptics.vibratePowerUp();
-    else if (step.n > 0) haptics.vibrateChain();
-    else haptics.vibrateMatch();
+    else haptics.vibrateMatch(step.maxSize, step.burst > 0);
   }, [chain.event]);
 
   // Show name-entry when:
@@ -1737,7 +1686,6 @@ export default function GameScreen({ navigation, route }) {
   const freezeLeft     = chain.waitingFor('freeze') ? state.playback.freezeLeft : state.freezeLeft ?? 0;
   const multiplierLeft = chain.waitingFor('multiplier') ? state.playback.multiplierLeft : state.multiplierLeft ?? 0;
   const mayhemOverReason = state.mayhemOverReason ?? null;
-  const timedCombo = usesRelaxMechanics(mode);
   const shownCombo = (chain.playing ? chain.combo : state.combos[0]) ?? 0;
   const comboBar = useComboTimer({
     match: state.lastMatch?.id,
@@ -1746,17 +1694,6 @@ export default function GameScreen({ navigation, route }) {
     windowMs: comboWindow(mode),
     onEnd: match => dispatch({ type: 'COMBO_END', match }),
   });
-
-  // When a combo ends, say what it earned for a moment.
-  const [comboOver, setComboOver] = useState(null);
-  useEffect(() => {
-    if (!state.comboOver || state.comboOver.extra === 0) return undefined;
-    setComboOver(state.comboOver);
-    const t = setTimeout(() => setComboOver(null), 1400);
-    return () => clearTimeout(t);
-  }, [state.comboOver]);
-  const comboText = shownCombo >= 2 ? `COMBO ${shownCombo}`
-    : comboOver && shownCombo === 0 ? `COMBO ${comboOver.count}  +${comboOver.extra}` : '';
 
   // ── Score pop animation ───────────────────────────────────────────────────────
   const scorePop = useRef(new Animated.Value(1)).current;
@@ -1780,7 +1717,7 @@ export default function GameScreen({ navigation, route }) {
   useEffect(() => {
     const target = shownScore;
     const start  = displayedScoreRef.current;
-    if (target === start) return;
+    if (timedCombo || target === start) return; // PlayBoard counts for itself
     const diff     = target - start;
     const duration = Math.min(700, Math.max(180, Math.abs(diff) * 1.5));
     const startTime = Date.now();
@@ -1804,8 +1741,8 @@ export default function GameScreen({ navigation, route }) {
   const chainPopScale   = useRef(new Animated.Value(0.5)).current;
   const [chainPopLabel, setChainPopLabel] = useState('');
   useEffect(() => {
-    if (!shownMatch || !(timedCombo ? shownMatch.burst : shownMatch.chains > 1)) return;
-    setChainPopLabel(timedCombo ? 'BURST!' : `CHAIN ×${shownMatch.chains}!`);
+    if (timedCombo || !(lastMatch?.chains > 1)) return;
+    setChainPopLabel(`CHAIN ×${lastMatch.chains}!`);
     chainPopOpacity.setValue(0);
     chainPopScale.setValue(0.5);
     Animated.sequence([
@@ -1816,43 +1753,57 @@ export default function GameScreen({ navigation, route }) {
       Animated.delay(700),
       Animated.timing(chainPopOpacity, { toValue: 0, duration: 300, useNativeDriver: true }),
     ]).start();
-  }, [shownMatch]);
+  }, [lastMatch]);
 
   const p2Label = mode === 'ai' ? 'CPU' : 'P2';
 
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
     <View style={{ flex: 1,
-      backgroundColor: mode === 'mayhem' ? '#130808' : mode === 'relax' ? '#071518' : '#080815',
-      ...Platform.select({ web: {
-        background: mode === 'mayhem'
-          ? 'radial-gradient(ellipse at 50% 45%, #2A100A 0%, #130808 68%)'
-          : mode === 'relax'
-          ? 'radial-gradient(ellipse at 50% 45%, #0A2220 0%, #071518 68%)'
-          : 'radial-gradient(ellipse at 50% 45%, #14143A 0%, #080815 68%)',
-      }})
+      backgroundColor: '#080815',
+      ...Platform.select({ web: { background: 'radial-gradient(ellipse at 50% 45%, #14143A 0%, #080815 68%)' } }),
     }}>
 
-      {/* ── Timer vignette (TIME BLAST) — pulses faster as time runs out ─── */}
-      {mode === 'mayhem' && (
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, {
-            zIndex: 5,
-            opacity: vignetteAnim.interpolate({
-              inputRange: [0, 1],
-              outputRange: [
-                (state.timeLeft ?? 61) <= 10 ? 0.12 : (state.timeLeft ?? 61) <= 30 ? 0.04 : 0,
-                (state.timeLeft ?? 61) <= 10 ? 0.72 : (state.timeLeft ?? 61) <= 20 ? 0.52 : (state.timeLeft ?? 61) <= 30 ? 0.38 : 0.22,
-              ],
-            }),
-            ...Platform.select({ web: {
-              background: 'radial-gradient(ellipse at 50% 50%, transparent 28%, rgba(210,15,0,0.88) 100%)',
-            }}),
-          }]}
+      {timedCombo && (
+        <PlayBoard
+          width={winWidth}
+          height={winHeight}
+          insets={insets}
+          choices={choices}
+          mode={mode}
+          board={chain.board}
+          move={state.playback}
+          kind={chain.kind}
+          moveMs={chain.moveMs}
+          event={chain.event}
+          powerUps={shownPowerUps}
+          comboOver={state.comboOver}
+          score={shownScore}
+          timeLeft={timeLeft}
+          frozen={freezeLeft}
+          double={multiplierLeft}
+          level={zenLevel}
+          levelPart={zenXP / zenXPRequired}
+          combo={shownCombo}
+          comboBar={comboBar}
+          playing={chain.playing}
+          disabled={gameOver || paused || !!showTutorial}
+          paused={paused}
+          gameOver={gameOver}
+          exploded={shownGameOver && mayhemOverReason === 'bomb'}
+          tapToMove={tapToMove}
+          column={usedKeys ? selectedCol : null}
+          onColSlide={handleP1ColSlide}
+          onRowSlide={handleP1RowSlide}
+          onCenterTap={handleP1CenterTap}
+          onDragStart={finishChain}
+          onBack={requestLeave}
+          onRestart={restart}
+          onPause={() => { sfx.playClick(); dispatch({ type: 'TOGGLE_PAUSE' }); }}
         />
       )}
 
+      {!timedCombo && (
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={[
@@ -1876,28 +1827,6 @@ export default function GameScreen({ navigation, route }) {
               </View>
 
 
-              {(mode === 'solo-time' || mode === 'mayhem') && (
-                <View style={styles.scoreBlock}>
-                  <Text style={[styles.scoreLabel, freezeLeft > 0 && styles.freezeLabel]}>
-                    {freezeLeft > 0 ? '❄ FROZEN' : 'TIME'}
-                  </Text>
-                  <Text style={[
-                    styles.scoreVal,
-                    timeLeft <= 10 && styles.timeWarning,
-                    freezeLeft > 0 && styles.freezeVal,
-                  ]}>
-                    {formatTime(timeLeft)}
-                  </Text>
-                  {mode === 'mayhem' && multiplierLeft > 0 && (
-                    <View style={styles.multBarWrap}>
-                      <View style={styles.multBarOuter}>
-                        <View style={[styles.multBarInner, { width: `${(multiplierLeft / 8) * 100}%` }]} />
-                      </View>
-                      <Text style={styles.multBarLabel}>×2</Text>
-                    </View>
-                  )}
-                </View>
-              )}
             </>
           ) : (
             <>
@@ -1926,11 +1855,7 @@ export default function GameScreen({ navigation, route }) {
 
           {/* Reset button */}
           <TouchableOpacity
-            onPress={() => {
-              sfx.playClick();
-              if (mode === 'relax') AsyncStorage.removeItem(`savedRelaxGame_${ballCount}`).catch(() => {});
-              dispatch({ type: 'RESET' });
-            }}
+            onPress={restart}
             style={styles.headerBtn}
           >
             <Text style={styles.headerBtnTxt}>↺</Text>
@@ -1940,7 +1865,7 @@ export default function GameScreen({ navigation, route }) {
         {/* Ball-add timer indicator — thin line that fills up over
             BALL_ADD_INTERVAL ms, then resets when new balls drop in.
             Not shown in Zen Mode/Time Attack, which have no such timer. */}
-        {isSolo && !usesRelaxMechanics(mode) && (
+        {isSolo && (
           <View style={styles.ballAddTrack}>
             <Animated.View
               style={[
@@ -1951,36 +1876,12 @@ export default function GameScreen({ navigation, route }) {
           </View>
         )}
 
-        {mode === 'relax' && (
-          <View style={styles.zenProgressRow}>
-            <Text style={styles.zenLevelTxt}>LEVEL {zenLevel}</Text>
-            <View style={styles.zenBarTrack}>
-              <View style={[styles.zenBarFill, { width: `${Math.round((zenXP / zenXPRequired) * 100)}%` }]} />
-            </View>
-          </View>
-        )}
-
-        {/* Combo, the time it has left, and how close the next burst is */}
-        {timedCombo && (
-          <View style={styles.streakRow}>
-            <Text style={styles.streakTxt}>{comboText}</Text>
-            <View style={[styles.comboTrack, shownCombo === 0 && { opacity: 0 }]}>
-              <Animated.View style={[styles.comboFill, {
-                width: chain.playing ? '100%' : comboBar.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
-              }]} />
-            </View>
-            <Text style={[styles.streakTxt, shownCombo < BURST_EVERY / 2 && { opacity: 0 }]}>
-              BURST AT {(Math.floor(shownCombo / BURST_EVERY) + 1) * BURST_EVERY}
-            </Text>
-          </View>
-        )}
-
         {/* Boards */}
         {isSolo ? (
           <View style={styles.soloRow}>
             <BoardWithControls
-              board={chain.board}
-              label={mode === 'solo-time' ? 'TIME ATTACK' : mode === 'relax' ? 'RELAX' : mode === 'mayhem' ? 'TIME BLAST' : 'CHALLENGE'}
+              board={boards[0]}
+              label="CHALLENGE"
               onColSlide={handleP1ColSlide}
               onRowSlide={handleP1RowSlide}
               onCenterTap={handleP1CenterTap}
@@ -1989,13 +1890,8 @@ export default function GameScreen({ navigation, route }) {
               cellSize={cellSize}
               boardPx={boardPx}
               tapToMove={tapToMove}
-              lastMatch={shownMatch}
-              colWrap={usesRelaxMechanics(mode)}
-              powerUps={shownPowerUps}
-              freezeActive={freezeLeft > 0}
-              move={state.playback}
-              moveMs={chain.moveMs}
-              onDragStart={chain.finish}
+              lastMatch={lastMatch}
+              colWrap={false}
             />
           </View>
         ) : (
@@ -2035,9 +1931,10 @@ export default function GameScreen({ navigation, route }) {
         )}
 
       </ScrollView>
+      )}
 
       {/* Chain popup overlay — appears briefly above board on multi-chain matches */}
-      {isSolo && (
+      {isSolo && !timedCombo && (
         <Animated.View
           pointerEvents="none"
           style={[styles.chainPopOverlay, { opacity: chainPopOpacity }]}
@@ -2048,14 +1945,6 @@ export default function GameScreen({ navigation, route }) {
             {chainPopLabel}
           </Animated.Text>
         </Animated.View>
-      )}
-
-      {/* Mayhem danger border — full-screen pulsing red ring when a timed bomb is active */}
-      {mode === 'mayhem' && (
-        <Animated.View
-          pointerEvents="none"
-          style={[StyleSheet.absoluteFill, styles.dangerBorder, { opacity: dangerGlowAnim }]}
-        />
       )}
 
       {/* Pause overlay */}
@@ -2242,34 +2131,9 @@ const styles = StyleSheet.create({
 
   // 2× multiplier countdown bar (shown under TIME block in Mayhem)
   // ── Zen Mode progress bar ──────────────────────────────────────────────────
-  zenProgressRow:  { flexDirection: 'column', paddingHorizontal: 12, paddingTop: 4, paddingBottom: 6, gap: 4, borderBottomWidth: 1, borderBottomColor: '#0D0D22' },
-  zenLevelTxt:     { color: '#2ED573', fontSize: 14, fontWeight: 'bold', letterSpacing: 1 },
-  zenBarTrack:     { width: '100%', height: 10, backgroundColor: '#1A1A38', borderRadius: 5, overflow: 'hidden' },
-  zenBarFill:      { height: '100%', backgroundColor: '#2ED573', borderRadius: 5 },
   zenLevelReached: { color: '#2ED573', fontSize: 14, fontWeight: 'bold', textAlign: 'center', marginTop: 8, letterSpacing: 1 },
   goBtnEndSession: { borderColor: '#FF6B35', borderWidth: 1.5, backgroundColor: 'transparent' },
 
-  multBarWrap: {
-    // Out of the layout flow, so the board doesn't jump when it appears
-    position: 'absolute', bottom: -6, alignSelf: 'center',
-    width: 64, height: 6,
-  },
-  multBarOuter: {
-    width: '100%', height: '100%', borderRadius: 3,
-    backgroundColor: 'rgba(255,255,255,0.15)', overflow: 'hidden',
-  },
-  multBarInner: {
-    position: 'absolute', left: 0, top: 0, bottom: 0,
-    backgroundColor: '#FFD700', borderRadius: 3,
-  },
-  multBarLabel: {
-    // Beside the bar: above it would cover the time
-    position: 'absolute', left: '100%', marginLeft: 5, top: -5,
-    fontSize: 13, lineHeight: 16, fontWeight: 'bold',
-    color: '#FFD700',
-    ...Platform.select({ web: { textShadow: '0 0 4px rgba(255,215,0,0.8)' } }),
-  },
-  timeWarning:  { color: '#FF4757' },
   vsText:       { color: '#333', fontSize: 14, fontWeight: 'bold' },
 
   // Ball-add timer indicator — thin transparent line below the header that
@@ -2549,11 +2413,6 @@ const styles = StyleSheet.create({
   },
 
   // Full-screen pulsing red border rendered when a timed bomb is active (Mayhem)
-  dangerBorder: {
-    borderWidth: 6,
-    borderColor: '#FF2020',
-    zIndex: 50,
-  },
 
   // Glowing ice border around the board while a freeze power-up is active
   freezeBorder: {
@@ -2580,26 +2439,6 @@ const styles = StyleSheet.create({
   },
 
   // Streak/combo indicator row
-  streakRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 24,
-    gap: 10,
-  },
-  comboTrack: { width: 70, height: 5, borderRadius: 3, backgroundColor: 'rgba(255,155,46,0.2)', overflow: 'hidden' },
-  comboFill:  { height: 5, borderRadius: 3, backgroundColor: '#FF9B2E' },
-  streakTxt: {
-    minWidth: 118,
-    textAlign: 'center',
-    color: '#FF9B2E',
-    fontSize: 13,
-    fontWeight: 'bold',
-    letterSpacing: 1.5,
-    ...Platform.select({
-      web: { textShadow: '0 0 10px rgba(255,155,46,0.7)' },
-    }),
-  },
 
   chainPopOverlay: {
     position: 'absolute',
@@ -2623,8 +2462,6 @@ const styles = StyleSheet.create({
   },
 
   // Frozen-timer display in header
-  freezeLabel: { color: '#7DF9FF' },
-  freezeVal:   { color: '#7DF9FF' },
   goScores:     { flexDirection: 'row', alignItems: 'center', marginBottom: 36 },
   goScoreCol:   { alignItems: 'center', minWidth: 80 },
   goScoreLabel: { color: '#666', fontSize: 12, letterSpacing: 1 },

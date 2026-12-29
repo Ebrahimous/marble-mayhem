@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import {
   View, Text, TouchableOpacity, Animated, Easing,
-  StyleSheet, Modal, Platform, useWindowDimensions,
+  StyleSheet, Modal, Platform, useWindowDimensions, ScrollView,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -10,6 +10,7 @@ import BallView from '../components/BallView';
 import { CELL_SIZE, BALL_TYPES_5, BALL_TYPES_6, DEFAULT_AI_DIFFICULTY } from '../constants';
 import * as sfx from '../sounds';
 import * as haptics from '../haptics';
+import { setChoice, useChoices } from '../settings';
 import TutorialModal from '../components/TutorialModal';
 
 // VS COMPUTER and 2 PLAYERS modes are hidden for now — current work is
@@ -34,7 +35,32 @@ const BG_BALLS = [
   { left: '48%', type: 'purple', duration: 9200, delay: 500,  size: 18 },
 ];
 
+/** A Settings row with a few named choices. */
+function Choice({ label, desc, options, value, onPick }) {
+  return (
+    <View style={styles.choiceRow} accessibilityRole="radiogroup" accessibilityLabel={label}>
+      <Text style={styles.settingLabel}>{label}</Text>
+      {desc && <Text style={styles.settingDesc}>{desc}</Text>}
+      <View style={styles.choicePill}>
+        {options.map(([id, name]) => (
+          <TouchableOpacity
+            key={id}
+            style={[styles.choiceOption, id === value && styles.toggleOptionActive]}
+            onPress={() => onPick(id)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: id === value }}
+          >
+            <Text style={[styles.toggleOptionTxt, styles.choiceTxt, id === value && styles.toggleOptionTxtActive]}>{name}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 export default function MenuScreen({ navigation }) {
+  const choices = useChoices();
+  const pick = (key, value) => { sfx.playClick(); setChoice(key, value); };
   const insets    = useSafeAreaInsets();
   const { height: winHeight } = useWindowDimensions();
   const [bestScores, setBestScores] = useState({});
@@ -398,6 +424,22 @@ export default function MenuScreen({ navigation }) {
         <View style={styles.backdrop}>
           <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
             <Text style={styles.sheetTitle}>Settings</Text>
+            <ScrollView style={{ flexShrink: 1, outlineStyle: 'none' }}>
+
+            <Choice
+              label="Board look" options={[['spill', 'Spill'], ['big', 'The big one']]}
+              value={choices.boardLook} onPick={v => pick('boardLook', v)}
+            />
+            <Choice
+              label="Power-ups" options={[['symbol', 'Symbol'], ['shape', 'Shape'], ['surface', 'Surface']]}
+              value={choices.powerStyle} onPick={v => pick('powerStyle', v)}
+            />
+            <Choice
+              label="Stronger shapes"
+              desc="Makes the shape in each colour easier to see. Helps with colour blindness."
+              options={[['false', 'OFF'], ['true', 'ON']]}
+              value={choices.strongShapes} onPick={v => pick('strongShapes', v)}
+            />
 
             <TouchableOpacity
               style={styles.settingRow}
@@ -478,6 +520,7 @@ export default function MenuScreen({ navigation }) {
                 </View>
               </TouchableOpacity>
             )}
+            </ScrollView>
 
             <TouchableOpacity style={styles.sheetClose} onPress={() => { sfx.playClick(); setSettings(false); }}>
               <Text style={styles.sheetCloseTxt}>Done</Text>
@@ -844,6 +887,10 @@ const styles = StyleSheet.create({
   helpBody:  { color: '#777', fontSize: 13, lineHeight: 19 },
 
   // Settings
+  choiceRow:    { marginBottom: 20 },
+  choicePill:   { flexDirection: 'row', marginTop: 8, borderRadius: 12, overflow: 'hidden', backgroundColor: '#0A0A1C', borderWidth: 1, borderColor: '#2A2A4A' },
+  choiceOption: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  choiceTxt:    { color: '#AAA', fontSize: 14 },
   settingRow: { flexDirection: 'row', alignItems: 'center', gap: 14, marginBottom: 20 },
   settingLabel: { color: '#CCC', fontSize: 14, fontWeight: 'bold', marginBottom: 4 },
   settingDesc:  { color: '#777', fontSize: 13, lineHeight: 19 },
