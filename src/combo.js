@@ -28,13 +28,15 @@ export const comboBonus = combo => Math.min(Math.max(combo - 1, 0) * STEP_BONUS,
  *   double      : 2 while the x2 power-up is active, otherwise 1
  * Returns the new combo and bank, the points to add to the score now, how many
  * bursts there were, and the steps with their real points, combo and burst.
+ * `own` is what a step earned by itself, without the bank and the burst bonus.
  */
 export function scoreCombo(steps, combo, bank, double) {
   let gain = 0;
   let bursts = 0;
   const scored = steps.map(step => {
     if (step.kind === 'match') combo += 1;
-    let points = step.points * double;
+    const own = step.points * double;
+    let points = own;
     bank += Math.round(points * comboBonus(combo));
     const burst = step.kind === 'match' && combo % BURST_EVERY === 0 ? combo / BURST_EVERY : 0;
     if (burst) {
@@ -43,7 +45,7 @@ export function scoreCombo(steps, combo, bank, double) {
       bursts += 1;
     }
     gain += points;
-    return { ...step, points, combo, burst };
+    return { ...step, points, own, combo, burst };
   });
   return { steps: scored, combo, bank, gain, bursts };
 }

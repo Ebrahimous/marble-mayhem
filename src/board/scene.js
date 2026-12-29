@@ -1,0 +1,311 @@
+/**
+ * scene.js: where every marble is at any moment, and what has just happened.
+ * It is told about boards, drags and matches; looks.js draws what it answers.
+ * The rules live elsewhere: nothing here can change a game.
+ *
+ * Each marble has a cell and an offset from it that runs down to 0. A swipe, a
+ * fall and a finger all change that one offset, so they can never disagree.
+ */
+import { COLS, ROWS, MAIN_ROW } from '../constants';
+import { BURST_EVERY } from '../combo';
+import { SLIDE_MS } from '../playback';
+import { colourOf } from '../look';
+import { roll, unroll, pose, random, RADIUS } from './roll';
+
+export const clamp  = v => (v < 0 ? 0 : v > 1 ? 1 : v);
+export const out3   = u => 1 - (1 - clamp(u)) ** 3;
+export const smooth = (u) => { u = clamp(u); return u * u * (3 - 2 * u); };
+
+const EASE = {
+  slide: out3,                          // the swipe
+  catch: out3,                          // hurrying to the final board
+  fall:  u => (u >= 1 ? 1 : u ** 1.7),  // starts slowly
+};
+export const POP_MS = 130;
+const TURN_MS = 280;                     // a marble turning into a power-up
+const MARK = { lightning: 1, freeze: 2, bomb: 3, tbomb: 4, multiplier: 5, colorbomb: 6, wild: 7 };
+export const SPLASH_MS = 620;            // the longest effect of a single match
+
+export class Scene {
+  constructor(still = false) {
+    this.still = still;                  // the player asked for less motion
+    this.rand = random(7);
+    this.reset();
+  }
+
+  reset() {
+    this.balls = new Map();
+    this.pops = [];
+    this.drag = null;
+    this.move = null;
+    this.eventId = this.eventId ?? 0;
+    this.splashes = [];                  // bombs
+    this.shake = null;
+    this.until = 0;                      // something moves until this moment
+    this.turns = 0;                      // matches so far, to turn the big marble
+    this.colour = 1;                     // of the last match
+    this.before = 1;                     // and of the one before it
+    this.clearCombo();
+  }
+
+  clearCombo() {
+    this.run = [];                       // matches since the last burst
+    this.burst = null;                   // the last burst: { t, c, k, run, pay, wild }
+    this.over = 0;                       // when the combo ended
+  }
+
+  // ── Where a marble is ──────────────────────────────────────────────────────
+
+  offset(b, now) {
+    const left = b.ms > 0 ? 1 - EASE[b.ease](clamp((now - b.t) / b.ms)) : 0;
+    let x = b.x * left;
+    let y = b.y * left;
+    const { drag } = this;
+    if (drag) {
+      if (drag.axis === 'row' ? b.row === drag.index : b.col === drag.index) {
+        if (drag.axis === 'row') x += drag.by; else y += drag.by;
+      }
+    }
+    return [x, y];
+  }
+
+  /** Put a marble in a cell `dx, dy` away without a jump: it travels the rest. */
+  send(b, row, col, dx, dy, now, ms, ease) {
+    const [ox, oy] = this.offset(b, now);
+    const m = roll(b.m, ox, oy);
+    b.x = ox - dx;
+    b.y = oy - dy;
+    b.m = unroll(m, b.x, b.y);
+    b.row = row;
+    b.col = col;
+    b.t = now;
+    b.ms = ms;
+    b.ease = ease;
+    b.loops = ease === 'slide';          // only a swipe goes round the edge
+    this.stir(now + ms);
+  }
+
+  stir(until) { this.until = Math.max(this.until, until); }
+
+  // ── What the game tells it ─────────────────────────────────────────────────
+
+  /**
+   * Show a board.
+   *   move  : the move it belongs to (state.playback)
+   *   kind  : 'slide', 'fall' or 'catch'; ms: how long marbles take
+   *   event : the newest step to have popped (see stepEvent in playback.js)
+   */
+  show({ board, move, kind, ms, event }, now) {
+    // A new move came before the last one had finished: start from its end.
+    if (move && move !== this.move && this.balls.size && move.base !== this.board) {
+      this.place(move.base, 'catch', 90, null, now);
+    }
+    const fresh = event && event.id > this.eventId ? event : null;
+    if (fresh) this.eventId = fresh.id;
+    const newMove = move !== this.move;
+    this.move = move;
+    this.place(board, newMove || kind !== 'slide' ? kind : 'fall', ms, fresh, now);
+    this.board = board;
+    if (fresh) this.celebrate(fresh, now);
+  }
+
+  place(board, kind, ms, event, now) {
+    const seen = new Set();
+    const entering = {};                 // new marbles in one column come in one behind the other
+    const known = this.balls.size > 0;
+    let same = 0;
+    board.forEach((cells, row) => cells.forEach((ball, col) => {
+      if (!ball) return;
+      seen.add(ball.id);
+      if (this.balls.has(ball.id)) { same++; return; }
+      const side = row > MAIN_ROW ? 1 : -1;
+      entering[side + col * 10] = (entering[side + col * 10] ?? 0) + 1;
+    }));
+    if (known && same === 0) { // a new game
+      this.balls.clear();
+      this.pops = [];
+      this.splashes = [];
+      this.shake = null;
+      this.clearCombo();
+    }
+    const first = this.balls.size === 0;
+
+    this.balls.forEach((b, id) => {
+      if (seen.has(id)) return;
+      this.balls.delete(id);
+      const [x, y] = this.offset(b, now);
+      const k = event?.k ?? 1;
+      const five = event?.matches.some(m => m.size === 5) && b.row === MAIN_ROW && !this.still;
+      this.pops.push({
+        ...b, m: roll(b.m, x, y), px: b.col + x + 0.5, py: b.row + y + 0.5, at: now,
+        wait: five ? 35 * k * Math.abs(b.col - 2) : 0,
+        len: (five ? 60 : POP_MS) * k,
+        match: b.row === MAIN_ROW && !!event?.matches.length,
+      });
+      this.stir(now + 320);
+    });
+
+    board.forEach((cells, row) => cells.forEach((ball, col) => {
+      if (!ball) return;
+      let b = this.balls.get(ball.id);
+      if (!b) {
+        const side = row > MAIN_ROW ? 1 : -1;
+        const from = side * Math.max(entering[side + col * 10], side > 0 ? ROWS - row : row + 1);
+        b = { id: ball.id, type: ball.type, c: colourOf(ball.type), row, col, x: 0, y: first ? 0 : from, t: now, ms: first ? 0 : ms, ease: kind, m: pose(this.rand), u: 0 };
+        this.balls.set(ball.id, b);
+        if (!first) this.stir(now + ms);
+      } else {
+        let dx = col - b.col;
+        let dy = row - b.row;
+        // Only a swipe goes round the edge, always by one cell.
+        if (kind === 'slide') {
+          if (Math.abs(dy) === ROWS - 1) dy = -Math.sign(dy);
+          if (Math.abs(dx) === COLS - 1) dx = -Math.sign(dx);
+        }
+        if (dx || dy) this.send(b, row, col, dx, dy, now, ms, kind);
+      }
+      if (ball.type !== 'wild') { b.type = ball.type; b.c = colourOf(ball.type); }
+      b.wild = ball.type === 'wild';
+    }));
+  }
+
+  /** Which marbles are power-ups: { id: { type, timer } }. */
+  setPowerUps(powerUps, now) {
+    this.ticking = false;
+    const { burst } = this;
+    this.balls.forEach((b) => {
+      const pu = powerUps?.[b.id];
+      const u = b.wild ? MARK.wild : MARK[pu?.type] ?? 0;
+      b.n = pu?.timer ?? 0;
+      if (u === MARK.tbomb && b.n > 0 && b.n < 4) this.ticking = true;
+      if (u === b.u) return;
+      b.was = b.u;
+      b.u = u;
+      b.turn = now;
+      // The wild marble a burst gives away flies to its place first.
+      if (u === MARK.wild && burst && !burst.wild && !this.run.length && burst.gives && now - burst.t < 900) {
+        burst.wild = b.id;
+        burst.flies = Math.max(now, burst.t + 280);
+        b.turn = burst.flies + 420;
+      }
+      this.stir(b.turn + 350);
+    });
+  }
+
+  celebrate(event, now) {
+    if (this.over) this.clearCombo();
+    event.matches.forEach((m) => {
+      const match = { ...m, c: colourOf(m.type), t: now, k: event.k, only: event.matches.length === 1 };
+      this.run.push(match);
+      this.turns++;
+      this.before = this.colour;
+      this.colour = match.c;
+      if (m.burst) {
+        this.burst = { ...match, run: this.run, gives: event.gives };
+        this.run = [];
+        this.shake = { t: now, by: 5 };
+      }
+      this.stir(now + 950);
+    });
+    event.centres.forEach(({ row, col }) => {
+      this.splashes.push({ t: now, size: 5, x: col + 0.5, y: row + 0.5, c: this.colour });
+      this.shake = { t: now, by: 6 };
+      this.stir(now + SPLASH_MS);
+    });
+    this.splashes = this.splashes.filter(s => now - s.t < SPLASH_MS);
+  }
+
+  /** The combo ran out: what it built goes home. */
+  endCombo(now) {
+    if (!this.run.length && !this.burst) return;
+    this.over = now;
+    this.stir(now + 700);
+  }
+
+  jolt(now) { this.shake = { t: now, by: 8 }; this.stir(now + 240); }
+
+  // ── The finger ─────────────────────────────────────────────────────────────
+
+  dragTo(axis, index, by) { this.drag = { axis, index, by }; }
+
+  /** Let go. If the game moved the line, show() has the marbles land in their new cells. */
+  release(now) {
+    if (!this.drag) return;
+    const { axis, index } = this.drag;
+    const line = [...this.balls.values()].filter(b => (axis === 'row' ? b.row : b.col) === index);
+    const from = line.map(b => this.offset(b, now));
+    this.drag = null;
+    line.forEach((b, i) => {
+      [b.x, b.y] = from[i];
+      b.t = now;
+      b.ms = SLIDE_MS;
+      b.ease = 'slide';
+      b.loops = true;
+    });
+    this.stir(now + SLIDE_MS);
+  }
+
+  /** Forget what is over. Call before drawing. */
+  tidy(now) {
+    if (this.over && now - this.over >= 700) this.clearCombo();
+    if (this.splashes.length) this.splashes = this.splashes.filter(s => now - s.t < SPLASH_MS);
+  }
+
+  // ── What the drawing asks ──────────────────────────────────────────────────
+
+  /** Steps since the last burst, 0 to BURST_EVERY - 1. */
+  get steps() { return this.run.length; }
+
+  get last() { return this.run.at(-1) ?? this.burst; }
+
+  busy(now) {
+    return now < this.until || !!this.drag || (!this.still && (this.ticking
+      || (this.steps >= BURST_EVERY - 2 && !this.over)));
+  }
+
+  /** Every marble to draw now, in cells: { x, y, s (size 0 to 1), c, m, u, n, turn }. */
+  marbles(now) {
+    const list = [];
+    this.balls.forEach((b) => {
+      const [ox, oy] = this.offset(b, now);
+      const m = ox || oy ? roll(b.m, ox, oy) : b.m;
+      const x = b.col + ox + 0.5;
+      const y = b.row + oy + 0.5;
+      let u = b.u;
+      let turn = 1;
+      let halo = null;
+      if (b.turn != null) {
+        const a = now - b.turn;
+        if (a >= 350) b.turn = null;
+        if (a < (this.still ? 0 : 80)) u = b.was;
+        if (!this.still && a < TURN_MS) turn = a < 0 ? 1 : a < 80 ? 1 - a / 80 : a < 200 ? 1.12 * out3((a - 80) / 120) : 1.12 - 0.12 * (a - 200) / 80;
+        if (!this.still && a >= 0 && a < 350 && b.u) halo = a / 350;
+      }
+      const add = (X, Y) => {
+        // Never bigger than the distance to the edge, so nothing sticks out of the board.
+        const s = clamp(Math.min(X, COLS - X, Y, ROWS - Y) / RADIUS) * Math.max(0.02, turn);
+        if (s > 0.03) list.push({ id: b.id, x: X, y: Y, s, c: b.c, m, u, n: b.n, halo });
+      };
+      add(x, y);
+      // Going round the edge, it leaves on one side and comes in on the other.
+      const { drag } = this;
+      if (b.loops || (drag && (drag.axis === 'row' ? b.row : b.col) === drag.index)) {
+        if (ox && (x < 0.5 || x > COLS - 0.5)) add(x + (x < 0.5 ? COLS : -COLS), y);
+        if (oy && (y < 0.5 || y > ROWS - 0.5)) add(x, y + (y < 0.5 ? ROWS : -ROWS));
+      }
+    });
+    return list;
+  }
+
+  popping(now) {
+    this.pops = this.pops.filter(p => now - p.at < 320);
+    return this.pops;
+  }
+
+  /** Sideways, three swings in 240 ms; never while a finger is on the board. */
+  shaking(now) {
+    if (!this.shake || this.still || this.drag) return 0;
+    const u = (now - this.shake.t) / 240;
+    return u >= 1 ? 0 : this.shake.by * (1 - u) * Math.sin(u * 6 * Math.PI);
+  }
+}

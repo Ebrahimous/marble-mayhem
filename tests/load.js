@@ -11,7 +11,7 @@ const FAKE_RN = 'data:text/javascript,export const Dimensions = { get: () => ({ 
 registerHooks({
   resolve(specifier, context, next) {
     if (specifier === 'react-native') return { url: FAKE_RN, format: 'module', shortCircuit: true };
-    if (specifier.startsWith('./') && !path.extname(specifier)) return next(`${specifier}.js`, context);
+    if (/^\.\.?\//.test(specifier) && !path.extname(specifier)) return next(`${specifier}.js`, context);
     return next(specifier, context);
   },
 });
