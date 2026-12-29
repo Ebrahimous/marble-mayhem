@@ -63,6 +63,7 @@ function useMobileWebSetup() {
       }
     `;
     document.head.appendChild(style);
+    document.fonts?.load('20px Dela'); // before a game needs it
 
     // PWA: link manifest + register service worker.
     // Injected here instead of in index.html because Expo generates the HTML

@@ -106,6 +106,13 @@ class GLPainter {
     const { gl } = this;
     this.full = this.marbleProgram(false);
     gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    this.drawSymbols();
+  }
+
+  /** Again once the display font has arrived: the numbers are drawn with it. */
+  drawSymbols() {
+    const { gl } = this;
+    if (!this.full) return;
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawSymbols());
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -220,7 +227,7 @@ class GLPainter {
         if (special) {
           gl.uniform1i(at.U, u);
           gl.uniform1i(at.V, v);
-          gl.uniform1f(at.cnt, q.n || 8);
+          gl.uniform1f(at.cnt, Math.max(1, q.n ?? 8)); // there is no picture for 0
           gl.uniform1f(at.beat, q.beat || 0);
           gl.uniform1f(at.help, help ? 1 : 0);
         }
@@ -309,16 +316,19 @@ class FlatPainter {
     });
   }
 
-  loadPowerUps() {}
+  drawSymbols() {}
   end() { this.x.globalAlpha = 1; }
   close() {}
 }
 
-export function createPainter(canvas) {
+/** powerUps: get their longer shader ready now, so a problem shows here. */
+export function createPainter(canvas, powerUps = false) {
   const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
   if (!gl) return new FlatPainter(canvas);
   try {
-    return new GLPainter(canvas, gl);
+    const painter = new GLPainter(canvas, gl);
+    if (powerUps) painter.loadPowerUps();
+    return painter;
   } catch (e) {
     console.warn('Marbles: using the plain drawing.', e);
     const spare = document.createElement('canvas'); // a canvas cannot change its kind
