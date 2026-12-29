@@ -344,7 +344,8 @@ export default function PlayBoard({
         accessibilityLabel="Marble board"
       />
 
-      <View style={[styles.bar, { top: L.buttons, left: side + 8, right: side + 8 }]}>
+      {/* A clicked button must not keep the keyboard, or Space would press it again. */}
+      <View onMouseDown={e => e.preventDefault()} style={[styles.bar, { top: L.buttons, left: side + 8, right: side + 8 }]}>
         <View style={styles.barSide}>
           <RoundButton icon="back" label="Back to menu" onPress={onBack} />
           <RoundButton icon="restart" label="Restart" onPress={onRestart} />
