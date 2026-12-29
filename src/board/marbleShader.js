@@ -7,11 +7,11 @@
 export const VERTEX = `attribute vec2 p; varying vec2 e; uniform vec4 Q; uniform float px;
 void main(){ e = p * (1.08 + px); gl_Position = vec4(Q.xy + e * Q.zw, 0., 1.); }`;
 
-// Most marbles are plain, so they get a shader without the power-ups in it.
-const head = plain => `precision highp float;
-${plain ? 'const int U=0; const int V=0;' : 'uniform int V,U;'}
-`;
-export const fragment = plain => head(plain) + `varying vec2 e; uniform float px; uniform mat3 M; uniform vec3 A,B,G,CA[6],CB[6]; uniform int K; uniform float cnt,beat,dim,help,fade; uniform vec3 T[8]; uniform vec4 D[8]; uniform sampler2D S;
+// Every kind of marble gets its own small shader. One shader for all of them
+// took Windows browsers 20 seconds to prepare; these take a fraction of a second.
+export const fragment = (u = 0, v = 0) => `precision highp float;
+const int U=${u}; const int V=${v};
+varying vec2 e; uniform float px; uniform mat3 M; uniform vec3 A,B,G,CA[6],CB[6]; uniform int K; uniform float cnt,beat,dim,help,fade; uniform vec3 T[8]; uniform vec4 D[8]; uniform sampler2D S;
 const vec3 L=vec3(-.4034,-.5002,.7664),INK=vec3(.013,.011,.014);
 float sdBox(vec2 p,vec2 b,float r){p=abs(p)-b+r;return length(max(p,0.))+min(max(p.x,p.y),0.)-r;}
 float field(vec3 q,int k){

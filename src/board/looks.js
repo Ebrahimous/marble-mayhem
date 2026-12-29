@@ -12,7 +12,7 @@ import { clamp, out3, smooth, POP_MS } from './scene';
 import { ice, under, over, flyingDouble } from './effects';
 
 const WHITE = '#FFFFFF';
-const STYLE = { surface: 0, symbol: 1, shape: 2 };
+export const STYLE = { surface: 0, symbol: 1, shape: 2 };
 
 /** 0 at the first match, 1 one step before the burst. */
 const fullness = s => (s < 1 ? 0 : Math.min(1, (s - 1) / Math.max(1, BURST_EVERY - 2)));

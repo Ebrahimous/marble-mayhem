@@ -15,7 +15,7 @@ import { BOOM_COST } from '../game';
 import { INK, WARN, TRACK, DISPLAY, BODY, grid } from '../look';
 import { createPainter } from '../board/painter';
 import { Scene } from '../board/scene';
-import { drawLook, rowLabel, costLabel, bigText, GROUND } from '../board/looks';
+import { drawLook, rowLabel, costLabel, bigText, GROUND, STYLE } from '../board/looks';
 import * as sfx from '../sounds';
 import Icon from './Icon';
 
@@ -113,7 +113,7 @@ export default function PlayBoard({
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block';
     host.current.appendChild(canvas);
-    const g = createPainter(canvas, mode === 'mayhem');
+    const g = createPainter(canvas, mode === 'mayhem' ? STYLE[choices.powerStyle] ?? 1 : null);
     painter.current = g;
     let frame = 0;
     let last = 0;

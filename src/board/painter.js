@@ -34,12 +34,12 @@ void main(){ float a = 1., r = length(e);
   a *= colour.a; gl_FragColor = vec4(colour.rgb * a, a); }`;
 const FLOATS = 12;
 
-function program(gl, vertex, frag) {
+/** Starts preparing a program. checked() waits until it is ready, and reports errors. */
+function prepare(gl, vertex, frag) {
   const add = (type, source) => {
     const s = gl.createShader(type);
     gl.shaderSource(s, source);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s));
     return s;
   };
   const p = gl.createProgram();
@@ -47,7 +47,12 @@ function program(gl, vertex, frag) {
   gl.attachShader(p, add(gl.FRAGMENT_SHADER, frag));
   gl.bindAttribLocation(p, 0, 'p');
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
+function checked(gl, p) {
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) {
+    throw new Error(gl.getProgramInfoLog(p) || gl.getAttachedShaders(p).map(s => gl.getShaderInfoLog(s)).join('\n'));
+  }
   return p;
 }
 
@@ -77,43 +82,67 @@ class GLPainter {
   setup() {
     const { gl } = this;
     this.lost = false;
-    this.full = null;
+    this.special = new Map(); // the shader of each power-up
+    this.symbols = null;
+    this.parallel = gl.getExtension('KHR_parallel_shader_compile');
     this.square = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.square);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     this.list = gl.createBuffer();
-    this.flatProgram = program(gl, FLAT_VERTEX, FLAT_FRAGMENT);
+    this.flatProgram = checked(gl, prepare(gl, FLAT_VERTEX, FLAT_FRAGMENT));
     this.flatSize = gl.getUniformLocation(this.flatProgram, 'size');
     this.flatParts = [['p', 2, 0], ['q', 2, 2], ['c', 4, 4], ['k', 4, 8]].map(([n, size, at]) => [gl.getAttribLocation(this.flatProgram, n), size, at * 4]);
-    this.plain = this.marbleProgram(true);
+    this.plain = this.marbleProgram(prepare(gl, VERTEX, fragment()));
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   }
 
-  marbleProgram(plain) {
+  marbleProgram(id) {
     const { gl } = this;
-    const id = program(gl, VERTEX, fragment(plain));
+    checked(gl, id);
     const at = {};
-    ['px', 'dim', 'fade', 'help', 'M', 'A', 'B', 'G', 'K', 'V', 'U', 'cnt', 'beat', 'T', 'D', 'Q', 'CA', 'CB'].forEach((n) => { at[n] = gl.getUniformLocation(id, n); });
+    ['px', 'dim', 'fade', 'help', 'M', 'A', 'B', 'G', 'K', 'cnt', 'beat', 'T', 'D', 'Q', 'CA', 'CB'].forEach((n) => { at[n] = gl.getUniformLocation(id, n); });
     gl.useProgram(id);
     gl.uniform3fv(at.CA, A.flat());
     gl.uniform3fv(at.CB, B.flat());
     return { id, at };
   }
 
-  /** Power-ups need a second, longer shader; made the first time one is drawn. */
-  loadPowerUps() {
-    if (this.full) return;
-    const { gl } = this;
-    this.full = this.marbleProgram(false);
-    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-    this.drawSymbols();
+  /** Get the power-ups of one style ready, so none has to wait when it first appears. */
+  loadPowerUps(style) {
+    for (let u = 1; u <= 7; u++) this.powerUp(u, style);
+  }
+
+  /**
+   * The shader of one power-up, or null while the browser still prepares it:
+   * until then it is drawn as a plain marble, and the game never waits.
+   */
+  powerUp(u, v) {
+    const { gl, parallel } = this;
+    const key = `${u}/${v}`;
+    let one = this.special.get(key);
+    if (!one) {
+      one = { id: prepare(gl, VERTEX, fragment(u, v)), made: null };
+      this.special.set(key, one);
+      if (!this.symbols) {
+        this.symbols = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, this.symbols);
+        this.drawSymbols();
+      }
+    }
+    if (one.made) return one.made;
+    if (parallel && !gl.isContextLost() && !gl.getProgramParameter(one.id, parallel.COMPLETION_STATUS_KHR)) {
+      this.waiting = this.waiting ?? setTimeout(() => { this.waiting = null; this.onRestored?.(); }, 30);
+      return null;
+    }
+    one.made = this.marbleProgram(one.id);
+    return one.made;
   }
 
   /** Again once the display font has arrived: the numbers are drawn with it. */
   drawSymbols() {
     const { gl } = this;
-    if (!this.full) return;
+    if (!this.symbols) return;
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, drawSymbols());
     gl.generateMipmap(gl.TEXTURE_2D);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -215,15 +244,18 @@ class GLPainter {
     if (!list.length) return;
     this.flush();
     const { gl, scale } = this;
-    if (list.some(q => q.u)) this.loadPowerUps();
     gl.bindBuffer(gl.ARRAY_BUFFER, this.square);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     const G = lin(ground);
-    [false, true].forEach((special) => {
-      const some = list.filter(q => !!q.u === special && q.r > 0.3);
-      if (!some.length) return;
-      const { id, at } = special ? this.full : this.plain;
+    const groups = new Map([[this.plain, []]]);       // marbles with the same shader together
+    list.forEach((q) => {
+      if (q.r <= 0.3) return;
+      const made = (q.u && this.powerUp(q.u, q.v || 0)) || this.plain;
+      if (!groups.has(made)) groups.set(made, []);
+      groups.get(made).push(q);
+    });
+    groups.forEach((some, { id, at }) => {
       gl.useProgram(id);
       gl.uniform3fv(at.G, G);
       some.forEach((q) => {
@@ -236,9 +268,7 @@ class GLPainter {
         gl.uniform1i(at.K, q.c);
         gl.uniform3fv(at.A, (q.big ? BIG_A : A)[q.c]);
         gl.uniform3fv(at.B, (q.big ? BIG_B : strong ? HELP : B)[q.c]);
-        if (special) {
-          gl.uniform1i(at.U, u);
-          gl.uniform1i(at.V, v);
+        if (u) {
           gl.uniform1f(at.cnt, Math.max(1, q.n ?? 8)); // there is no picture for 0
           gl.uniform1f(at.beat, q.beat || 0);
           gl.uniform1f(at.help, help ? 1 : 0);
@@ -277,7 +307,7 @@ class GLPainter {
   end() { this.flush(); }
 
   /** Give the graphics memory back at once; phones allow only a few canvases. */
-  close() { this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
+  close() { clearTimeout(this.waiting); this.gl.getExtension('WEBGL_lose_context')?.loseContext(); }
 }
 
 const SIGNS = ['', '⚡︎', '✻', '●', '', '×2', '✿', '★'];
@@ -341,13 +371,13 @@ class FlatPainter {
   close() {}
 }
 
-/** powerUps: get their longer shader ready now, so a problem shows here. */
-export function createPainter(canvas, powerUps = false) {
+/** style: the power-ups to get ready now (0 to 2), or null for none. */
+export function createPainter(canvas, style = null) {
   const gl = canvas.getContext('webgl', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
   if (!gl) return new FlatPainter(canvas);
   try {
     const painter = new GLPainter(canvas, gl);
-    if (powerUps) painter.loadPowerUps();
+    if (style != null) painter.loadPowerUps(style);
     return painter;
   } catch (e) {
     console.warn('Marbles: using the plain drawing.', e);
