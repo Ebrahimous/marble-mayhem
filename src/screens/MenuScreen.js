@@ -124,16 +124,15 @@ function topOf(picture, height) {
 }
 
 let opening = null; // what the opening is drawn from, while it plays
-let opened = false; // once in a launch
+let opened = false; // by itself it plays once in a launch
 
 /**
  * The marble drops into the title. It plays on `canvas`, over the finished menu,
  * and its last frame is that menu itself: the canvas is emptied.
  * parts: { ground, made, L, W, H }, the menu without its title and the marbles.
- * When the menu is painted again meanwhile, the new parts take over.
  */
 function playOpening(canvas, parts) {
-  const first = !opening;
+  if (opening || !parts || lessMotion()) return;
   opening = parts;
   let start = 0; // counts from the first frame on the screen
   const draw = (t) => {
@@ -157,7 +156,6 @@ function playOpening(canvas, parts) {
     draw(t);
     requestAnimationFrame(frame);
   };
-  if (!first) return;
   draw(0); // at once, or the finished title would show for a moment
   requestAnimationFrame(frame);
 }
@@ -214,6 +212,7 @@ export default function MenuScreen({ navigation }) {
   const L = useMemo(() => layout(W, H, insets), [W, H, insets]);
   const picture = useRef(null);
   const stage = useRef(null); // the opening plays here
+  const parts = useRef(null); // what it is drawn from
   // Painted once for a size: the flood must not wait for it.
   const painting = useMemo(() => (
     <Painting
@@ -225,13 +224,14 @@ export default function MenuScreen({ navigation }) {
         const [red, ...others] = marbles(L).reverse();
         others.forEach(q => putMarble(c, made, q, W));
         const title = place(L, L.title);
-        const plays = opening || (!opened && !lessMotion());
         const top = Math.ceil((title.y + title.size) * c.canvas.height / H);
-        const ground = plays && Object.assign(topOf(c.canvas, top), { full: c.canvas.height });
+        const ground = Object.assign(topOf(c.canvas, top), { full: c.canvas.height });
         drawTitle(c, title, c.canvas.width / W, !L.line);
         putMarble(c, made, red, W);
+        parts.current = { ground, made: topOf(made, top), L, W, H };
+        if (opening) opening = parts.current; // painted again while it plays
+        else if (!opened) playOpening(stage.current, parts.current);
         opened = true;
-        if (plays) playOpening(stage.current, { ground, made: topOf(made, top), L, W, H });
       }}
     />
   ), [L, W, H]);
@@ -318,7 +318,11 @@ export default function MenuScreen({ navigation }) {
         <canvas ref={cover} width={0} height={0} aria-hidden="true" style={{ position: 'absolute', left: 0, top: 0, width: W, height: H }} />
       </View>
       <View style={{ position: 'absolute', left: L.x, top: L.y, width: L.w, height: L.h, transform: [{ scale: L.k }], transformOrigin: '0% 0%' }}>
-        <View accessibilityRole="header" aria-label="Marblot" style={{ position: 'absolute', left: 22, top: 0, width: L.w - 44, height: L.title.y }} />
+        <TouchableOpacity
+          activeOpacity={1} tabIndex={-1} accessibilityRole="header" aria-label="Marblot"
+          style={{ position: 'absolute', left: 22, top: 0, width: WIDTH * L.title.size / 1000, height: L.title.y }}
+          onPress={() => { if (!busy.current) playOpening(stage.current, parts.current); }}
+        />
         {best.mayhem > 0 && (
           <Text style={[styles.best, hide(), { top: L.line ? 45 : L.big ? 86 : 70 }]}>Timed best <Text style={{ fontWeight: '700' }}>{number(best.mayhem)}</Text></Text>
         )}
