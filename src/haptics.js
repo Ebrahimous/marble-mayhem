@@ -54,6 +54,11 @@ export function vibrateMatch(size = 3, burst = false) {
   vibe(burst ? [40, 40, 60, 40, 140] : size >= 5 ? [30, 40, 90] : size === 4 ? 45 : 30);
 }
 
+/** A combo of 25 (1), 50 (2) or 100 (3). */
+export function vibrateHonour(size) {
+  vibe([[40, 40, 90], [40, 40, 60, 40, 160], [40, 40, 60, 40, 80, 40, 120, 60, 320]][size - 1]);
+}
+
 /** Chain match — double pulse to signal the chain. */
 export function vibrateChain()    { vibe([30, 50, 30]); }
 

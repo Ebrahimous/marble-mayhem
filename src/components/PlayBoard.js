@@ -16,7 +16,7 @@ import { DAILY_MOVES } from '../daily';
 import { INK, PAPER, WARN, FROZEN, TRACK, DISPLAY, BODY, grid } from '../look';
 import { createPainter } from '../board/painter';
 import { Scene } from '../board/scene';
-import { drawLook, rowLabel, costLabel, bigText, GROUND } from '../board/looks';
+import { drawLook, rowLabel, costLabel, honourLabel, bigText, GROUND } from '../board/looks';
 import * as sfx from '../sounds';
 import * as haptics from '../haptics';
 import Icon from './Icon';
@@ -27,6 +27,7 @@ const DRAG_START = 6;     // px before a drag picks its direction
 const BOMB_TICKS = 5;     // a timed bomb is heard in its last seconds
 const number = n => n.toLocaleString('en-US');
 const MORE_TIME = `Burst! +${BURST_SECONDS} seconds`;
+const NEW_RECORD = 'New best combo!';
 const NEW_COLOUR = 'A sixth colour!';
 const clock = (sec) => { const s = Math.max(0, sec ?? 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
@@ -74,7 +75,7 @@ const RoundButton = ({ icon, label, onPress, disabled }) => (
 
 export default function PlayBoard({
   width, height, insets, choices, mode,
-  board, move, kind, moveMs, event, powerUps, comboOver,
+  board, move, kind, moveMs, event, powerUps, comboOver, record,
   score, timeLeft, movesLeft, frozen, double, level, levelPart,
   combo, comboBar, playing,
   disabled, paused, gameOver, boom, tapToMove, column,
@@ -92,6 +93,7 @@ export default function PlayBoard({
   const host = useRef(null);
   const label = useRef(null);
   const cost = useRef(null);       // what a timed bomb took
+  const honour = useRef(null);     // the number of a combo of 25, 50 or 100
   const headline = useRef(null);   // the words on the big marble
   const view = useRef({});
   const icy = frozen > 0;
@@ -153,6 +155,7 @@ export default function PlayBoard({
         g.end();
       }
       if (label.current) placeWords(label.current, rowLabel(v.L, S, now));
+      if (honour.current) placeWords(honour.current, honourLabel(v.L, S, now));
       if (cost.current) {
         const c = costLabel(v.L, S, now);
         const { style } = cost.current;
@@ -278,13 +281,25 @@ export default function PlayBoard({
   // ── The line of words under the board ──────────────────────────────────────
   const [note, setNote] = useState(null); // a burst or the end of a combo, for a moment
   useEffect(() => {
+    if (event?.honour) {
+      setNote(`Combo ${event.honour}!`);
+      const off = setTimeout(() => setNote(null), 1800);
+      return () => clearTimeout(off);
+    }
     if (!event?.burst) { setNote(old => (old === NEW_COLOUR ? old : null)); return undefined; }
     const on = setTimeout(() => setNote(mode === 'mayhem' ? MORE_TIME : 'Burst!'), 200);
     const off = setTimeout(() => setNote(null), 1400);
     return () => { clearTimeout(on); clearTimeout(off); };
   }, [event]);
   useEffect(() => {
-    if (!comboOver || comboOver.count < 2 || !comboOver.extra) return undefined;
+    if (!comboOver || comboOver.count < 2) return undefined;
+    if (record === comboOver.id) {
+      setNote(NEW_RECORD);
+      sfx.playWin();
+      const off = setTimeout(() => setNote(null), 2200);
+      return () => clearTimeout(off);
+    }
+    if (!comboOver.extra) return undefined;
     setNote(`Combo ${comboOver.count}  +${number(comboOver.extra)}`);
     const off = setTimeout(() => setNote(null), 1200);
     return () => clearTimeout(off);
@@ -373,6 +388,7 @@ export default function PlayBoard({
       )}
 
       <Text ref={label} style={styles.rowLabel} pointerEvents="none" accessible={false} />
+      {relax && <Text ref={honour} style={styles.rowLabel} pointerEvents="none" accessible={false} />}
       {mode === 'mayhem' && (
         <Text ref={cost} style={[styles.rowLabel, styles.cost]} pointerEvents="none" accessible={false}>{`\u2212${BOOM_COST}`}</Text>
       )}

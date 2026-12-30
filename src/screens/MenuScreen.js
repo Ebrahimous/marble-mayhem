@@ -14,6 +14,7 @@ import { pose, random } from '../board/roll';
 import { drawFlood, drawPuddle } from '../board/spill';
 import { drawTitle, openingAt, OPENING_MS, titleMarble, WIDTH } from '../board/title';
 import Icon from '../components/Icon';
+import { BEST_COMBO } from '../bestCombo';
 import TutorialModal from '../components/TutorialModal';
 import { Button, Painting, click } from '../components/ui';
 
@@ -233,6 +234,7 @@ export default function MenuScreen({ navigation }) {
     />
   ), [L, W, H]);
   const [best, setBest] = useState({}); // for each mode
+  const [bestCombo, setBestCombo] = useState(0); // of Relax
   const [daily, setDaily] = useState(null);   // today's Daily Challenge, once started
   const [showHelp, setHelp] = useState(false);
   const [chosen, setChosen] = useState(null); // the mode whose paint is running over the screen
@@ -244,6 +246,7 @@ export default function MenuScreen({ navigation }) {
     let open = true;
     Promise.all(SOLO_MODES.map(mode => AsyncStorage.getItem(`highScore_${mode}_5`)))
       .then(all => open && setBest(Object.fromEntries(all.map((v, i) => [SOLO_MODES[i], parseInt(v, 10) || 0])))).catch(() => {});
+    AsyncStorage.getItem(BEST_COMBO).then(v => open && setBestCombo(parseInt(v, 10) || 0)).catch(() => {});
     AsyncStorage.getItem(DAILY_KEY).then(v => open && setDaily(readDaily(v, dayOf()))).catch(() => {});
     return () => { open = false; };
   }, []);
@@ -289,14 +292,16 @@ export default function MenuScreen({ navigation }) {
     return { top: q.mid - L.row / 2, height: L.row, left: left ? 22 : L.words, right: left ? L.w * 0.3 : 0, ...hide(i) };
   };
   /** The whole puddle is the button. */
-  const Mode = (i, title, text, score, onPress) => (
+  const Mode = (i, title, text, score, onPress, more) => (
     <TouchableOpacity
       style={[styles.row, { ...row(i), left: 8, right: 0, paddingLeft: row(i).left - 8 }]} onPress={click(() => enter(i, onPress))}
-      accessibilityRole="button" accessibilityLabel={[title, text, score && `${score[0]} ${number(score[1])}`].filter(Boolean).join('. ')}
+      accessibilityRole="button" accessibilityLabel={[title, text, ...[score, more].map(one => one && `${one[0]} ${number(one[1])}`)].filter(Boolean).join('. ')}
     >
       <Text style={name}>{title}</Text>
       <Text style={note}>{text}</Text>
-      {score && <Text style={[styles.score, { marginTop: L.big ? 8 : 4 }]}>{score[0]} <Text style={styles.points}>{number(score[1])}</Text></Text>}
+      {[score, more].filter(Boolean).map(([word, value], n) => (
+        <Text key={word} style={[styles.score, { marginTop: n ? 0 : L.big ? 8 : 4 }]}>{word} <Text style={styles.points}>{number(value)}</Text></Text>
+      ))}
     </TouchableOpacity>
   );
   const dailyWords = daily?.movesLeft ? `${daily.movesLeft} ${daily.movesLeft === 1 ? 'move' : 'moves'} left` : `${DAILY_MOVES} moves, new every day`;
@@ -317,7 +322,7 @@ export default function MenuScreen({ navigation }) {
           onPress={() => { if (!busy.current) playOpening(stage.current, parts.current); }}
         />
         {Mode(0, 'Timed', '1 minute, power-ups', bestOf('mayhem'), () => play('mayhem'))}
-        {Mode(1, 'Relax', 'No timer', bestOf('relax'), playRelax)}
+        {Mode(1, 'Relax', 'No timer', bestOf('relax'), playRelax, bestCombo > 1 && ['Best combo', bestCombo])}
         {Mode(2, 'Daily', dailyWords, today && ['Today', today.score], playDaily)}
 
         <View style={[styles.foot, hide()]}>

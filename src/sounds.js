@@ -263,11 +263,24 @@ export function playColourBomb() {
     ping(f, { dur: 0.22, gain: 0.13, delay: i * 0.035, harmonics: [1, 2] }));
 }
 
-/** A burst: a deep soft pop, a shower of small glass clicks, then one bright note as the new board lands. */
-export function playBurst() {
+/** A burst: a deep soft pop, a shower of small glass clicks, then one bright note as the new board lands, higher for each burst of a combo. */
+export function playBurst(nth = 1) {
+  const up = 2 ** (Math.min(nth - 1, 7) / 12);
   ping(98, { dur: 0.5, gain: 0.3, harmonics: [1, 2] });
   for (let i = 0; i < 14; i++) ping(1500 + (i * 733) % 1900, { dur: 0.09, gain: 0.07, delay: 0.05 + i * 0.022, harmonics: [1, 2.76] });
-  [784, 1175, 1568].forEach((f, i) => ping(f, { dur: 0.7, gain: 0.12, delay: 0.85 + i * 0.03, harmonics: [1, 2] }));
+  [784, 1175, 1568].forEach((f, i) => ping(f * up, { dur: 0.7, gain: 0.12, delay: 0.85 + i * 0.03, harmonics: [1, 2] }));
+}
+
+/** A combo of 25 (1), 50 (2) or 100 (3): a run of glass notes up a chord, longer each time, with a held chord on top. */
+export function playHonour(size) {
+  const run = [523, 659, 784, 1047, 1319, 1568, 2093, 2637, 3136].slice(0, 3 + 2 * size);
+  run.forEach((f, i) => ping(f, { dur: 0.35, gain: 0.17, delay: i * 0.07, harmonics: [1, 2, 3] }));
+  const at = run.length * 0.07;
+  [523, 784, 1047, 1319].slice(0, 1 + size).forEach(f => ping(f, { dur: 0.5 + 0.4 * size, gain: 0.13, delay: at, harmonics: [1, 2] }));
+  if (size < 3) return;
+  ping(65, { dur: 1.1, gain: 0.32, harmonics: [1, 2] });
+  ping(98, { dur: 1.3, gain: 0.28, delay: at, harmonics: [1, 2] });
+  for (let i = 0; i < 22; i++) ping(1600 + (i * 733) % 2100, { dur: 0.1, gain: 0.06, delay: at + 0.1 + i * 0.04, harmonics: [1, 2.76] });
 }
 
 /** The same bright note twice, the second one higher: x2. */

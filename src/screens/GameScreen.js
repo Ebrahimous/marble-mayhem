@@ -26,7 +26,8 @@ import {
   createInitialState, gameReducer, usesRelaxMechanics, zenXPForLevel,
 } from '../game';
 import { canSlideDown } from '../engine';
-import { BURST_SECONDS, comboWindow } from '../combo';
+import { BURST_SECONDS, HONOUR_WAIT, comboWindow } from '../combo';
+import { useBestCombo } from '../bestCombo';
 import { DAILY_KEY, dailySave, dayOf, isBehind } from '../daily';
 import { useChoices } from '../settings';
 import { SLIDE_MS } from '../playback';
@@ -68,7 +69,7 @@ function useComboTimer({ match, active, stopped, windowMs, onEnd }) {
   const bar = useRef(new Animated.Value(1)).current;
   useEffect(() => {
     if (left.current.match !== match) left.current = { match, ms: windowMs };
-    bar.setValue(active ? left.current.ms / windowMs : 0);
+    bar.setValue(active ? Math.min(1, left.current.ms / windowMs) : 0);
     if (!active || stopped) return undefined;
     const start = Date.now();
     const anim = Animated.timing(bar, {
@@ -1543,7 +1544,9 @@ export default function GameScreen({ navigation, route }) {
     if (!step) return;
     sfx.playMatch(step.count, step.n);
     const went = new Set(step.effects.map(effect => effect.type));
-    if (step.burst) sfx.playBurst();
+    if (step.burst) sfx.playBurst(step.burst);
+    const honour = Math.max(...step.matches.map(match => match.honour));
+    if (honour) sfx.playHonour(honour);
     if (went.has('bomb')) sfx.playBomb();
     if (went.has('lightning')) sfx.playLightning();
     if (went.has('colorbomb')) sfx.playColourBomb();
@@ -1551,7 +1554,8 @@ export default function GameScreen({ navigation, route }) {
     if (went.has('multiplier')) sfx.playDouble();
     if (went.has('tbomb')) sfx.playTbombDefuse();
     went.delete('wild');
-    if (went.size) haptics.vibratePowerUp();
+    if (honour) haptics.vibrateHonour(honour);
+    else if (went.size) haptics.vibratePowerUp();
     else haptics.vibrateMatch(step.maxSize, step.burst > 0);
   }, [chain.event]);
 
@@ -1591,9 +1595,11 @@ export default function GameScreen({ navigation, route }) {
     match: state.lastMatch?.id,
     active: timedCombo && mode !== 'daily' && state.combos[0] > 0 && !chain.playing,
     stopped: paused || gameOver || showTutorial !== false,
-    windowMs: comboWindow(mode),
+    windowMs: comboWindow(mode) + (state.playback?.steps?.some(step => step.honour) ? HONOUR_WAIT : 0),
     onEnd: match => dispatch({ type: 'COMBO_END', match }),
   });
+
+  const record = useBestCombo(state); // the id of the combo that set it, once it is over
 
   // If time runs out during a chain, the combo ends on screen after its last step.
   const comboOver = useRef(null);
@@ -1682,6 +1688,7 @@ export default function GameScreen({ navigation, route }) {
           event={chain.event}
           powerUps={shownPowerUps}
           comboOver={comboOver.current}
+          record={record}
           score={shownScore}
           timeLeft={timeLeft}
           movesLeft={state.movesLeft}

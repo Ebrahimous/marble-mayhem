@@ -31,7 +31,7 @@ import {
   getAIMove,
 } from './engine';
 
-import { BURST_EVERY, scoreCombo, BURST_SECONDS } from './combo';
+import { BURST_EVERY, BURST_MARBLES, scoreCombo, BURST_SECONDS } from './combo';
 import { DAILY_MOVES, luckOf } from './daily';
 import { rand, withRandom } from './random';
 
@@ -294,7 +294,7 @@ function applySlide(state, playerIdx, slidedBoard) {
     const double = (state.multiplierLeft ?? 0) > 0 ? 2 : 1;
     const scored = scoreCombo(
       matchSteps.map((step, i) => ({ ...step, chain: i + 1, points: step.points + (i > 0 ? CHAIN_BONUS : 0) })),
-      combos[playerIdx], comboBank, double,
+      combos[playerIdx], comboBank, double, state.mode === 'relax',
     );
     ({ steps, bank: comboBank } = scored);
     scores[playerIdx] += scored.gain;
@@ -321,7 +321,8 @@ function applySlide(state, playerIdx, slidedBoard) {
   let zenLevel      = state.zenLevel      ?? 1;
   let zenXPRequired = state.zenXPRequired ?? zenXPForLevel(1);
   if (state.mode === 'relax' && cleared > 0) {
-    zenXP += cleared + (chains > 1 ? (chains - 1) * 2 : 0);
+    zenXP += cleared + (chains > 1 ? (chains - 1) * 2 : 0)
+      + steps.reduce((sum, step) => sum + step.burst * BURST_MARBLES, 0);
     while (zenXP >= zenXPRequired) {
       zenXP        -= zenXPRequired;
       zenLevel      += 1;

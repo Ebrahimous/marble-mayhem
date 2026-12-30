@@ -97,6 +97,7 @@ function matchOf(step) {
     combo: step.combo,
     points: step.own,               // what it earned by itself
     burst: step.burst,
+    honour: step.honour ?? 0,       // a combo to celebrate, see combo.js
     pay: step.points - step.own,    // what a burst added: the bank and the bonus
   };
 }
@@ -121,6 +122,7 @@ export function stepEvent(steps, n) {
     chains: Math.max(...steps.map(step => step.chain)),
     combo,
     burst,
+    honour: steps.reduce((top, step) => ((step.honour ?? 0) > (top?.honour ?? 0) ? step : top), null)?.combo ?? 0, // the combo to celebrate
     label: burst ? 'BURST!' : combo > 1 ? `COMBO ${combo}` : '',
     maxSize: Math.max(0, ...steps.map(step => step.match.size)),
     count: cleared.length,

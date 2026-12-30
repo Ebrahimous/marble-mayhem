@@ -186,6 +186,14 @@ Drop sizes are for `p` = 71 and scale with `p`.
 
 A combo of 1 ends with the same movement, without words. After a burst with no new match, only the tint fades.
 
+**Relax: a long combo gets better.** Only here, because the scores of Timed and Daily must stay comparable.
+
+- Each burst pays 100 more than the one before and fills more of the level bar. Its payout grows from 1.5 to 2.1 `p`, it throws more paint or marbles, and its last notes go up a semitone.
+- **25, 50 and every 100** are celebrated. The combo number stands over the whole board, 2.7, 3.2 or 3.7 `p` high, instead of the row label. Rings in the flat colours (2, 4, 10) run out from the row and paint or small marbles (36, 70, 130) fly behind the board. At 100 a second shower comes up from below. The status line says `Combo 100!`.
+- It lasts 1.2, 1.6 or 2.4 s and never blocks: the next match sends the number away, after 700 ms at the earliest, and shows no row label before that. The combo waits 1.5 s longer, so nobody loses it by looking.
+- Reduced motion: only the number, at full size, then it fades. No rings, showers or shake.
+- The longest combo is kept and stands under Relax on the menu. When a combo of 10 or more that beat it ends, the status line says `New best combo!`.
+
 **Never block.** These effects run on their own clock. A swipe during a burst starts at once. A new match during a burst starts step 1 on the new ground.
 
 **Wet paint in Spill.** Every pool is a puddle like those of the menu (`paint` in `painter.js`): an uneven edge, six runs with a bead, a light edge at the top left, a short shine. It never covers less than its circle. The newest colour is mixed 70% into the ground, the one before 42%. From the start of a game two corners, top right and bottom left, keep paint in the colour of the mode, mixed 62%. Pause, leave and game over use the same puddle; The big one stays as it was.

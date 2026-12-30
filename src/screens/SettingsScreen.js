@@ -4,6 +4,7 @@ import { StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'r
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { INK, PAPER, BLUSH, STRIP, FLAT, BODY, mix } from '../look';
+import { BEST_COMBO } from '../bestCombo';
 import { setChoice, useChoices } from '../settings';
 import { pose, random, RADIUS } from '../board/roll';
 import { ResetScreen } from '../components/GameScreens';
@@ -120,7 +121,7 @@ export default function SettingsScreen({ navigation }) {
 
   // The saved game goes too: it would bring the old score back.
   const resetRelax = async () => {
-    await AsyncStorage.multiRemove(['savedRelaxGame_5', 'highScore_relax_5']).catch(() => {});
+    await AsyncStorage.multiRemove(['savedRelaxGame_5', 'highScore_relax_5', BEST_COMBO]).catch(() => {});
     setRelax({ best: 0, played: false });
     setAsking(false);
   };
@@ -157,7 +158,7 @@ export default function SettingsScreen({ navigation }) {
         <View style={styles.row}>
           <View style={{ flex: 1 }} aria-live="polite">
             <Text style={words.strong}>Reset Relax</Text>
-            <Text style={words.note}>{relax.played ? `Deletes your best${relax.best > 0 ? ` of ${relax.best.toLocaleString('en-US')}` : ''} and starts a new game` : 'No score or game to reset'}</Text>
+            <Text style={words.note}>{relax.played ? `Deletes your best${relax.best > 0 ? ` of ${relax.best.toLocaleString('en-US')}` : ''} and best combo, and starts a new game` : 'No score or game to reset'}</Text>
           </View>
           {relax.played && <Button label="Reset" outline accessibilityLabel="Reset Relax" onPress={() => setAsking(true)} />}
         </View>

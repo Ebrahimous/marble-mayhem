@@ -21,6 +21,7 @@ export function placeWords(node, w) {
   if (!w) return;
   if (node.textContent !== w.text) node.textContent = w.text;
   const size = Math.min(w.size, w.size * w.room / widthOf(w.text, w.size));
+  node.style.opacity = w.alpha ?? 1;
   node.style.fontSize = `${size}px`;
   node.style.textShadow = w.outline ? outline('#FFFFFF', 3) : 'none';
   node.style.transform = `translate(${w.x}px, ${w.y}px) translate(-50%, -50%) scale(${w.scale})`;

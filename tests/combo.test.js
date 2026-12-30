@@ -5,7 +5,7 @@ const path = require('node:path');
 const { current, seeded, withSeed } = require('./load');
 
 const game = current();
-const { scoreCombo, BURST_EVERY, BURST_BONUS, BURST_POWER_UP } = require(path.join(__dirname, '../src/combo.js'));
+const { scoreCombo, honourOf, BURST_EVERY, BURST_BONUS, BURST_MARBLES, BURST_POWER_UP } = require(path.join(__dirname, '../src/combo.js'));
 const TYPES = ['freeze', 'bomb', 'tbomb', 'lightning', 'multiplier', 'colorbomb', 'wild'];
 const match = (points = 30) => ({ kind: 'match', points });
 const MAIN_ROW = 4;
@@ -62,6 +62,51 @@ test('the x2 power-up doubles match points and extras, not the burst bonus', () 
   const one = scoreCombo([match(100)], BURST_EVERY - 1, 0, 1).gain;
   const two = scoreCombo([match(100)], BURST_EVERY - 1, 0, 2).gain;
   assert.equal(two - BURST_BONUS, 2 * (one - BURST_BONUS));
+});
+
+test('in relax each burst pays 100 more than the last; elsewhere it stays the same', () => {
+  const bonuses = (grows) => {
+    const { steps } = scoreCombo(Array(104).fill(match(0)), 0, 0, 1, grows);
+    return steps.filter(step => step.burst).map(step => step.points);
+  };
+  assert.deepEqual(bonuses(true), Array.from({ length: 13 }, (_, i) => (i + 1) * BURST_BONUS));
+  assert.deepEqual(bonuses(false), Array(13).fill(BURST_BONUS));
+});
+
+test('25, 50 and every 100 are celebrated, in relax only', () => {
+  const run = grows => scoreCombo(Array(300).fill(match()), 0, 0, 1, grows).steps.filter(step => step.honour).map(step => [step.combo, step.honour]);
+  assert.deepEqual(run(true), [[25, 1], [50, 2], [100, 3], [200, 3], [300, 3]]);
+  assert.deepEqual(run(false), []);
+  assert.equal(honourOf(0), 0);
+});
+
+test('a burst in relax fills the level bar, more for each one of the same combo', () => {
+  // Marbles counted towards the level in all, whatever the level is now.
+  const { zenXPForLevel } = game;
+  const total = ({ zenLevel, zenXP }) => {
+    let sum = zenXP;
+    for (let level = 1; level < zenLevel; level++) sum += zenXPForLevel(level);
+    return sum;
+  };
+  let seen = 0;
+  for (let seed = 1; seed <= 200; seed++) {
+    const rand = seeded(seed * 7919);
+    withSeed(seed, () => {
+      const nth = 1 + (seed % 12);
+      const start = { ...game.createInitialState('relax', 5), combos: [nth * BURST_EVERY - 1] };
+      const move = chooseMove(start.boards[0], rand);
+      const next = game.gameReducer(start, move);
+      const { steps } = next.playback;
+      if (!steps.length) return;
+      const cleared = steps.reduce((sum, step) => sum + step.cleared.length, 0);
+      const chains = Math.max(...steps.map(step => step.chain));
+      const extra = steps.reduce((sum, step) => sum + step.burst, 0) * BURST_MARBLES;
+      assert.ok(steps[0].burst === nth);
+      assert.equal(total(next) - total(start), cleared + (chains > 1 ? (chains - 1) * 2 : 0) + extra);
+      seen++;
+    });
+  }
+  assert.ok(seen > 50);
 });
 
 // A fair player: takes a match when one swipe makes it, otherwise moves at random.

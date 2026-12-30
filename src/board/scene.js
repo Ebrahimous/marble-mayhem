@@ -30,6 +30,9 @@ export const ALARM_MS = 900;             // a timed bomb arrives: rings close in
 export const TICK_MS = 380;              // and it jumps at each second
 const MADE_MS = 200;                     // a marble that becomes a power-up comes back when the points have faded
 
+/** How long a combo of 25, 50 or 100 is celebrated. */
+export const HONOUR_MS = { 1: 1200, 2: 1600, 3: 2400 };
+
 export class Scene {
   constructor(still = false) {
     this.still = still;                  // the player asked for less motion
@@ -60,6 +63,7 @@ export class Scene {
   clearCombo() {
     this.run = [];                       // matches since the last burst
     this.burst = null;                   // the last burst: { t, c, k, run, pay }
+    this.honour = null;                  // the combo being celebrated: { t, combo, size, next (the match after it) }
     this.over = 0;                       // when the combo ended
   }
 
@@ -240,6 +244,12 @@ export class Scene {
         this.shake = { t: now, by: 5 };
       }
       this.stir(now + 950);
+      if (this.honour && !this.honour.next) this.honour.next = now;
+      if (m.honour) {
+        this.honour = { t: now, combo: m.combo, size: m.honour, next: 0 };
+        this.shake = { t: now, by: 4 + 2 * m.honour };
+        this.stir(now + HONOUR_MS[m.honour]);
+      }
     });
     event.effects.forEach((effect) => {
       const t = now + effect.at * event.k;
@@ -307,6 +317,7 @@ export class Scene {
   /** Forget what is over. Call before drawing. */
   tidy(now) {
     if (this.over && now - this.over >= 700) this.clearCombo();
+    if (this.honour && now - this.honour.t >= HONOUR_MS[this.honour.size]) this.honour = null;
     if (this.splashes.length) this.splashes = this.splashes.filter(s => now - s.t < SPLASH_MS);
     if (this.effects.length) this.effects = this.effects.filter(e => now - e.t < EFFECT_MS);
   }

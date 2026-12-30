@@ -8,7 +8,7 @@ import { BURST_EVERY } from '../combo';
 import { COLS } from '../constants';
 import { FLAT, INK, PAPER, BLUSH, STRIP, WARN, FROZEN, mix } from '../look';
 import { mul, rotX, rotZ, roll, random, REST, RADIUS } from './roll';
-import { clamp, out3, smooth, MARK, POP_MS } from './scene';
+import { clamp, out3, smooth, HONOUR_MS, MARK, POP_MS } from './scene';
 import { alarm, cold, ice, icyClock, jump, shell, under, over, flyingDouble } from './effects';
 
 const WHITE = '#FFFFFF';
@@ -112,12 +112,13 @@ export function rowLabel(L, S, now) {
   const e = S.last;
   if (!e || S.over) return null;
   const a = now - e.t;
+  if (honourLabel(L, S, now)) return null;           // one label, never two
   if (e.burst) { // what it paid, over the empty board
     const v = (a - 110) / 180;
     if (v <= 0 || a >= 720) return null;
     return {
       text: `+${(e.points + e.pay).toLocaleString('en-US')}`, x: L.x + COLS / 2 * L.p, y: L.mid,
-      size: L.p * 1.5, room: COLS * L.p - 20, outline: true,
+      size: L.p * Math.min(2.1, 1.42 + 0.08 * e.burst), room: COLS * L.p - 20, outline: true,
       scale: S.still ? 1 : (0.5 + 0.5 * out3(v) + 0.12 * Math.sin(clamp(v) * Math.PI)) * (1 - smooth((a - 600) / 120)),
     };
   }
@@ -131,6 +132,63 @@ export function rowLabel(L, S, now) {
     size: L.p * (e.size >= 5 ? 1.06 : hot ? 0.95 : 0.72), room: e.size * L.p - 14,
     outline: true, // readable over the marbles that fall in
     scale: S.still ? 1 : hot ? 0.6 + 0.4 * clamp(u * 2) + 0.08 * Math.sin(clamp(u * 1.4 - 0.4) * Math.PI) : 0.7 + 0.3 * clamp(u),
+  };
+}
+
+// ── A combo of 25, 50 or 100 ─────────────────────────────────────────────────
+
+const RINGS = { 1: 2, 2: 4, 3: 10 };
+const BITS = { 1: 36, 2: 70, 3: 130 };
+const HOLD = { 1: 750, 2: 950, 3: 1400 };            // how long the number stays
+
+/**
+ * Behind the marbles: rings in every colour run out from the row, and paint (or
+ * small marbles) flies from it. At 100 a second shower comes up from below.
+ */
+function honour(g, L, S, now, ground, light) {
+  const one = S.honour;
+  if (!one || S.still) return;
+  const a = now - one.t;
+  const { W, H, p, mid } = L;
+  const far = corner(L) + p;
+  for (let i = 0; i < RINGS[one.size]; i++) {
+    const u = clamp((a - i * 95) / 720);
+    if (u > 0 && u < 1) g.arc(W / 2, mid, far * out3(u), p * 0.62 * (1 - 0.5 * u), 0, Math.PI, FLAT[(i * 2 + 3) % 5], 1 - smooth((u - 0.7) / 0.3));
+  }
+  const rand = random(one.combo);
+  const n = Math.round(BITS[one.size] * (light ? 0.5 : 1));
+  const bits = Array.from({ length: n }, (_, i) => {
+    const late = one.size === 3 && i % 2;            // the second shower
+    const c = Math.floor(rand() * 5);
+    const angle = rand() * 2 * Math.PI;
+    const [reach, x0, size, wait] = [rand(), rand(), rand(), rand()];
+    const u = clamp((a - 40 - (late ? 500 + 450 * wait : 0)) / (late ? 1150 : 900));
+    if (u <= 0 || u >= 1) return null;
+    const x = late ? W * x0 : W / 2 + Math.cos(angle) * W * (0.3 + 0.5 * reach) * out3(u);
+    const y = late ? H + 20 - H * (0.6 + 0.6 * reach) * 4 * u * (1 - u) * 0.9
+      : mid + Math.sin(angle) * H * (0.25 + 0.4 * reach) * out3(u) + p * 1.6 * u * u;
+    return { x, y, c, r: p * (0.10 + 0.13 * size) * (1 - u ** 4), m: roll(REST, (x - W / 2) / p, (y - mid) / p), seed: i };
+  }).filter(q => q && q.r > 0.6);
+  if (ground === null) {
+    bits.forEach((q) => { g.paint(q.x, q.y, q.r + 2.5, WHITE, q.seed); g.paint(q.x, q.y, q.r, FLAT[q.c], q.seed); });
+  } else {
+    bits.forEach(q => g.shadow(q.x, q.y, q.r));
+    g.marbles(bits, ground);
+  }
+}
+
+/** The number itself, over the board. The next match sends it away, so it never blocks a player. */
+export function honourLabel(L, S, now) {
+  const one = S.honour;
+  if (!one) return null;
+  const a = now - one.t;
+  const end = one.next ? Math.min(HOLD[one.size], Math.max(700, one.next - one.t)) : HOLD[one.size];
+  if (a >= Math.min(end + 200, HONOUR_MS[one.size])) return null;
+  const u = clamp(a / 260);
+  return {
+    text: String(one.combo), x: L.x + COLS / 2 * L.p, y: L.mid, size: L.p * (2.2 + 0.5 * one.size), room: COLS * L.p - 12, outline: true,
+    scale: S.still ? 1 : 0.35 + 0.65 * out3(u) + 0.14 * Math.sin(u * Math.PI) + 0.25 * smooth((a - end) / 200),
+    alpha: 1 - clamp((a - end) / 200),
   };
 }
 
@@ -180,7 +238,8 @@ function paintDrops(g, L, B, a) {
   if (u <= 0 || u >= 1) return;
   const rand = random(77);
   const v = out3(u);
-  for (let i = 0; i < 60; i++) {
+  const n = Math.min(120, 50 + 10 * B.burst);        // more for each burst of the same combo
+  for (let i = 0; i < n; i++) {
     const angle = rand() * 2 * Math.PI;
     const far = (0.45 + 0.75 * rand()) * L.H * 0.62 * v;
     const r = (6 + 16 * rand()) * (1 - u * u * 0.6);
@@ -219,6 +278,7 @@ function spill(g, L, S, now, o) {
   ice(g, L, S, now);
   flood(g, L, S, S.run, now, ground);
   if (S.steps) rowEffect(g, L, S, S.run.at(-1), now);
+  honour(g, L, S, now, null, o.light);
   allThrown(L, S, now, 'drop').forEach((q, i) => { // the rim shows them on the flood, the colour on paper
     g.paint(q.x, q.y, q.r + Math.min(3, q.r * 0.4), WHITE, i);
     g.paint(q.x, q.y, q.r, FLAT[q.c], i);
@@ -358,7 +418,7 @@ function big(g, L, S, now, o) {
   if (!S.still && B && broke >= 0 && broke < 680) {
     const rand = random(31);
     const s = broke / 1000;
-    const bits = Array.from({ length: o.light ? 28 : 56 }, (_, i) => {
+    const bits = Array.from({ length: Math.min(110, 46 + 10 * B.burst) / (o.light ? 2 : 1) }, (_, i) => {
       const angle = (rand() * 2 - 1) * 1.45;
       const speed = 300 + 620 * rand();
       const x0 = cx + (rand() * 2 - 1) * Math.min(W, 480) * 0.42;
@@ -370,6 +430,7 @@ function big(g, L, S, now, o) {
     bits.forEach(q => g.shadow(q.x, q.y, q.r));
     g.marbles(bits, ground);
   }
+  honour(g, L, S, now, ground, o.light);
   const thrownOut = allThrown(L, S, now, 'ball');
   thrownOut.forEach(q => g.shadow(q.x, q.y, q.r));
   g.marbles(thrownOut, ground);

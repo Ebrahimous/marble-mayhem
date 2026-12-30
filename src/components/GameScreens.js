@@ -59,7 +59,7 @@ export const ResetScreen = ({ score, onReset, onStay }) => (
   <Cover colour={0}>
     <Text style={[words.big, { textAlign: 'center' }]} accessibilityRole="header">Reset Relax?</Text>
     <Text style={[words.body, styles.text]}>
-      Your best{score > 0 ? <> of <Text style={{ fontWeight: '700' }}>{number(score)}</Text></> : ''} and your saved game will be deleted. This cannot be undone.
+      Your best{score > 0 ? <> of <Text style={{ fontWeight: '700' }}>{number(score)}</Text></> : ''}, your best combo and your saved game will be deleted. This cannot be undone.
     </Text>
     <View style={styles.buttons}>
       <Button label="Keep them" wide onPress={onStay} />
