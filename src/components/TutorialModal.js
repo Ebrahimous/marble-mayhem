@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COLS, ROWS, MAIN_ROW } from '../constants';
 import { createInitialState, gameReducer } from '../game';
-import { LESSONS, POWER_UPS, lessonMove, lessonState } from '../lessons';
+import { KEYS, LESSONS, MODES, POWER_UPS, POWER_UP_HEADS, TAPPING, lessonMove, lessonState } from '../lessons';
 import { INK, PAPER, TRACK, DISPLAY, mix } from '../look';
 import { useChoices } from '../settings';
 import { useChainPlayback } from '../useChainPlayback';
@@ -22,6 +22,7 @@ import { placeWords } from './words';
 
 const SWIPE_MS = 460;
 const lessMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const hasMouse = () => !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches; // so most likely a keyboard too
 const load = (state, action) => (action.type === 'LOAD' ? action.state : gameReducer(state, action));
 
 function Demo({ width, height, games, bar, choices }) {
@@ -141,7 +142,7 @@ function Demo({ width, height, games, bar, choices }) {
 function PowerUps({ help }) {
   return POWER_UPS.map(([type, text], i) => (
     <React.Fragment key={type}>
-    {type === 'tbomb' && <Text style={[words.strong, { marginTop: 8, fontSize: 19, lineHeight: 24 }]}>Watch out</Text>}
+    {POWER_UP_HEADS[type] && <Text style={[words.strong, { marginTop: 8 }]}>{POWER_UP_HEADS[type]}</Text>}
     <View style={styles.power}>
       <Painting
         width={50} height={50}
@@ -153,11 +154,19 @@ function PowerUps({ help }) {
           if (bomb) shell(g, q);
         }}
       />
-      <Text style={[words.body, { flex: 1, fontSize: 16, lineHeight: 20 }]}>{text}</Text>
+      <Text style={[words.body, styles.small, { flex: 1 }]}>{text}</Text>
     </View>
     </React.Fragment>
   ));
 }
+
+/** How the modes differ, and other ways to move. */
+const Modes = () => [...MODES, TAPPING, ...(hasMouse() ? [KEYS] : [])].map(([name, text]) => (
+  <View key={name} style={{ marginTop: 10 }}>
+    <Text style={words.strong}>{name}</Text>
+    <Text style={[words.body, styles.small]}>{text}</Text>
+  </View>
+));
 
 export default function TutorialModal({ onClose }) {
   const { width: W, height: H } = useWindowDimensions();
@@ -165,9 +174,9 @@ export default function TutorialModal({ onClose }) {
   const choices = useChoices();
   const [step, setStep] = useState(0);
   const lesson = LESSONS[step];
-  const pages = LESSONS.length + 1;
+  const pages = LESSONS.length + 2; // then the power-ups and the modes
   const width = Math.min(W, 480) - 32;
-  const height = Math.max(200, Math.min(560, H - insets.top - insets.bottom - 246));
+  const height = Math.max(200, Math.min(560, H - insets.top - insets.bottom - 269));
 
   return (
     <View style={[StyleSheet.absoluteFill, { backgroundColor: PAPER }]} accessibilityViewIsModal>
@@ -180,13 +189,17 @@ export default function TutorialModal({ onClose }) {
           <View style={{ flex: 1, justifyContent: 'center' }}>
             <Demo key={`${step}${choices.boardLook}`} width={width} height={height - (lesson.bar ? 30 : 0)} games={lesson.games} bar={lesson.bar} choices={choices} />
             <Text style={[words.strong, { marginTop: 12, fontSize: 19, lineHeight: 24 }]}>{lesson.title}</Text>
-            <Text style={[words.body, { minHeight: 69 }]}>{lesson.text}</Text>
+            <Text style={[words.body, { minHeight: 92 }]}>{lesson.text}</Text>
           </View>
         ) : (
-          <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
-            <Text style={[words.strong, { fontSize: 19, lineHeight: 24 }]}>Power-ups</Text>
-            <Text style={[words.body, { marginBottom: 6 }]}>Match one to set it off. Relax has none.</Text>
-            <PowerUps help={choices.strongShapes === 'true'} />
+          <ScrollView key={step} showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center' }}>
+            <Text style={[words.strong, { fontSize: 19, lineHeight: 24 }]}>{step === LESSONS.length ? 'Power-ups' : 'The modes'}</Text>
+            {step === LESSONS.length ? (
+              <>
+                <Text style={words.body}>Clear one to set it off. One can set off another.</Text>
+                <PowerUps help={choices.strongShapes === 'true'} />
+              </>
+            ) : <Modes />}
           </ScrollView>
         )}
         <View style={styles.nav}>
@@ -211,7 +224,8 @@ const styles = StyleSheet.create({
   bar: { width: 142, height: 6, borderRadius: 3, marginTop: 14, marginBottom: 10, alignSelf: 'center', overflow: 'hidden', backgroundColor: TRACK },
   barLeft: { width: 142, height: 6, borderRadius: 3, backgroundColor: INK, transformOrigin: '0% 50%' },
   power: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 },
+  small: { fontSize: 16, lineHeight: 20 },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingTop: 8 },
-  dots: { flexDirection: 'row', gap: 8 },
+  dots: { flexDirection: 'row', gap: 5 },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: mix(PAPER, INK, 0.2) },
 });

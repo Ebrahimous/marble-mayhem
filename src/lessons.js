@@ -4,11 +4,17 @@ import {
   findMatch, slideColumnDownWrap, slideColumnUpWrap, slideMainRowLeft, slideMainRowRight, withFreshIds,
 } from './engine';
 
-/** A board with this match row, and nothing special around it. below: the marble under the middle. */
-function boardWith(row, below) {
-  return Array.from({ length: ROWS }, (_, r) => Array.from({ length: COLS }, (__, c) => ({
-    type: r === MAIN_ROW ? row[c] : r === MAIN_ROW + 1 && c === 2 && below ? below : BALL_TYPES_5[(c * 2 + r) % 5],
+/**
+ * A board with this match row, and nothing special around it. below: the marble under
+ * the middle. sides: the marbles beside the middle, one row above the match row.
+ */
+function boardWith(row, below, sides) {
+  const board = Array.from({ length: ROWS }, (_, r) => Array.from({ length: COLS }, (__, c) => ({
+    type: r === MAIN_ROW ? row[c] : BALL_TYPES_5[(c * 2 + r) % 5],
   })));
+  if (below) board[MAIN_ROW + 1][2].type = below;
+  if (sides) [1, 3].forEach((c) => { board[MAIN_ROW - 1][c].type = sides; });
+  return board;
 }
 
 export const LESSONS = [
@@ -17,16 +23,25 @@ export const LESSONS = [
     games: [{ luck: 'a', board: boardWith(['blue', 'red', 'green', 'red', 'amber'], 'red'), moves: 1, only: 'COL_SLIDE' }],
   },
   {
-    title: 'Slide the middle row', text: 'Left or right. The marble at the end comes in on the other side.',
+    title: 'Slide the middle row', text: 'Left or right. The marble at the end comes in on the other side. Only this row moves sideways.',
     games: [{ luck: 'b', board: boardWith(['green', 'green', 'blue', 'amber', 'green']), moves: 1, only: 'ROW_SLIDE' }],
   },
   {
-    title: 'Keep the combo going', text: 'Match again before the bar runs out. Every match pays more. The 8th bursts the whole board. In Timed it also gives 10 seconds.',
-    bar: true,
-    games: [{ luck: 'combo648', moves: 7 }],
+    title: 'One match can make another', text: 'The marbles above and below close the gap. If they match too, that pays extra and adds to your combo.',
+    games: [{ luck: 'chain0', board: boardWith(['blue', 'red', 'green', 'red', 'amber'], 'red', 'green'), moves: 1, only: 'COL_SLIDE' }],
   },
   {
-    title: 'Match 4 or 5', text: 'Four leave a bomb or lightning. Five leave a colour bomb. Match them to set them off.',
+    title: 'Keep the combo going', text: 'Match again before the bar runs out. Matches earn up to double, and the extra is paid at the end. A swipe without a match is fine, except in Daily.',
+    bar: true,
+    games: [{ luck: 'combo648', moves: 4 }],
+  },
+  {
+    title: 'Burst the board', text: 'Every 8th match of a combo clears the whole board and pays the extra at once. In Timed and Daily it leaves a wild marble. In Timed it also gives 10 seconds.',
+    bar: true,
+    games: [{ luck: 'burst8', combo: 5, moves: 3 }],
+  },
+  {
+    title: 'Match 4 or 5', text: 'In Timed and Daily, four leave a bomb or lightning. Five leave a colour bomb. Clear them to set them off.',
     games: [
       { luck: 'd', board: boardWith(['red', 'red', 'green', 'red', 'amber'], 'red'), moves: 1 },
       { luck: 'e', board: boardWith(['blue', 'blue', 'green', 'blue', 'blue'], 'blue'), moves: 1 },
@@ -34,21 +49,39 @@ export const LESSONS = [
   },
 ];
 
-/** The power-ups, as on the last page. [name of the power-up, words] */
+/** The power-ups, on a page of their own. [name of the power-up, words] */
 export const POWER_UPS = [
   ['bomb', 'Bomb. Clears the marbles around it.'],
   ['lightning', 'Lightning. Clears its whole column.'],
   ['colorbomb', 'Colour bomb. Clears every marble of its colour.'],
-  ['wild', 'Wild. Matches any colour.'],
-  ['freeze', 'Freeze. Stops the clock for 5 seconds.'],
+  ['wild', 'Wild. Matches any colour. A burst leaves one too.'],
+  ['freeze', 'Freeze. Stops the clock and the timed bomb for 5 seconds.'],
   ['multiplier', 'Double. Matches pay twice for 8 seconds.'],
-  ['tbomb', 'Timed bomb, with spikes. Match it before it reaches 0, or lose 10 seconds and the unpaid combo points.'],
+  ['tbomb', 'Timed bomb, with spikes. Clear it before it reaches 0, or lose 10 seconds and the unpaid combo points.'],
 ];
 
-/** The state of a lesson's game: a Daily Challenge that never ends, so its luck is always the same. */
-export function lessonState({ luck, board }, createInitialState) {
+/** Words above some of the power-ups. */
+export const POWER_UP_HEADS = {
+  bomb: 'From a match of 4 or 5', wild: 'By themselves, in Timed', tbomb: 'Watch out, in Timed',
+};
+
+/** The last page: how the modes differ. */
+export const MODES = [
+  ['Timed', 'You start with 1 minute, and bursts give more. A new power-up or timed bomb turns up every 12 seconds. A combo waits 2 seconds for the next match.'],
+  ['Relax', 'No clock and no power-ups. The marbles you clear fill the level bar. A combo waits 4 seconds. Your game is saved.'],
+  ['Daily', '20 moves, and the same marbles for everybody. Every swipe is a move, and one without a match ends the combo. Play again as often as you like: your best of the day counts.'],
+  ['Easy and Hard', 'Easy has five colours, Hard has six. Daily always has five.'],
+];
+export const TAPPING = ['Rather tap?', 'Turn on Tap to move in Settings.'];
+export const KEYS = ['Keyboard', 'Left and right choose a column, up and down move it. Space slides the middle row. P pauses.'];
+
+/**
+ * The state of a lesson's game: a Daily Challenge that never ends, so its luck is
+ * always the same. combo: the matches it already has.
+ */
+export function lessonState({ luck, board, combo = 0 }, createInitialState) {
   const state = createInitialState('daily', 5, { day: `lesson ${luck}`, save: null });
-  return { ...state, movesLeft: 999, boards: board ? [withFreshIds(board)] : state.boards };
+  return { ...state, movesLeft: 999, combos: [combo], boards: board ? [withFreshIds(board)] : state.boards };
 }
 
 const MOVES = [
