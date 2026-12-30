@@ -136,7 +136,7 @@ class GLPainter {
     const { gl } = this;
     checked(gl, id);
     const at = {};
-    ['px', 'dim', 'fade', 'M', 'A', 'B', 'G', 'K', 'cnt', 'beat', 'T', 'D', 'Q', 'CA', 'CB'].forEach((n) => { at[n] = gl.getUniformLocation(id, n); });
+    ['px', 'dim', 'fade', 'M', 'A', 'B', 'G', 'K', 'cnt', 'T', 'D', 'Q', 'CA', 'CB'].forEach((n) => { at[n] = gl.getUniformLocation(id, n); });
     gl.useProgram(id);
     gl.uniform3fv(at.CA, A.flat());
     gl.uniform3fv(at.CB, B.flat());
@@ -279,7 +279,7 @@ class GLPainter {
   }
 
   /**
-   * list: { x, y, r, c, m, u, n (timer), beat, dim, big, alpha (not for power-ups) }.
+   * list: { x, y, r, c, m, u, n (timer), dim, big, alpha (not for power-ups) }.
    * near: cells this far apart light each other, 0 for none. help: Stronger shapes.
    */
   marbles(list, ground, near = 0, help = false) {
@@ -311,7 +311,6 @@ class GLPainter {
         gl.uniform3fv(at.B, (q.big ? BIG_B : strong ? HELP : B)[q.c]);
         if (u) {
           gl.uniform1f(at.cnt, Math.max(1, q.n ?? 8)); // there is no picture for 0
-          gl.uniform1f(at.beat, q.beat || 0);
         }
         gl.uniform1f(at.dim, q.dim || 0);
         gl.uniform1f(at.fade, q.alpha ?? 1);

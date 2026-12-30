@@ -26,6 +26,8 @@ const TURN_MS = 280;                     // a marble turning into a power-up
 export const MARK = { lightning: 1, freeze: 2, bomb: 3, tbomb: 4, multiplier: 5, colorbomb: 6, wild: 7 };
 export const SPLASH_MS = 620;            // the longest effect of a single match
 export const EFFECT_MS = 900;            // the longest effect of a power-up
+export const ALARM_MS = 900;             // a timed bomb arrives: rings close in on it
+export const TICK_MS = 380;              // and it jumps at each second
 const MADE_MS = 200;                     // a marble that becomes a power-up comes back when the points have faded
 
 export class Scene {
@@ -206,12 +208,12 @@ export class Scene {
 
   /** Which marbles are power-ups: { id: { type, timer } }. */
   setPowerUps(powerUps, now) {
-    this.ticking = false;
     this.balls.forEach((b) => {
       const pu = powerUps?.[b.id];
       const u = b.wild ? MARK.wild : MARK[pu?.type] ?? 0;
+      const second = b.n;
       b.n = pu?.timer ?? 0;
-      if (u === MARK.tbomb && b.n > 0 && b.n < 4) this.ticking = true;
+      if (u === MARK.tbomb && b.u === u && b.n < second) { b.tick = now; this.stir(now + TICK_MS); }
       const isNew = b.isNew;
       b.isNew = false;
       if (isNew && u) { b.u = u; return; } // it falls in as one
@@ -220,6 +222,7 @@ export class Scene {
       b.u = u;
       b.turn = now;
       this.stir(b.turn + 350);
+      if (u === MARK.tbomb) { b.alarm = now; this.stir(now + ALARM_MS); }
     });
   }
 
@@ -316,8 +319,8 @@ export class Scene {
   get last() { return this.run.at(-1) ?? this.burst; }
 
   busy(now) {
-    return now < this.until || !!this.drag || (!this.still && !this.stopped && (this.ticking
-      || (this.steps >= BURST_EVERY - 2 && !this.over)));
+    return now < this.until || !!this.drag || (!this.still && !this.stopped
+      && this.steps >= BURST_EVERY - 2 && !this.over);
   }
 
   /** Every marble to draw now, in cells: { x, y, s (size 0 to 1), c, m, u, n, turn }. */
@@ -350,7 +353,7 @@ export class Scene {
       const add = (X, Y) => {
         // Never bigger than the distance to the edge, so nothing sticks out of the board.
         const s = clamp(Math.min(X, COLS - X, Y, ROWS - Y) / RADIUS) * Math.max(b.made != null ? 0 : 0.02, turn);
-        if (s > 0.03) list.push({ id: b.id, x: X + kx, y: Y + ky, s, c: b.c, m, u, n: b.n, halo });
+        if (s > 0.03) list.push({ id: b.id, x: X + kx, y: Y + ky, s, c: b.c, m, u, n: b.n, halo, tick: b.tick, alarm: b.alarm });
       };
       add(x, y);
       // Going round the edge, it leaves on one side and comes in on the other.

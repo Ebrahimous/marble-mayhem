@@ -240,6 +240,17 @@ export function playTbombDefuse() {
   ping(4186, { dur: 0.35, gain: 0.12, delay: 0.30, harmonics: [1, 2] });
 }
 
+/** A timed bomb arrives: a low double knock, unlike the bright notes of the power-ups. */
+export function playAlarm() {
+  [196, 185, 196, 185].forEach((f, i) =>
+    ping(f, { dur: 0.16, gain: 0.3, delay: i * 0.12, harmonics: [1, 2, 3.1] }));
+}
+
+/** It ticks in its last seconds, higher from 3. */
+export function playTick(left) {
+  ping(left < 4 ? 1480 : 990, { dur: 0.06, gain: left < 4 ? 0.22 : 0.14, harmonics: [1, 2.4] });
+}
+
 /** A sharp falling crackle: lightning runs down its column. */
 export function playLightning() {
   [3200, 2300, 2750, 1500, 1900, 800].forEach((f, i) =>

@@ -60,5 +60,9 @@ export function vibrateChain()    { vibe([30, 50, 30]); }
 /** Power-up activated (freeze, bomb, tbomb). */
 export function vibratePowerUp()  { vibe([20, 30, 60]); }
 
+/** A timed bomb arrives, and its last seconds. */
+export function vibrateAlarm() { vibe([70, 60, 70]); }
+export function vibrateTick()  { vibe(18); }
+
 /** Game over — long rumble. */
 export function vibrateGameOver() { vibe(200); }

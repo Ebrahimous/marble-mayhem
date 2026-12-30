@@ -39,7 +39,7 @@ import { rand, withRandom } from './random';
 
 const FREEZE_SECONDS = 5;
 const DOUBLE_SECONDS = 8;
-const TIMED_BOMB_SECONDS = 12;
+export const BOMB_SECONDS = 12;
 export const BOOM_COST = 10; // seconds a timed bomb takes when it goes off
 
 // Bombs, lightning and colour bombs are earned with matches of 4 and 5. These
@@ -536,7 +536,7 @@ function reduce(state, action) {
       if (candidates.length === 0) return state;
       const id = candidates[Math.floor(rand() * candidates.length)];
       // Never two timed bombs at once, nor one that could not go off in time.
-      const type = pickArrival(state.timeLeft > TIMED_BOMB_SECONDS
+      const type = pickArrival(state.timeLeft > BOMB_SECONDS
         && !Object.values(state.powerUps).some(p => p.type === 'tbomb'));
 
       // Never in the match row, where it could finish a match nobody made.
@@ -549,7 +549,7 @@ function reduce(state, action) {
         ...state,
         powerUps: {
           ...state.powerUps,
-          [id]: { type, timer: type === 'tbomb' ? TIMED_BOMB_SECONDS : null },
+          [id]: { type, timer: type === 'tbomb' ? BOMB_SECONDS : null },
         },
       };
     }

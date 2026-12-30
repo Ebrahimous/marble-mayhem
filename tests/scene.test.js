@@ -34,7 +34,7 @@ function assertNoJump(before, after) {
   });
 }
 function assertSettled(scene, board, now) {
-  assert.equal(scene.busy(now) && !scene.ticking && scene.steps < 6, false, 'it should be still');
+  assert.equal(scene.busy(now) && scene.steps < 6, false, 'it should be still');
   const list = scene.marbles(now);
   assert.equal(list.length, 45);
   const ids = new Map(list.map(q => [q.id, q]));

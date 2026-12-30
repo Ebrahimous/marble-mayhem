@@ -14,6 +14,7 @@ import { useChoices } from '../settings';
 import { useChainPlayback } from '../useChainPlayback';
 import { GROUND, drawLook, rowLabel } from '../board/looks';
 import { createPainter } from '../board/painter';
+import { shell } from '../board/effects';
 import { REST } from '../board/roll';
 import { MARK, Scene } from '../board/scene';
 import { Button, IconButton, Painting, words } from './ui';
@@ -139,17 +140,22 @@ function Demo({ width, height, games, bar, choices }) {
 /** One marble of each power-up. */
 function PowerUps({ help }) {
   return POWER_UPS.map(([type, text], i) => (
-    <View key={type} style={styles.power}>
+    <React.Fragment key={type}>
+    {type === 'tbomb' && <Text style={[words.strong, { marginTop: 8, fontSize: 19, lineHeight: 24 }]}>Watch out</Text>}
+    <View style={styles.power}>
       <Painting
         width={50} height={50}
         paint={(g) => {
-          const q = { x: 24, y: 23, r: 20, c: [0, 1, 2, 0, 1, 4, 3][i], u: MARK[type], n: 9, m: REST };
+          const bomb = type === 'tbomb';
+          const q = { x: 24, y: 23, r: bomb ? 18 : 20, c: [0, 1, 2, 0, 1, 4, 3][i], u: MARK[type], n: 9, m: REST };
           g.shadow(q.x, q.y, q.r);
           g.marbles([q], PAPER, 0, help);
+          if (bomb) shell(g, q);
         }}
       />
       <Text style={[words.body, { flex: 1, fontSize: 16, lineHeight: 20 }]}>{text}</Text>
     </View>
+    </React.Fragment>
   ));
 }
 

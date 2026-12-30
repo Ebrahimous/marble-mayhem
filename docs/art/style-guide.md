@@ -207,15 +207,16 @@ A combo of 1 ends with the same movement, without words. After a burst with no n
 | Lightning | Moulded bolt |
 | Freeze | Snowflake |
 | Bomb | Round bomb |
-| Timed bomb | Number; it grows, and a white rim closes in from 3 |
+| Timed bomb | Not a gift, so not like the others: a dark shell with eight spikes around the marble, its number in the middle |
 | x2 | Bold x2 |
 | Colour bomb | Seven dots in its own tone |
 | Wild | White, one dot of each colour |
 
 - **Always upright**, like the shine: the symbols and numbers. The marble under them rolls.
-- **Timed bomb:** starts at 12. The number grows as time runs out, and a white rim closes in from 3.
-- **Pulse:** only the timed bomb. Once a second at 3 and 2, twice at 1. The number grows 5% at most.
-- The number stops while Freeze is on.
+- **Timed bomb:** starts at 12. The colour to match stays in the middle. A thin yellow line on the shell burns down with the time. The shell is ink; from 3 it is red (`WARN`) with a white line.
+- **It arrives:** two red rings with white edges close in on it from 3.6 cells, `Timed bomb!` below the board, a low double knock and a buzz.
+- **Each second:** it jumps 9%, 16% from 3, when a red ring also leaves it. It ticks from 5.
+- While Freeze is on it stands still and its shell is blue (`FROZEN`).
 - Colour bomb shows its own colour, because that is the colour it clears.
 - **Earned:** a match of 4 leaves a bomb or lightning in the row, a match of 5 a colour bomb. That marble pops with the others and comes back as the power-up 200 ms later, as the points fade.
 
@@ -264,7 +265,7 @@ Bombs, lightning and colour bombs do not add to the combo, so they never change 
 
 `+` shows the points really earned. **Shake:** board only, sideways, three swings in 240 ms, dying out. Buttons and touch areas stay still. No shake while a finger is down. If a swipe comes while marbles are still falling, jump to the end state and start the swipe at once.
 
-**Reduced motion:** same step times. Marbles still roll under the finger. No shake and no pulse on the timed bomb. The label appears without growing. The combo: section 6.
+**Reduced motion:** same step times. Marbles still roll under the finger. No shake. The timed bomb does not jump, and one ring around it fades when it arrives. The label appears without growing. The combo: section 6.
 
 ## 9. Settings
 

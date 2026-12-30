@@ -11,7 +11,7 @@ void main(){ e = p * (1.08 + px); gl_Position = vec4(Q.xy + e * Q.zw, 0., 1.); }
 // took Windows browsers 20 seconds to prepare; these take a fraction of a second.
 export const fragment = (u = 0) => `precision highp float;
 const int U=${u};
-varying vec2 e; uniform float px; uniform mat3 M; uniform vec3 A,B,G,CA[6],CB[6]; uniform int K; uniform float cnt,beat,dim,fade; uniform vec3 T[8]; uniform vec4 D[8]; uniform sampler2D S;
+varying vec2 e; uniform float px; uniform mat3 M; uniform vec3 A,B,G,CA[6],CB[6]; uniform int K; uniform float cnt,dim,fade; uniform vec3 T[8]; uniform vec4 D[8]; uniform sampler2D S;
 const vec3 L=vec3(-.4034,-.5002,.7664),INK=vec3(.013,.011,.014);
 float sdBox(vec2 p,vec2 b,float r){p=abs(p)-b+r;return length(max(p,0.))+min(max(p.x,p.y),0.)-r;}
 float field(vec3 q,int k){
@@ -36,14 +36,14 @@ float digit(){return cnt<8.5?cnt-1.:cnt+5.;} // 9 to 12 come after the signs
 vec3 deep(){return K==3?vec3(.36,.085,.0):K==5?vec3(.015,.19,.26):A*.16+vec3(.004);}
 vec3 pale(){return K==3||K==5?deep():mix(B,vec3(1.),.66);}
 vec4 shade(vec2 p){
-  float r=length(p);vec3 N=vec3(p,sqrt(max(1.-r*r,0.))),q=N*M;float w=px*.8/max(N.z,.22),t=2.*px;
+  float r=length(p);vec3 N=vec3(p,sqrt(max(1.-r*r,0.))),q=N*M;float w=px*.8/max(N.z,.22);
   if(U==0){if(r>1.)return vec4(0);return vec4(lit(N,mark(q,w,K,A,B),p,1.,1.),1.);}
   // a power-up: the symbol faces you, like the shine, while the marble rolls under it
-  if(r>1.)return vec4(0);float un=clamp((8.-cnt)/7.,0.,1.);vec3 base=U==7?vec3(.93):mark(q,w,K,A,mix(A,B,.40));float n=U==1?8.:U==2?9.:U==3?10.:U==5?11.:U==6?12.:13.;
-  float s=U==4?mix(.76,.96,un)*(1.+.05*beat):U==5?.88:.76;if(U==4)n=digit();vec2 u=(p-vec2(.03,.09))/s/(1.-.10*(1.-N.z));
+  if(r>1.)return vec4(0);float un=clamp((12.-cnt)/9.,0.,1.);vec3 base=U==7?vec3(.93):mark(q,w,K,A,mix(A,B,U==4?.15:.40));float n=U==1?8.:U==2?9.:U==3?10.:U==5?11.:U==6?12.:13.;
+  float s=U==4?mix(.60,.74,un):U==5?.88:.76;if(U==4)n=digit();vec2 u=(p-(U==4?vec2(0.):vec2(.03,.09)))/s/(1.-.10*(1.-N.z));
   float g=glyph(u,n),h=.045;vec2 gr=vec2(glyph(u+vec2(h,0.),n)-glyph(u-vec2(h,0.),n),glyph(u+vec2(0.,h),n)-glyph(u-vec2(0.,h),n));float m=smoothstep(.42,.58,g);vec3 in_=pale();
   if(U==7){float an=mod(atan(u.y,u.x)/1.0472+6.5,6.);int i=int(an);in_=length(u)<.30?INK*3.:i==0?CA[0]:i==1?CA[1]:i==2?CA[2]:i==3?CA[3]:i==4?CA[4]:CB[5]*.7;}
-  if(U==4&&cnt<3.5){base=mix(base,vec3(1.),(cnt<1.5?.95:.80)*smoothstep(-t,t,r-(cnt<1.5?.84-.05*beat:.90)));if(K!=3&&K!=5)in_=vec3(1.);}
+  if(U==4&&K!=3&&K!=5)in_=vec3(1.);
   vec3 c=lit(N,mix(base,in_,m),p,1.,.7);float bev=dot(gr,vec2(.63,.77))*.6;return vec4(max(c*(1.-max(bev,0.)*.75)+max(-bev,0.)*.30,0.),1.);
 }
 void main(){

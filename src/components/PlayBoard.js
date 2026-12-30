@@ -18,11 +18,13 @@ import { createPainter } from '../board/painter';
 import { Scene } from '../board/scene';
 import { drawLook, rowLabel, costLabel, bigText, GROUND } from '../board/looks';
 import * as sfx from '../sounds';
+import * as haptics from '../haptics';
 import Icon from './Icon';
 import { outline, placeWords, widthOf } from './words';
 
 const TAP_THRESHOLD = 10; // px: a press that moves less is a tap
 const DRAG_START = 6;     // px before a drag picks its direction
+const BOMB_TICKS = 5;     // a timed bomb is heard in its last seconds
 const number = n => n.toLocaleString('en-US');
 const MORE_TIME = `Burst! +${BURST_SECONDS} seconds`;
 const clock = (sec) => { const s = Math.max(0, sec ?? 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
@@ -206,7 +208,6 @@ export default function PlayBoard({
     scene.current.stopped = paused || gameOver;
     const edges = scene.current.show({ board, move, kind, ms: moveMs, event }, now);
     scene.current.setPowerUps(powerUps, now);
-    if (frozen) scene.current.ticking = false;
     scene.current.setFrozen(frozen > 0, now);
     edges.forEach(side => sfx.playSpawn(side));
     kick.current();
@@ -293,6 +294,22 @@ export default function PlayBoard({
     const off = setTimeout(() => setNote(null), 1600);
     return () => clearTimeout(off);
   }, [boom]);
+  const [bombId, bomb] = Object.entries(powerUps ?? {}).find(([, pu]) => pu.type === 'tbomb') ?? [];
+  const warned = useRef(null);               // the last timed bomb that was announced
+  useEffect(() => {
+    if (!bombId || warned.current === bombId) return undefined;
+    warned.current = bombId;
+    sfx.playAlarm();
+    haptics.vibrateAlarm();
+    setNote('Timed bomb!');
+    const off = setTimeout(() => setNote(null), 1600);
+    return () => clearTimeout(off);
+  }, [bombId]);
+  useEffect(() => {
+    if (!bomb || bomb.timer > BOMB_TICKS) return;
+    sfx.playTick(bomb.timer);
+    haptics.vibrateTick();
+  }, [bombId, bomb?.timer]);
   const left = BURST_EVERY - (combo % BURST_EVERY);
   const words = note ?? [
     combo === 0 ? '' : combo === 1 ? 'Combo' : `Combo ${combo}${left < 3 ? `, ${left} to go` : ''}`,

@@ -5,9 +5,10 @@
  * Scene.celebrate. With less motion, things fade where they stand.
  */
 import { ROWS } from '../constants';
-import { FLAT, INK, MAIN, WARN } from '../look';
+import { FLAT, INK, FROZEN, MAIN, PAPER, WARN } from '../look';
+import { BOMB_SECONDS } from '../game';
 import { random, roll, REST, RADIUS } from './roll';
-import { clamp, out3, smooth } from './scene';
+import { ALARM_MS, TICK_MS, clamp, out3, smooth } from './scene';
 
 const WHITE = '#FFFFFF';
 const ICE = '#CDEFF9';
@@ -240,6 +241,55 @@ const OVER = {
     }
   },
 };
+
+// ── The timed bomb ───────────────────────────────────────────────────────────
+
+/** How much bigger a timed bomb is just after each second. */
+export const jump = (q, now, still) => {
+  const a = q.tick == null ? 1 : clamp((now - q.tick) / TICK_MS);
+  return still ? 0 : (q.n < 4 ? 0.16 : 0.09) * (1 - out3(a));
+};
+
+/**
+ * What makes it a danger and not a gift: a dark shell with spikes around the
+ * marble, and the time it has left burning down on the shell. The colour stays
+ * in the middle, because that is what the player must match. Red from 3.
+ */
+export function shell(g, { x, y, r, n }, frozen = false) {
+  const colour = frozen ? FROZEN : n < 4 ? WARN : INK;
+  const spikes = (more, c) => {
+    for (let i = 0; i < 8; i++) {
+      const dx = Math.cos((i + 0.5) * Math.PI / 4) * r;
+      const dy = Math.sin((i + 0.5) * Math.PI / 4) * r;
+      [[1.02, 0.34], [1.13, 0.2], [1.24, 0.08]]     // each part thinner: a sharp point
+        .forEach(([to, width]) => g.line(x + dx * 0.95, y + dy * 0.95, x + dx * to, y + dy * to, r * (width + more), c));
+    }
+  };
+  spikes(0.14, PAPER);                              // a pale edge, to stand out from dark marbles
+  g.arc(x, y, r * 0.9, r * 0.42, 0, Math.PI, PAPER);
+  spikes(0, colour);
+  g.arc(x, y, r * 0.89, r * 0.29, 0, Math.PI, colour);
+  const left = clamp(n / BOMB_SECONDS) * Math.PI;   // it burns down from the top
+  g.arc(x, y, r * 0.89, r * 0.07, -Math.PI / 2 - left + Math.PI * 2, left, frozen || n < 4 ? WHITE : FLAT[3]);
+}
+
+/** Rings that close in on a timed bomb when it arrives, and one that leaves it at each of its last seconds. */
+export function alarm(g, L, q, now, still) {
+  const ring = (r, width, alpha) => {
+    g.arc(q.x, q.y, r, width + 5, 0, Math.PI, WHITE, alpha);
+    g.arc(q.x, q.y, r, width, 0, Math.PI, WARN, alpha);
+  };
+  const a = q.alarm == null ? ALARM_MS : now - q.alarm;
+  if (a < ALARM_MS && still) ring(L.p * 0.85, 6, fade(a, ALARM_MS - 200, ALARM_MS));
+  else {
+    [0, 220].forEach((wait) => {
+      const u = (a - wait) / 560;
+      if (u > 0 && u < 1) ring(L.p * (0.62 + 3 * (1 - out3(u))), 7, clamp(u * 6) * fade(u, 0.85, 1));
+    });
+  }
+  const v = q.tick == null || q.n > 3 ? 1 : (now - q.tick) / TICK_MS;
+  if (!still && v < 1) ring(L.p * (0.6 + 0.5 * out3(v)), 5 * (1 - v), 1 - v);
+}
 
 const each = (table, g, L, S, now) => S.effects.forEach((e) => {
   const a = now - e.t;

@@ -8,8 +8,8 @@ import { BURST_EVERY } from '../combo';
 import { COLS } from '../constants';
 import { FLAT, INK, PAPER, BLUSH, STRIP, WARN, FROZEN, mix } from '../look';
 import { mul, rotX, rotZ, roll, random, REST, RADIUS } from './roll';
-import { clamp, out3, smooth, POP_MS } from './scene';
-import { cold, ice, icyClock, under, over, flyingDouble } from './effects';
+import { clamp, out3, smooth, MARK, POP_MS } from './scene';
+import { alarm, cold, ice, icyClock, jump, shell, under, over, flyingDouble } from './effects';
 
 const WHITE = '#FFFFFF';
 
@@ -20,15 +20,15 @@ const breathe = (S, now) => (!S.still && !S.over && S.steps >= BURST_EVERY - 2 ?
 
 // ── The marbles on the board ─────────────────────────────────────────────────
 
-const beat = (n, now, still) => (still || n > 3 || n < 1 ? 0 : 0.5 - 0.5 * Math.cos(now / (n > 1 ? 1000 : 500) * 2 * Math.PI));
-
 function board(g, L, S, now, ground, o, shrink) {
   const shake = S.shaking(now);
   const at = q => ({ x: L.x + q.x * L.p + shake, y: L.y + q.y * L.p });
   const list = S.marbles(now).map(q => ({
     ...at(q), r: L.p * RADIUS * q.s, c: q.c, m: q.m, u: q.u, n: q.n,
-    beat: q.u === 4 ? beat(q.n, now, S.still) : 0, halo: q.halo,
+    halo: q.halo, tick: q.tick, alarm: q.alarm,
   }));
+  const bombs = list.filter(q => q.u === MARK.tbomb);
+  bombs.forEach((q) => { q.r *= 1 + jump(q, now, S.still); });
   list.forEach((q) => {
     if (q.halo != null) g.arc(q.x, q.y, L.p * (0.5 + 0.25 * out3(q.halo)), 3, 0, Math.PI, INK, 1 - q.halo);
   });
@@ -42,6 +42,7 @@ function board(g, L, S, now, ground, o, shrink) {
   });
   list.forEach(q => g.shadow(q.x, q.y, q.r));
   g.marbles(list, ground, L.p, o.help);
+  bombs.forEach((q) => { shell(g, q, S.frozen); alarm(g, L, q, now, S.still); });
 }
 
 // ── One match ────────────────────────────────────────────────────────────────

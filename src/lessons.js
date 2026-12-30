@@ -42,7 +42,7 @@ export const POWER_UPS = [
   ['wild', 'Wild. Matches any colour.'],
   ['freeze', 'Freeze. Stops the clock for 5 seconds.'],
   ['multiplier', 'Double. Matches pay twice for 8 seconds.'],
-  ['tbomb', 'Timed bomb. Match it before it reaches 0, or lose 10 seconds and the unpaid combo points.'],
+  ['tbomb', 'Timed bomb, with spikes. Match it before it reaches 0, or lose 10 seconds and the unpaid combo points.'],
 ];
 
 /** The state of a lesson's game: a Daily Challenge that never ends, so its luck is always the same. */
