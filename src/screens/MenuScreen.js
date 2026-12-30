@@ -38,13 +38,13 @@ function layout(W, H, insets) {
   const big = W >= 390 && h >= 708;
   const line = h < 610;
   const w = Math.min(W / k, line ? 440 : big ? 400 : 360);
-  const from = line ? 74 : big ? 144 : 122;
+  const from = line ? 64 : big ? 134 : 112;
   const to = h - 116;                          // a little above the switch
   const pitch = Math.min(big ? 172 : 148, (to - from) / 3);
   const r = pitch * 0.33;
   const first = from + (to - from - 3 * pitch) / 2 + pitch / 2;
   const left = (big ? 40 : 30) + r;            // the marbles of Timed and Daily
-  const right = Math.max(w - r - (big ? 38 : 28), 22 + (big ? 214 : 197) + 8 + r); // clear of the two Relax buttons
+  const right = w - r - (big ? 38 : 28);
   const size = Math.min(line ? 46 : big ? 78 : 68, (w - 40) / WIDTH * 1000);
   const title = { x: 22, y: line ? 41 : big ? 80 : 66, size };
   return {
@@ -234,7 +234,6 @@ export default function MenuScreen({ navigation }) {
   ), [L, W, H]);
   const [best, setBest] = useState({}); // for each mode
   const [ballCount, setBallCount] = useState(5);
-  const [saved, setSaved] = useState(null);   // the RELAX game to go on with
   const [daily, setDaily] = useState(null);   // today's Daily Challenge, once started
   const [showHelp, setHelp] = useState(false);
   const [chosen, setChosen] = useState(null); // the mode whose paint is running over the screen
@@ -250,8 +249,6 @@ export default function MenuScreen({ navigation }) {
     let open = true;
     Promise.all(SOLO_MODES.map(mode => AsyncStorage.getItem(`highScore_${mode}_${ballCount}`)))
       .then(all => open && setBest(Object.fromEntries(all.map((v, i) => [SOLO_MODES[i], parseInt(v, 10) || 0])))).catch(() => {});
-    AsyncStorage.getItem(`savedRelaxGame_${ballCount}`)
-      .then(v => open && setSaved(v ? JSON.parse(v) : null)).catch(() => open && setSaved(null));
     AsyncStorage.getItem(DAILY_KEY).then(v => open && setDaily(readDaily(v, dayOf()))).catch(() => {});
     return () => { open = false; };
   }, [ballCount]);
@@ -276,10 +273,11 @@ export default function MenuScreen({ navigation }) {
       if (cover.current) cover.current.width = 0;
     });
   };
-  const resume = () => play('relax', { resumeData: saved });
-  const newRelax = () => {
-    AsyncStorage.removeItem(`savedRelaxGame_${ballCount}`).catch(() => {});
-    play('relax');
+  /** Goes on with the saved game, if there is one. Settings can start it over. */
+  const playRelax = async () => {
+    let save = null;
+    try { save = JSON.parse(await AsyncStorage.getItem(`savedRelaxGame_${ballCount}`)); } catch { /* a new game */ }
+    play('relax', { resumeData: save });
   };
   const playDaily = async () => {
     const day = dayOf();
@@ -296,17 +294,19 @@ export default function MenuScreen({ navigation }) {
     return { top: q.mid - L.row / 2, height: L.row, left: left ? 22 : L.words, right: left ? L.w * 0.3 : 0, ...hide(i) };
   };
   /** The whole puddle is the button. */
-  const Mode = (i, title, text, onPress) => (
+  const Mode = (i, title, text, score, onPress) => (
     <TouchableOpacity
-      style={[styles.row, { ...row(i), left: 8, paddingLeft: row(i).left - 8 }]} onPress={click(() => enter(i, onPress))}
-      accessibilityRole="button" accessibilityLabel={`${title}. ${text}`}
+      style={[styles.row, { ...row(i), left: 8, right: 0, paddingLeft: row(i).left - 8 }]} onPress={click(() => enter(i, onPress))}
+      accessibilityRole="button" accessibilityLabel={[title, text, score && `${score[0]} ${number(score[1])}`].filter(Boolean).join('. ')}
     >
       <Text style={name}>{title}</Text>
       <Text style={note}>{text}</Text>
+      {score && <Text style={[styles.score, { marginTop: L.big ? 8 : 4 }]}>{score[0]} <Text style={styles.points}>{number(score[1])}</Text></Text>}
     </TouchableOpacity>
   );
-  const dailyWords = !daily ? `${DAILY_MOVES} moves, new every day`
-    : daily.movesLeft ? `${daily.movesLeft} ${daily.movesLeft === 1 ? 'move' : 'moves'} left` : `Today: ${number(daily.best?.score ?? daily.score)}`;
+  const dailyWords = daily?.movesLeft ? `${daily.movesLeft} ${daily.movesLeft === 1 ? 'move' : 'moves'} left` : `${DAILY_MOVES} moves, new every day`;
+  const today = daily?.best ?? (daily?.movesLeft === 0 ? daily : null); // the best finished game of the day
+  const bestOf = mode => (best[mode] > 0 ? ['Best', best[mode]] : null);
 
   return (
     <View style={{ flex: 1, backgroundColor: PAPER, overflow: 'hidden' }}>
@@ -321,29 +321,9 @@ export default function MenuScreen({ navigation }) {
           style={{ position: 'absolute', left: 22, top: 0, width: WIDTH * L.title.size / 1000, height: L.title.y }}
           onPress={() => { if (!busy.current) playOpening(stage.current, parts.current); }}
         />
-        {best.mayhem > 0 && (
-          <Text style={[styles.best, hide(), { top: L.line ? 45 : L.big ? 86 : 70 }]}>Timed best <Text style={{ fontWeight: '700' }}>{number(best.mayhem)}</Text></Text>
-        )}
-
-        {Mode(0, 'Timed', '1 minute, power-ups', () => play('mayhem'))}
-
-        <TouchableOpacity
-          style={[styles.row, { ...row(1), left: 0, right: 0 }]} activeOpacity={1} tabIndex={-1} aria-hidden
-          onPress={click(() => enter(1, saved ? resume : newRelax))}
-        />
-        <View style={[styles.row, row(1)]} pointerEvents="box-none">
-          <Text style={name}>Relax</Text>
-          <Text style={note}>No timer{best.relax > 0 ? `, best ${number(best.relax)}` : ''}</Text>
-          <View style={[styles.pair, { marginTop: L.big ? 12 : 8 }]}>
-            {saved && <Button label="Resume" tight={!L.big} onPress={() => enter(1, resume)} accessibilityLabel="Resume Relax" />}
-            <Button
-              label={saved ? 'New game' : 'Play'} outline={!!saved} tight={!L.big && !!saved} onPress={() => enter(1, newRelax)}
-              accessibilityLabel={saved ? 'New Relax game' : 'Play Relax'}
-            />
-          </View>
-        </View>
-
-        {Mode(2, 'Daily', dailyWords, playDaily)}
+        {Mode(0, 'Timed', '1 minute, power-ups', bestOf('mayhem'), () => play('mayhem'))}
+        {Mode(1, 'Relax', 'No timer', bestOf('relax'), playRelax)}
+        {Mode(2, 'Daily', dailyWords, today && ['Today', today.score], playDaily)}
 
         <Segments
           label="Difficulty" plain options={[[5, 'Easy'], [6, 'Hard']]} value={ballCount} style={[styles.difficulty, hide()]}
@@ -375,7 +355,8 @@ export default function MenuScreen({ navigation }) {
 }
 
 const styles = StyleSheet.create({
-  best: { position: 'absolute', left: 24, fontFamily: BODY, fontSize: 17, lineHeight: 22, color: INK },
+  score: { fontFamily: BODY, fontSize: 17, lineHeight: 24, color: INK },
+  points: { fontFamily: DISPLAY, fontSize: 20 },
   row: { position: 'absolute', justifyContent: 'center', alignItems: 'flex-start' },
   name: { fontFamily: DISPLAY, fontSize: 35, lineHeight: 37, color: INK },
   note: { fontFamily: BODY, fontSize: 17, lineHeight: 21, marginTop: 5, color: INK },
