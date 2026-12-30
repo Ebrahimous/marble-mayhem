@@ -42,6 +42,7 @@ test('the numbers in the words are those of the rules', () => {
   says('Timed', `waits ${comboWindow('mayhem') / 1000} seconds`);
   says('Relax', `waits ${comboWindow('relax') / 1000} seconds`);
   says('Relax', `From level ${game.SIXTH_COLOUR_LEVEL} `);
+  says('Relax', `from level ${require(path.join(__dirname, '../src/boards.js')).MIN_LEVEL} `);
   says('Daily', `${DAILY_MOVES} moves`);
   says('tbomb', `lose ${game.BOOM_COST} seconds`);
   const start = game.createInitialState('mayhem');

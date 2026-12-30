@@ -13,7 +13,7 @@ A modern remake inspired by the Windows 98 game *Lose Your Marbles*, built with 
 | Mode | What it is |
 |---|---|
 | Time Blast | 60 seconds, with power-ups and an online leaderboard |
-| Relax | No timer; your game is saved so you can come back to it |
+| Relax | No timer; your game is saved so you can come back to it, and your level goes on a leaderboard |
 
 Marbles come in 5 colours. In Relax a sixth joins at level 10.
 

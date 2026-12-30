@@ -35,10 +35,10 @@ import { useChainPlayback } from '../useChainPlayback';
 import BallView from '../components/BallView';
 import PlayBoard from '../components/PlayBoard';
 import TutorialModal from '../components/TutorialModal';
-import { GameOverScreen, LeaveScreen, PauseScreen } from '../components/GameScreens';
+import { GameOverScreen, LeaveScreen, NameScreen, PauseScreen } from '../components/GameScreens';
 import * as sfx from '../sounds';
 import * as haptics from '../haptics';
-import { scoreQualifies, saveScore, seasonBest } from '../firebase';
+import { useLeaderboard } from '../useLeaderboard';
 
 // ── Ball fall/clear animation ─────────────────────────────────────────────────
 
@@ -1245,6 +1245,15 @@ export default function GameScreen({ navigation, route }) {
   showLeaveConfirmRef.current = showLeaveConfirm;
   const pausedBeforeConfirmRef = useRef(false);
 
+  // ── Leaderboard ───────────────────────────────────────────────────────────────
+  const leaderboard = useLeaderboard(state);
+  const leaderboardRef = useRef(leaderboard);
+  leaderboardRef.current = leaderboard;
+  const [naming, setNaming] = useState(false); // leaving Relax, with a name to give
+  const nameForm = leaderboard.asking && {
+    value: leaderboard.name, onChange: leaderboard.setName, onSave: leaderboard.save, onSkip: leaderboard.skip, error: leaderboard.error,
+  };
+
   useEffect(() => {
     if (Platform.OS !== 'web' || typeof window === 'undefined') return;
 
@@ -1270,6 +1279,7 @@ export default function GameScreen({ navigation, route }) {
 
   const handleConfirmLeave = useCallback(() => {
     setShowLeaveConfirm(false);
+    const asks = mode === 'relax' && !stateRef.current.gameOver && !!leaderboardRef.current.asking;
     // Persist RELAX state so the player can resume from the menu
     if (mode === 'relax' && !stateRef.current.gameOver) {
       const s = stateRef.current;
@@ -1283,7 +1293,8 @@ export default function GameScreen({ navigation, route }) {
       };
       AsyncStorage.setItem('savedRelaxGame_5', JSON.stringify(saveData)).catch(() => {});
     }
-    navigation.navigate('Menu');
+    if (asks) setNaming(true); // a new level for the leaderboard: first the name
+    else navigation.navigate('Menu');
   }, [navigation, mode]);
 
   const requestLeave = useCallback(() => {
@@ -1347,29 +1358,9 @@ export default function GameScreen({ navigation, route }) {
   // display in the game-over overlay.
   const [bestScore, setBestScore] = useState(0);
 
-  // Leaderboard name-entry state (shown in game-over overlay when score qualifies)
-  const [showNameEntry, setShowNameEntry] = useState(false);
   const [isNewBest, setIsNewBest] = useState(false);
-  const [lbName, setLbName] = useState('');
-  const [lbSaved, setLbSaved] = useState(false);
-  const [lbSaveError, setLbSaveError] = useState(null);
 
-  // Pre-fill player name from last saved entry
-  useEffect(() => {
-    AsyncStorage.getItem('lbPlayerName').then(v => { if (v) setLbName(v); });
-  }, []);
-
-  // Reset name-entry state when a new game starts
-  useEffect(() => {
-    if (!state.gameOver) {
-      setShowNameEntry(false);
-      setLbSaved(false);
-      setLbSaveError(null);
-      setIsNewBest(false);
-      // Re-load saved name instead of blanking it, so it's pre-filled each game
-      AsyncStorage.getItem('lbPlayerName').then(v => setLbName(v || ''));
-    }
-  }, [state.gameOver]);
+  useEffect(() => { if (!state.gameOver) setIsNewBest(false); }, [state.gameOver]);
 
   // Load this mode's current best once on mount.
   useEffect(() => {
@@ -1435,6 +1426,7 @@ export default function GameScreen({ navigation, route }) {
 
     const onKey = (e) => {
       const s = stateRef.current;
+      if (e.target?.tagName === 'INPUT') return; // typing a name
       if (s.gameOver || showTutorialRef.current || showLeaveConfirmRef.current) return;
 
       if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
@@ -1527,31 +1519,6 @@ export default function GameScreen({ navigation, route }) {
     dispatch({ type: 'RESET', day: dayOf() });
   }, [mode]);
 
-  // ── Leaderboard save ─────────────────────────────────────────────────────────
-  // A slow answer about an earlier game must not change this one.
-  const gameNo = useRef(0);
-  const saving = useRef(-1);
-  const saveToLeaderboard = useCallback(async () => {
-    const no = gameNo.current;
-    if (saving.current === no) return; // a second tap
-    saving.current = no;
-    const score = stateRef.current.scores[0];
-    const name  = lbName.trim() || 'Player';
-    setLbSaveError(null);
-    try {
-      await AsyncStorage.setItem('lbPlayerName', name); // always persist name
-      const qualifies = await scoreQualifies(`${mode}-5`, score).catch(() => true);
-      if (qualifies) await saveScore(`${mode}-5`, name, score);
-      if (gameNo.current !== no) return;
-      setShowNameEntry(false);
-      if (qualifies) setLbSaved(true);
-    } catch (e) {
-      if (gameNo.current === no) setLbSaveError(`Could not save: ${e?.code ?? e?.message ?? 'unknown error'}`);
-    } finally {
-      if (saving.current === no) saving.current = -1;
-    }
-  }, [lbName, mode]);
-
   // ── Sound effects: matches, chains, penalties, game over ─────────────────────
   useEffect(() => {
     if (!state.lastMatch || usesRelaxMechanics(mode)) return;
@@ -1589,22 +1556,6 @@ export default function GameScreen({ navigation, route }) {
     sfx.playBomb();
     haptics.vibrateGameOver();
   }, [state.boom]);
-
-  // Ask for a name after the best score of this season, if it belongs on the
-  // leaderboard. The high score of the menu may come from older rules.
-  useEffect(() => {
-    if (!state.gameOver || mode !== 'mayhem' || state.scores[0] <= 0) return undefined;
-    const no = gameNo.current;
-    const score = state.scores[0];
-    const board = `${mode}-5`;
-    const ask = () => { if (gameNo.current === no) setShowNameEntry(true); };
-    AsyncStorage.getItem(seasonBest(board)).then((v) => {
-      if (score <= (parseInt(v, 10) || 0)) return;
-      AsyncStorage.setItem(seasonBest(board), String(score)).catch(() => {});
-      scoreQualifies(board, score).then(yes => yes && ask()).catch(ask);
-    }).catch(() => {});
-    return () => { gameNo.current++; };
-  }, [state.gameOver]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const opened = useRef(state.gameOver); // a finished Daily Challenge, looked at again
   useEffect(() => {
@@ -1908,6 +1859,17 @@ export default function GameScreen({ navigation, route }) {
         <LeaveScreen saved={mode === 'relax' || (mode === 'daily' && state.day === dayOf())} onLeave={handleConfirmLeave} onStay={handleCancelLeave} />
       )}
 
+      {naming && nameForm && (
+        <NameScreen
+          level={leaderboard.asking.value}
+          name={{
+            ...nameForm,
+            onSave: async () => { if (await leaderboard.save()) navigation.navigate('Menu'); },
+            onSkip: () => { leaderboard.skip(); navigation.navigate('Menu'); },
+          }}
+        />
+      )}
+
       {shownGameOver && (
         <GameOverScreen
           title={isSolo ? { relax: 'Session ended', daily: 'Daily done', 'solo-normal': 'Stuck' }[mode] ?? "Time's up"
@@ -1918,8 +1880,8 @@ export default function GameScreen({ navigation, route }) {
           note={mode === 'relax' && zenLevel > 1 ? `Level ${zenLevel} reached` : null}
           colour={chain.event?.matches.at(-1)?.type}
           daily={mode === 'daily' ? state : null}
-          name={isSolo && showNameEntry && !lbSaved ? { value: lbName, onChange: setLbName, onSave: saveToLeaderboard, error: lbSaveError, onSkip: () => setShowNameEntry(false) } : null}
-          saved={lbSaved}
+          name={nameForm}
+          saved={leaderboard.saved && (mode === 'relax' ? 'level' : 'score')}
           onAgain={() => dispatch({ type: 'RESET', day: dayOf() })}
           onMenu={() => navigation.navigate('Menu')}
         />

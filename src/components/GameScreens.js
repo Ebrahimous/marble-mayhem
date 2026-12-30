@@ -102,6 +102,30 @@ async function share(text) {
   return done ? 'Copied. Paste it anywhere.' : 'This browser does not allow copying.';
 }
 
+const NameForm = ({ value, onChange, onSave, onSkip, error, what = 'score' }) => (
+  <View style={styles.name}>
+    <Text style={words.strong}>Your name for the leaderboard</Text>
+    <TextInput
+      style={styles.input} value={value} onChangeText={onChange} placeholder="Name" placeholderTextColor={NOTE}
+      accessibilityLabel="Your name for the leaderboard" maxLength={20} returnKeyType="done" onSubmitEditing={onSave} autoFocus
+    />
+    {error && <Text style={[words.body, { color: WARN, textAlign: 'center' }]}>{error}</Text>}
+    <Button label={`Save ${what}`} wide onPress={onSave} />
+    <TouchableOpacity style={styles.skip} onPress={click(onSkip)} accessibilityRole="button">
+      <Text style={words.strong}>Skip</Text>
+    </TouchableOpacity>
+  </View>
+);
+
+/** On the way out of RELAX, after a level that belongs on the leaderboard. */
+export const NameScreen = ({ level, name }) => (
+  <Cover colour={2}>
+    <Text style={words.big} accessibilityRole="header">Level {level}</Text>
+    <Text style={[words.body, styles.text]}>That is a place on the leaderboard. Your next levels will be added by themselves.</Text>
+    <NameForm {...name} what="level" />
+  </Cover>
+);
+
 export function GameOverScreen({ title, scores, best, isNewBest, note, colour, daily, name, saved, onAgain, onMenu }) {
   const [told, setTold] = useState('');
   const again = daily?.attempt > 1; // then `best` is the best of the day
@@ -121,21 +145,8 @@ export function GameOverScreen({ title, scores, best, isNewBest, note, colour, d
         </View>
       )}
 
-      {name && (
-        <View style={styles.name}>
-          <Text style={words.strong}>Your name for the leaderboard</Text>
-          <TextInput
-            style={styles.input} value={name.value} onChangeText={name.onChange} placeholder="Name" placeholderTextColor={NOTE}
-            accessibilityLabel="Your name for the leaderboard" maxLength={20} returnKeyType="done" onSubmitEditing={name.onSave} autoFocus
-          />
-          {name.error && <Text style={[words.body, { color: WARN, textAlign: 'center' }]}>{name.error}</Text>}
-          <Button label="Save score" wide onPress={name.onSave} />
-          <TouchableOpacity style={styles.skip} onPress={click(name.onSkip)} accessibilityRole="button">
-            <Text style={words.strong}>Skip</Text>
-          </TouchableOpacity>
-        </View>
-      )}
-      {saved && <Text style={[words.strong, { marginTop: 14 }]}>Your score is on the leaderboard.</Text>}
+      {name && <NameForm {...name} what={daily || !note ? 'score' : 'level'} />}
+      {saved && <Text style={[words.strong, { marginTop: 14 }]}>Your {saved} is on the leaderboard.</Text>}
 
       {!name && (
         <View style={styles.buttons}>

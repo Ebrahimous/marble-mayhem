@@ -1,0 +1,32 @@
+// The rules of the leaderboards. This file changes nothing by itself: paste it into
+// the Firebase console (Firestore Database, Rules, Publish).
+// Names and limits belong to src/boards.js. An entry can be added but never changed.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function known(board) {
+      return board.matches('leaderboard_(mayhem-5|relax-level|daily-[0-9]{4}-[0-9]{2}-[0-9]{2})_s[0-9]+');
+    }
+    // Well above what a real game can reach: Timed and Daily in points, Relax in levels.
+    function possible(board, score) {
+      return score is int && score >= 1 && (
+        (board.matches('leaderboard_mayhem-5_.*') && score <= 50000)
+        || (board.matches('leaderboard_daily-.*') && score <= 10000)
+        || (board.matches('leaderboard_relax-level_.*') && score >= 5 && score <= 30));
+    }
+    match /{board}/{entry} {
+      allow read: if known(board);
+      allow create: if known(board)
+        && request.resource.data.keys().hasOnly(['name', 'score', 'date', 'createdAt'])
+        && request.resource.data.keys().hasAll(['name', 'score', 'date', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 1
+        && request.resource.data.name.size() <= 20
+        && possible(board, request.resource.data.score)
+        && request.resource.data.date is string
+        && request.resource.data.date.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

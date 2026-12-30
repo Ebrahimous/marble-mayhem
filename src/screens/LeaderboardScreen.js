@@ -1,13 +1,15 @@
-/** LeaderboardScreen.js: the ten best TIME BLAST scores. */
+/** LeaderboardScreen.js: the ten best of Timed, of today's Daily and of the levels of Relax. */
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { fetchLeaderboard } from '../firebase';
+import { MIN_LEVEL, boardOf } from '../boards';
+import { dateWords, dayOf } from '../daily';
 import { INK, FLAT, PAPER, DISPLAY, mix } from '../look';
 import { pose, random } from '../board/roll';
-import { Button, Page, Painting, words } from '../components/ui';
+import { Button, Page, Painting, Segments, words } from '../components/ui';
 
 const PLACE = [3, 5, 0]; // the marbles of the top three: amber, ice and red
 const paintPlace = i => (g) => {
@@ -19,23 +21,30 @@ const paintPlace = i => (g) => {
 export default function LeaderboardScreen({ navigation }) {
   const { width } = useWindowDimensions();
   const [me, setMe] = useState('');
-  const [list, setList] = useState(null); // the scores, 'failed' or nothing yet
+  const [mode, setMode] = useState('mayhem');
+  const [lists, setLists] = useState({}); // for each board: the entries, 'failed' or nothing yet
   const [again, setAgain] = useState(0);
 
   useEffect(() => {
     AsyncStorage.getItem('lbPlayerName').then(v => setMe((v ?? '').trim().toLowerCase())).catch(() => {});
   }, []);
+  const day = dayOf();
+  const board = boardOf(mode, day);
   useFocusEffect(useCallback(() => {
     let open = true;
-    const put = board => open && setList(board);
-    fetchLeaderboard('mayhem-5').then(put).catch(() => put('failed'));
+    const put = got => open && setLists(all => ({ ...all, [board]: got }));
+    fetchLeaderboard(board).then(put).catch(() => put('failed'));
     return () => { open = false; };
-  }, [again]));
+  }, [board, again]));
+  const list = lists[board];
 
-  const retry = () => { setList(null); setAgain(n => n + 1); };
+  const retry = () => { setLists(all => ({ ...all, [board]: undefined })); setAgain(n => n + 1); };
   return (
     <Page title="Leaderboard" onBack={() => navigation.goBack()}>
-      <Text style={[words.body, { marginLeft: 8, marginBottom: 14 }]}>Timed, the ten best</Text>
+      <Segments label="Mode" options={[['mayhem', 'Timed'], ['daily', 'Daily'], ['relax', 'Relax']]} value={mode} onPick={setMode} style={{ marginTop: 10 }} />
+      <Text style={[words.body, { marginLeft: 8, marginVertical: 12 }]}>
+        {{ mayhem: 'The ten best scores', daily: `Today, ${dateWords(day)}`, relax: 'The ten highest levels' }[mode]}
+      </Text>
       {!list && <Text style={[words.body, styles.middle]}>Loading scores…</Text>}
       {list === 'failed' && (
         <View style={styles.middle}>
@@ -43,7 +52,7 @@ export default function LeaderboardScreen({ navigation }) {
           <Button label="Try again" onPress={retry} />
         </View>
       )}
-      {list?.length === 0 && <Text style={[words.body, styles.middle]}>No scores yet. Yours can be the first.</Text>}
+      {list?.length === 0 && <Text style={[words.body, styles.middle]}>{mode === 'relax' ? `No levels yet. Reach level ${MIN_LEVEL} to be the first.` : `No scores ${mode === 'daily' ? 'today' : 'yet'}. Yours can be the first.`}</Text>}
       {Array.isArray(list) && list.map((entry, i) => {
         const mine = !!me && entry.name.trim().toLowerCase() === me;
         return (
@@ -53,8 +62,8 @@ export default function LeaderboardScreen({ navigation }) {
               <Text style={[styles.number, i < 3 && styles.onMarble, i === 2 && { color: '#FFFFFF' }]}>{i + 1}</Text>
             </View>
             <Text style={[words.body, { flex: 1 }]} numberOfLines={1}>{entry.name}</Text>
-            {width >= 380 && <Text style={words.note}>{entry.date ?? ''}</Text>}
-            <Text style={styles.score}>{Number(entry.score).toLocaleString('en-US')}</Text>
+            {width >= 380 && mode !== 'daily' && <Text style={words.note}>{entry.date ?? ''}</Text>}
+            <Text style={styles.score}>{mode === 'relax' ? `Level ${entry.score}` : Number(entry.score).toLocaleString('en-US')}</Text>
           </View>
         );
       })}
