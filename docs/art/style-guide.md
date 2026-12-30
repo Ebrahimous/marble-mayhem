@@ -283,7 +283,7 @@ Full screen on paper, Back at the top left. 16 px side margins, 14 px between gr
 |---|---|---|---|
 | Board look | "Spill", "The big one" | 2 cards, preview 96 high, name bar 34 high, 10 px gap | `boardLook`: `spill`, `big` |
 | Stronger shapes | "Makes the shape in each colour easier to see. Helps with colour blindness." | Switch 52 x 32, with the six marbles at 28 px showing the result | `strongShapes`: `true`, `false` |
-| Sound, Vibration, Tap to move | As on the page | Switch | keep today's keys |
+| Sound, Vibration | As on the page | Switch | keep today's keys |
 
 - Card: 16 px corners, 1.5 px grey edge. Chosen: 3 px ink edge, ink name bar, white name and a tick, so it does not depend on colour.
 - Previews are drawn once by the marble code, not images. Rows are at least 56 high, and the whole row is the button.

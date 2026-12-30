@@ -25,7 +25,6 @@ import {
   settleBoard,
   resolveMatchesRelax,
   addPenaltyBall,
-  spawnBallWave,
   addRandomBalls,
   setBallTypes,
   getAIMove,
@@ -371,7 +370,6 @@ function applySlide(state, playerIdx, slidedBoard) {
 
 export function gameReducer(state, action) {
   if (state.mode !== 'daily') return reduce(state, action);
-  if (action.type === 'SPAWN_WAVE') return state; // no move for nothing
   if (action.type === 'RESET') { // the same marbles again, or those of a new day
     const day = action.day ?? state.day;
     if (day !== state.day) return createDaily(day);
@@ -409,15 +407,6 @@ function reduce(state, action) {
       if (state.mode === 'ai' && player === 1) return state;
       const board = (dir === 'left' ? slideMainRowLeft : slideMainRowRight)(state.boards[player]);
       return applySlide(state, player, board);
-    }
-
-    case 'SPAWN_WAVE': {
-      // "Tap to move": tapping the centre of the main row throws a fresh
-      // wave of balls onto the board instead of sliding anything.
-      if (state.paused) return state;
-      const { player } = action;
-      if (state.mode === 'ai' && player === 1) return state;
-      return applySlide(state, player, spawnBallWave(state.boards[player]));
     }
 
     case 'AUTO_BALL_ADD': {

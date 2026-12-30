@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { COLS, ROWS, MAIN_ROW } from '../constants';
 import { createInitialState, gameReducer } from '../game';
-import { KEYS, LESSONS, MODES, POWER_UPS, POWER_UP_HEADS, TAPPING, lessonMove, lessonState } from '../lessons';
+import { KEYS, LESSONS, MODES, POWER_UPS, POWER_UP_HEADS, lessonMove, lessonState } from '../lessons';
 import { INK, PAPER, TRACK, DISPLAY, mix } from '../look';
 import { useChoices } from '../settings';
 import { useChainPlayback } from '../useChainPlayback';
@@ -161,7 +161,7 @@ function PowerUps({ help }) {
 }
 
 /** How the modes differ, and other ways to move. */
-const Modes = () => [...MODES, TAPPING, ...(hasMouse() ? [KEYS] : [])].map(([name, text]) => (
+const Modes = () => [...MODES, ...(hasMouse() ? [KEYS] : [])].map(([name, text]) => (
   <View key={name} style={{ marginTop: 10 }}>
     <Text style={words.strong}>{name}</Text>
     <Text style={[words.body, styles.small]}>{text}</Text>

@@ -34,7 +34,7 @@ test('the same moves give everybody the same game, also after a break', () => {
     }
     assert.equal(look(a), look(b));
     assert.equal(a.gameOver, true);
-    ['TICK', 'SPAWN_WAVE'].forEach(type => assert.equal(game.gameReducer(a, { type, player: 0 }), a));
+    assert.equal(game.gameReducer(a, { type: 'TICK' }), a);
   }
   assert.ok(ends > 300);
 });

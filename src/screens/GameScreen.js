@@ -830,12 +830,8 @@ function useBallAnimations(board, cellSize, dragInfo, lastMatch, colWrap, powerU
 
 // ── BoardWithControls ─────────────────────────────────────────────────────────
 
-// Below this many pixels of movement, a press is treated as a tap rather
-// than a swipe/drag (used by the "tap to move" control scheme).
-const TAP_THRESHOLD = 10;
-
 const BoardWithControls = React.memo(({
-  board, label, onColSlide, onRowSlide, onCenterTap, disabled, selectedCol, cellSize, boardPx, tapToMove, lastMatch, colWrap, powerUps, freezeActive, move, moveMs = FALL_DURATION, onDragStart,
+  board, label, onColSlide, onRowSlide, disabled, selectedCol, cellSize, boardPx, lastMatch, colWrap, powerUps, freezeActive, move, moveMs = FALL_DURATION, onDragStart,
 }) => {
   // Animate the freeze border in/out as freezeActive changes
   const freezeAnim = useRef(new Animated.Value(0)).current;
@@ -891,8 +887,8 @@ const BoardWithControls = React.memo(({
   const swipeThreshold = cellSize * 0.45;
 
   // Always-fresh callbacks/values without stale closure
-  const cbRef = useRef({ onColSlide, onRowSlide, onCenterTap, onDragStart, disabled, cellSize, boardPx, swipeThreshold, tapToMove });
-  cbRef.current = { onColSlide, onRowSlide, onCenterTap, onDragStart, disabled, cellSize, boardPx, swipeThreshold, tapToMove };
+  const cbRef = useRef({ onColSlide, onRowSlide, onDragStart, disabled, cellSize, boardPx, swipeThreshold });
+  cbRef.current = { onColSlide, onRowSlide, onDragStart, disabled, cellSize, boardPx, swipeThreshold };
 
   const gestureStart   = useRef({ col: 0, row: 0, x: 0 });
   const gestureHandled = useRef(false);
@@ -999,25 +995,6 @@ const BoardWithControls = React.memo(({
           gestureHandled.current = true;
         } else if (absY > absX && absY > threshold) {
           cbRef.current.onColSlide(col, g.dy > 0 ? 'down' : 'up');
-          gestureHandled.current = true;
-        } else if (cbRef.current.tapToMove && absX < TAP_THRESHOLD && absY < TAP_THRESHOLD) {
-          // "Tap to move": tapping a column above the mid row pushes it up,
-          // below the mid row pushes it down. Tapping the mid row slides it
-          // toward the side that was tapped — unless the centre ball was
-          // tapped, which throws a fresh wave of balls onto the board
-          // instead of sliding.
-          if (row < MAIN_ROW) {
-            cbRef.current.onColSlide(col, 'up');
-          } else if (row > MAIN_ROW) {
-            cbRef.current.onColSlide(col, 'down');
-          } else {
-            const center = Math.floor(COLS / 2);
-            if (col === center) {
-              cbRef.current.onCenterTap();
-            } else {
-              cbRef.current.onRowSlide(col < center ? 'left' : 'right');
-            }
-          }
           gestureHandled.current = true;
         }
 
@@ -1218,12 +1195,6 @@ export default function GameScreen({ navigation, route }) {
       .map(([id, pu]) => [id, live[id] ?? pu]));
   }, [chain.playing, chain.powerUps, state.powerUps, state.boom]);
 
-
-  // ── "Tap to move" setting (toggled in the Settings menu) ─────────────────────
-  const [tapToMove, setTapToMove] = useState(false);
-  useEffect(() => {
-    AsyncStorage.getItem('tapToMove').then(v => setTapToMove(v === 'true'));
-  }, []);
 
   // ── First-run tutorial ────────────────────────────────────────────────────────
   // A simplified "how to play" overlay shown the first time a game mode is
@@ -1510,16 +1481,6 @@ export default function GameScreen({ navigation, route }) {
     sfx.playMove();
     dispatch({ type: 'ROW_SLIDE', player: 1, dir });
   }, []);
-  const handleP1CenterTap = useCallback(() => {
-    sfx.playMove();
-    finishChain();
-    dispatch({ type: 'SPAWN_WAVE', player: 0 });
-  }, []);
-  const handleP2CenterTap = useCallback(() => {
-    sfx.playMove();
-    dispatch({ type: 'SPAWN_WAVE', player: 1 });
-  }, []);
-
   const restart = useCallback(() => {
     sfx.playClick();
     dispatch({ type: 'RESET', day: dayOf() });
@@ -1703,7 +1664,6 @@ export default function GameScreen({ navigation, route }) {
           paused={paused}
           gameOver={gameOver}
           boom={state.boom}
-          tapToMove={tapToMove}
           column={usedKeys ? selectedCol : null}
           onColSlide={handleP1ColSlide}
           onRowSlide={handleP1RowSlide}
@@ -1795,12 +1755,10 @@ export default function GameScreen({ navigation, route }) {
               label="CHALLENGE"
               onColSlide={handleP1ColSlide}
               onRowSlide={handleP1RowSlide}
-              onCenterTap={handleP1CenterTap}
               disabled={gameOver || paused || !!showTutorial}
               selectedCol={isMobile ? -1 : selectedCol}
               cellSize={cellSize}
               boardPx={boardPx}
-              tapToMove={tapToMove}
               lastMatch={lastMatch}
               colWrap={false}
             />
@@ -1812,12 +1770,10 @@ export default function GameScreen({ navigation, route }) {
               label="P1"
               onColSlide={handleP1ColSlide}
               onRowSlide={handleP1RowSlide}
-              onCenterTap={handleP1CenterTap}
               disabled={gameOver || paused || !!showTutorial}
               selectedCol={isMobile ? -1 : selectedCol}
               cellSize={cellSize}
               boardPx={boardPx}
-              tapToMove={tapToMove}
               lastMatch={lastMatch}
               colWrap={false}
             />
@@ -1829,12 +1785,10 @@ export default function GameScreen({ navigation, route }) {
               label={p2Label}
               onColSlide={handleP2ColSlide}
               onRowSlide={handleP2RowSlide}
-              onCenterTap={handleP2CenterTap}
               disabled={gameOver || paused || mode === 'ai' || !!showTutorial}
               selectedCol={-1}
               cellSize={cellSize}
               boardPx={boardPx}
-              tapToMove={tapToMove}
               lastMatch={lastMatch}
               colWrap={false}
             />

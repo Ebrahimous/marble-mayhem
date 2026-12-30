@@ -555,30 +555,6 @@ export function ensureMainRowFull(board) {
 }
 
 /**
- * Spawn one new ball in every column, each entering from a random open end
- * (top or bottom) of its column — like ensureMainRowFull(), but unconditional
- * per column. Used by the "tap to move" mid-row centre action to throw a
- * fresh wave of balls onto the board. Columns with no open end are skipped.
- *
- * Returns the resulting (un-settled) board — the caller should run
- * settleBoard() afterwards to resolve any matches the new balls create.
- */
-export function spawnBallWave(board) {
-  let next = cloneBoard(board);
-
-  for (let c = 0; c < COLS; c++) {
-    const side = pickSpawnSide(next, c);
-    if (!side) continue;
-
-    const ball = makeBall();
-    ball.spawnSide = side;
-    next[side === 'top' ? 0 : ROWS - 1][c] = ball;
-  }
-
-  return applyGravity(next);
-}
-
-/**
  * Drop `count` new balls into random columns, each entering from a random
  * open end (top or bottom) — used by the solo-mode automatic ball-add
  * timer. Columns are chosen at random each time from those that still have

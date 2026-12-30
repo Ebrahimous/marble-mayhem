@@ -14,7 +14,6 @@ function randomAction(rand, mode) {
   const x = rand();
   if (mode === 'solo-normal' && x < 0.1) return { type: 'AUTO_BALL_ADD' };
   if (mode === 'ai' && x < 0.3) return { type: 'AI_MOVE' };
-  if (x > 0.98) return { type: 'SPAWN_WAVE', player: 0 };
   if (x > 0.7) return { type: 'ROW_SLIDE', player: 0, dir: rand() < 0.5 ? 'left' : 'right' };
   return { type: 'COL_SLIDE', player: 0, col: Math.floor(rand() * 5), dir: rand() < 0.5 ? 'up' : 'down' };
 }

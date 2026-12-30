@@ -22,7 +22,6 @@ import * as haptics from '../haptics';
 import Icon from './Icon';
 import { outline, placeWords, widthOf } from './words';
 
-const TAP_THRESHOLD = 10; // px: a press that moves less is a tap
 const DRAG_START = 6;     // px before a drag picks its direction
 const BOMB_TICKS = 5;     // a timed bomb is heard in its last seconds
 const number = n => n.toLocaleString('en-US');
@@ -78,7 +77,7 @@ export default function PlayBoard({
   board, move, kind, moveMs, event, powerUps, comboOver, record,
   score, timeLeft, movesLeft, frozen, double, level, levelPart,
   combo, comboBar, playing,
-  disabled, paused, gameOver, boom, tapToMove, column,
+  disabled, paused, gameOver, boom, column,
   onColSlide, onRowSlide, onDragStart, onBack, onRestart, onPause,
 }) {
   const L = useMemo(() => grid(width, height, insets.top, insets.bottom), [width, height, insets.top, insets.bottom]);
@@ -228,7 +227,7 @@ export default function PlayBoard({
 
   // ── Touch ──────────────────────────────────────────────────────────────────
   const now = useRef({});
-  now.current = { p: L.p, disabled, tapToMove, onColSlide, onRowSlide, onDragStart };
+  now.current = { p: L.p, disabled, onColSlide, onRowSlide, onDragStart };
   const touch = useRef({ col: 0, row: 0, axis: null });
   const responder = useRef(null);
   if (!responder.current) {
@@ -260,7 +259,7 @@ export default function PlayBoard({
         kick.current();
       },
       onPanResponderRelease: (_, g) => {
-        const { p, disabled: off, tapToMove: tap } = now.current;
+        const { p, disabled: off } = now.current;
         const { col, row } = touch.current;
         const x = Math.abs(g.dx);
         const y = Math.abs(g.dy);
@@ -268,11 +267,6 @@ export default function PlayBoard({
         if (off) return;
         if (x > y && x > p * 0.45 && row === MAIN_ROW) now.current.onRowSlide(g.dx > 0 ? 'right' : 'left', Math.max(0, 1 - x / p));
         else if (y > x && y > p * 0.45) now.current.onColSlide(col, g.dy > 0 ? 'down' : 'up', Math.max(0, 1 - y / p));
-        else if (tap && x < TAP_THRESHOLD && y < TAP_THRESHOLD) {
-          const middle = Math.floor(COLS / 2);
-          if (row !== MAIN_ROW) now.current.onColSlide(col, row < MAIN_ROW ? 'up' : 'down');
-          else if (col !== middle) now.current.onRowSlide(col < middle ? 'left' : 'right');
-        }
       },
       onPanResponderTerminate: letGo,
     });

@@ -71,7 +71,6 @@ export const MODES = [
   ['Relax', 'No clock and no power-ups. The marbles you clear fill the level bar, and each burst of a combo pays more than the last. From level 10 there is a sixth colour. A combo waits 4 seconds. Your game is saved, and from level 5 your level can go on the leaderboard.'],
   ['Daily', '20 moves, and the same marbles for everybody. Every swipe is a move, and one without a match ends the combo. Play again as often as you like: your best of the day counts.'],
 ];
-export const TAPPING = ['Rather tap?', 'Turn on Tap to move in Settings.'];
 export const KEYS = ['Keyboard', 'Left and right choose a column, up and down move it. Space slides the middle row. P pauses.'];
 
 /**

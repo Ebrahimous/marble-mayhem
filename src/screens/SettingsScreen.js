@@ -98,7 +98,6 @@ export default function SettingsScreen({ navigation }) {
   const { width: W } = useWindowDimensions();
   const inner = Math.min(W, 480) - 32;
   const choices = useChoices();
-  const [tapToMove, setTapToMove] = useState(false);
   const [sound, setSound] = useState(true);
   const [vibration, setVibration] = useState(true);
   const [install, setInstall] = useState(offer);
@@ -112,7 +111,6 @@ export default function SettingsScreen({ navigation }) {
       const best = parseInt(score, 10) || 0;
       setRelax({ best, played: best > 0 || !!game });
     })().catch(() => {});
-    AsyncStorage.getItem('tapToMove').then(v => setTapToMove(v === 'true'));
     AsyncStorage.getItem('soundMuted').then(v => setSound(v !== 'true'));
     AsyncStorage.getItem('hapticsEnabled').then(v => setVibration(v !== 'false'));
     onOffer = setInstall;
@@ -149,10 +147,6 @@ export default function SettingsScreen({ navigation }) {
       <Switch
         label="Vibration" text="On Android phones only" on={vibration}
         onChange={click(() => { haptics.setHapticsEnabled(!vibration); setVibration(!vibration); haptics.vibrateClick(); })}
-      />
-      <Switch
-        label="Tap to move" text="Tap a column above or below the middle row, or the left or right of that row, as well as swiping" on={tapToMove}
-        onChange={click(() => { setTapToMove(!tapToMove); AsyncStorage.setItem('tapToMove', String(!tapToMove)).catch(() => {}); })}
       />
       {relax && (
         <View style={styles.row}>
