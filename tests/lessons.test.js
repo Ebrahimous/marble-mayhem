@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const { current } = require('./load');
+const { current, withSeed } = require('./load');
 
 const game = current();
 const { LESSONS, POWER_UPS, lessonMove, lessonState } = require(path.join(__dirname, '../src/lessons.js'));
@@ -29,7 +29,8 @@ test('the lessons show a column, the row, a burst, and what a 4 and a 5 leave', 
   assert.equal(POWER_UPS.length, 7);
 });
 
-test('a lesson does not change the colours of a HARD game behind it', () => {
+// One fixed game: left to chance, about 1 in 100 has too few matches to bring in a teal marble.
+test('a lesson does not change the colours of a HARD game behind it', () => withSeed(1, () => {
   let s = game.createInitialState('relax', 6);
   play(LESSONS[2].games[0]);
   const seen = new Set();
@@ -38,4 +39,4 @@ test('a lesson does not change the colours of a HARD game behind it', () => {
     s.playback.steps.forEach(step => step.entered.forEach(b => seen.add(b.type)));
   }
   assert.ok(seen.has('teal'));
-});
+}));
