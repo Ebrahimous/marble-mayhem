@@ -41,6 +41,7 @@ test('the numbers in the words are those of the rules', () => {
   says('Burst the board', `${BURST_SECONDS} seconds`);
   says('Timed', `waits ${comboWindow('mayhem') / 1000} seconds`);
   says('Relax', `waits ${comboWindow('relax') / 1000} seconds`);
+  says('Relax', `From level ${game.SIXTH_COLOUR_LEVEL} `);
   says('Daily', `${DAILY_MOVES} moves`);
   says('tbomb', `lose ${game.BOOM_COST} seconds`);
   const start = game.createInitialState('mayhem');
@@ -49,7 +50,7 @@ test('the numbers in the words are those of the rules', () => {
 });
 
 // One fixed game: left to chance, about 1 in 100 has too few matches to bring in a teal marble.
-test('a lesson does not change the colours of a HARD game behind it', () => withSeed(1, () => {
+test('a lesson does not change the colours of a six-colour game behind it', () => withSeed(1, () => {
   let s = game.createInitialState('relax', 6);
   play(LESSONS[3].games[0]);
   const seen = new Set();

@@ -1,4 +1,4 @@
-/** LeaderboardScreen.js: the ten best TIME BLAST scores, for each difficulty. */
+/** LeaderboardScreen.js: the ten best TIME BLAST scores. */
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -7,7 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { fetchLeaderboard } from '../firebase';
 import { INK, FLAT, PAPER, DISPLAY, mix } from '../look';
 import { pose, random } from '../board/roll';
-import { Button, Page, Painting, Segments, words } from '../components/ui';
+import { Button, Page, Painting, words } from '../components/ui';
 
 const PLACE = [3, 5, 0]; // the marbles of the top three: amber, ice and red
 const paintPlace = i => (g) => {
@@ -18,30 +18,24 @@ const paintPlace = i => (g) => {
 
 export default function LeaderboardScreen({ navigation }) {
   const { width } = useWindowDimensions();
-  const [ballCount, setBallCount] = useState(null);
   const [me, setMe] = useState('');
-  const [boards, setBoards] = useState({}); // for each difficulty: a list, 'failed' or nothing yet
+  const [list, setList] = useState(null); // the scores, 'failed' or nothing yet
   const [again, setAgain] = useState(0);
 
-  // It opens on the difficulty the player plays; looking at the other one changes nothing.
   useEffect(() => {
-    AsyncStorage.getItem('ballCount').then(v => setBallCount(parseInt(v, 10) || 5)).catch(() => setBallCount(5));
     AsyncStorage.getItem('lbPlayerName').then(v => setMe((v ?? '').trim().toLowerCase())).catch(() => {});
   }, []);
   useFocusEffect(useCallback(() => {
-    if (!ballCount) return undefined;
     let open = true;
-    const put = board => open && setBoards(all => ({ ...all, [ballCount]: board }));
-    fetchLeaderboard(`mayhem-${ballCount}`).then(put).catch(() => put('failed'));
+    const put = board => open && setList(board);
+    fetchLeaderboard('mayhem-5').then(put).catch(() => put('failed'));
     return () => { open = false; };
-  }, [ballCount, again]));
+  }, [again]));
 
-  const list = boards[ballCount];
-  const retry = () => { setBoards(all => ({ ...all, [ballCount]: undefined })); setAgain(n => n + 1); };
+  const retry = () => { setList(null); setAgain(n => n + 1); };
   return (
     <Page title="Leaderboard" onBack={() => navigation.goBack()}>
-      <Text style={[words.body, { marginLeft: 8 }]}>Timed, the ten best</Text>
-      <Segments label="Difficulty" options={[[5, 'Easy'], [6, 'Hard']]} value={ballCount} onPick={setBallCount} style={{ marginVertical: 14 }} />
+      <Text style={[words.body, { marginLeft: 8, marginBottom: 14 }]}>Timed, the ten best</Text>
       {!list && <Text style={[words.body, styles.middle]}>Loading scores…</Text>}
       {list === 'failed' && (
         <View style={styles.middle}>

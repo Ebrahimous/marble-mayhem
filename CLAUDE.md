@@ -30,7 +30,7 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 ## Where things are
 
 - `src/engine.js`: board rules (slides, matches, refills, AI). No React. `resolveMatchesRelax` plays the full-board modes round by round, with the power-ups inside it: each goes off with its own match.
-- `src/game.js`: game state (`gameReducer`, `applySlide`). No React.
+- `src/game.js`: game state (`gameReducer`, `applySlide`). No React. Every game has five colours; RELAX adds a sixth from `SIXTH_COLOUR_LEVEL`. The `_5` and `-5` in saved keys and the leaderboard name are left from the old Easy and Hard.
 - `src/daily.js`, `src/random.js`: the Daily Challenge: its seeded marbles, saving and the text to share. Its moves are in `game.js`; everything random in the rules must use `rand()`, or players get different boards.
 - `src/combo.js`: the timed combo: what it pays, when it bursts, how long it waits. Tune its numbers there.
 - `src/playback.js`: timing for playing a chain back step by step. The reducer's result is already final; this only affects drawing.

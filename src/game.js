@@ -66,6 +66,9 @@ export function usesRelaxMechanics(mode) {
 /** Modes in which matches of 4 and 5 leave a power-up, and a burst a wild marble. */
 const earnsPowerUps = mode => mode === 'mayhem' || mode === 'daily';
 
+/** From this level on, the new marbles of RELAX come in six colours. */
+export const SIXTH_COLOUR_LEVEL = 10;
+
 // XP required to complete level N in Zen mode — grows ~40% per level.
 export function zenXPForLevel(level) {
   return Math.floor(20 * Math.pow(1.4, level - 1));
@@ -151,6 +154,7 @@ export function createInitialState(mode, ballCount = 5, resumeData = null) {
       base.zenXP         = resumeData.zenXP ?? 0;
       base.zenLevel      = resumeData.zenLevel ?? 1;
       base.zenXPRequired = resumeData.zenXPRequired ?? zenXPForLevel(1);
+      if (base.zenLevel >= SIXTH_COLOUR_LEVEL) base.ballCount = 6;
     } else {
       base.zenXP         = 0;
       base.zenLevel      = 1;
@@ -350,7 +354,7 @@ function applySlide(state, playerIdx, slidedBoard) {
     ...(timedCombo && { comboBank, timeLeft }),
     aiTick: playerIdx === 1 ? state.aiTick + 1 : state.aiTick,
     ...(earns && { powerUps, freezeLeft, multiplierLeft }),
-    ...(state.mode === 'relax'  && { zenXP, zenLevel, zenXPRequired }),
+    ...(state.mode === 'relax'  && { zenXP, zenLevel, zenXPRequired, ballCount: zenLevel >= SIXTH_COLOUR_LEVEL ? 6 : state.ballCount }),
   };
   if (state.mode !== 'daily') return next;
 
@@ -558,7 +562,7 @@ function reduce(state, action) {
       return { ...state, message: '' };
 
     case 'RESET':
-      return createInitialState(state.mode, state.ballCount);
+      return createInitialState(state.mode); // five colours again
 
     default:
       return state;

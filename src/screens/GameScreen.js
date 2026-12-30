@@ -1165,7 +1165,6 @@ const BoardWithControls = React.memo(({
 
 export default function GameScreen({ navigation, route }) {
   const mode        = route?.params?.mode ?? 'ai';
-  const ballCount    = route?.params?.ballCount ?? 5;
   const aiDifficulty = route?.params?.aiDifficulty ?? DEFAULT_AI_DIFFICULTY;
   const resumeData   = route?.params?.resumeData ?? null; // see createInitialState
   const insets = useSafeAreaInsets();
@@ -1184,7 +1183,7 @@ export default function GameScreen({ navigation, route }) {
   const isMobile = winWidth < 768;
 
   const [state, dispatch] = useReducer(gameReducer, undefined, () =>
-    createInitialState(mode, ballCount, resumeData)
+    createInitialState(mode, 5, resumeData)
   );
 
   // Keep a ref to always-current state for the keyboard handler
@@ -1280,13 +1279,12 @@ export default function GameScreen({ navigation, route }) {
         zenXP:         s.zenXP ?? 0,
         zenLevel:      s.zenLevel ?? 1,
         zenXPRequired: s.zenXPRequired ?? zenXPForLevel(1),
-        ballCount,
         savedAt:       Date.now(),
       };
-      AsyncStorage.setItem(`savedRelaxGame_${ballCount}`, JSON.stringify(saveData)).catch(() => {});
+      AsyncStorage.setItem('savedRelaxGame_5', JSON.stringify(saveData)).catch(() => {});
     }
     navigation.navigate('Menu');
-  }, [navigation, mode, ballCount]);
+  }, [navigation, mode]);
 
   const requestLeave = useCallback(() => {
     sfx.playClick();
@@ -1376,7 +1374,7 @@ export default function GameScreen({ navigation, route }) {
   // Load this mode's current best once on mount.
   useEffect(() => {
     if (!isSolo) return;
-    AsyncStorage.getItem(`highScore_${mode}_${ballCount}`).then(v => setBestScore(v ? parseInt(v, 10) : 0));
+    AsyncStorage.getItem(`highScore_${mode}_5`).then(v => setBestScore(v ? parseInt(v, 10) : 0));
   }, [isSolo, mode]);
 
   // Zen Mode has no game-over state, so the high score is checked as the
@@ -1388,7 +1386,7 @@ export default function GameScreen({ navigation, route }) {
     // not carry over to this one.
     if (score <= 0) { setIsNewBest(false); return; }
     let stale = false; // score changed (or reset) while storage was being read
-    const key = `highScore_${mode}_${ballCount}`;
+    const key = `highScore_${mode}_5`;
     AsyncStorage.getItem(key).then(v => {
       const prevBest = v ? parseInt(v, 10) : 0;
       if (score > prevBest) {
@@ -1409,10 +1407,9 @@ export default function GameScreen({ navigation, route }) {
       zenXP:         state.zenXP ?? 0,
       zenLevel:      state.zenLevel ?? 1,
       zenXPRequired: state.zenXPRequired ?? zenXPForLevel(1),
-      ballCount,
       savedAt:       Date.now(),
     };
-    AsyncStorage.setItem(`savedRelaxGame_${ballCount}`, JSON.stringify(saveData)).catch(() => {});
+    AsyncStorage.setItem('savedRelaxGame_5', JSON.stringify(saveData)).catch(() => {});
   }, [mode, state.boards[0], state.scores[0], state.comboBank, state.zenLevel, state.gameOver]);
 
   // The Daily Challenge is saved from its first look on.
@@ -1428,7 +1425,7 @@ export default function GameScreen({ navigation, route }) {
   // Clear save when the session is intentionally ended (End Session / time's up)
   useEffect(() => {
     if (mode === 'relax' && state.gameOver) {
-      AsyncStorage.removeItem(`savedRelaxGame_${ballCount}`).catch(() => {});
+      AsyncStorage.removeItem('savedRelaxGame_5').catch(() => {});
     }
   }, [mode, state.gameOver]);
 
@@ -1526,9 +1523,9 @@ export default function GameScreen({ navigation, route }) {
 
   const restart = useCallback(() => {
     sfx.playClick();
-    if (mode === 'relax') AsyncStorage.removeItem(`savedRelaxGame_${ballCount}`).catch(() => {});
+    if (mode === 'relax') AsyncStorage.removeItem('savedRelaxGame_5').catch(() => {});
     dispatch({ type: 'RESET', day: dayOf() });
-  }, [mode, ballCount]);
+  }, [mode]);
 
   // ── Leaderboard save ─────────────────────────────────────────────────────────
   // A slow answer about an earlier game must not change this one.
@@ -1543,8 +1540,8 @@ export default function GameScreen({ navigation, route }) {
     setLbSaveError(null);
     try {
       await AsyncStorage.setItem('lbPlayerName', name); // always persist name
-      const qualifies = await scoreQualifies(`${mode}-${ballCount}`, score).catch(() => true);
-      if (qualifies) await saveScore(`${mode}-${ballCount}`, name, score);
+      const qualifies = await scoreQualifies(`${mode}-5`, score).catch(() => true);
+      if (qualifies) await saveScore(`${mode}-5`, name, score);
       if (gameNo.current !== no) return;
       setShowNameEntry(false);
       if (qualifies) setLbSaved(true);
@@ -1599,7 +1596,7 @@ export default function GameScreen({ navigation, route }) {
     if (!state.gameOver || mode !== 'mayhem' || state.scores[0] <= 0) return undefined;
     const no = gameNo.current;
     const score = state.scores[0];
-    const board = `${mode}-${ballCount}`;
+    const board = `${mode}-5`;
     const ask = () => { if (gameNo.current === no) setShowNameEntry(true); };
     AsyncStorage.getItem(seasonBest(board)).then((v) => {
       if (score <= (parseInt(v, 10) || 0)) return;

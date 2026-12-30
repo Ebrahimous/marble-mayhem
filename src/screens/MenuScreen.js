@@ -15,19 +15,19 @@ import { drawFlood, drawPuddle } from '../board/spill';
 import { drawTitle, openingAt, OPENING_MS, titleMarble, WIDTH } from '../board/title';
 import Icon from '../components/Icon';
 import TutorialModal from '../components/TutorialModal';
-import { Button, Painting, Segments, click } from '../components/ui';
+import { Button, Painting, click } from '../components/ui';
 
 // VS Computer and 2 Players are hidden for now. True brings them back.
 const SHOW_MULTIPLAYER_MODES = false;
 
-const SOLO_MODES = ['relax', 'mayhem']; // each keeps its own best: highScore_<mode>_<colours>
+const SOLO_MODES = ['relax', 'mayhem']; // each keeps its own best: highScore_<mode>_5
 const number = n => n.toLocaleString('en-US');
 
 const LOWEST = 520; // below this height everything shrinks together
 
 /**
  * Where everything is, for any screen. The three modes are rows that share the
- * height between the title and the difficulty switch, each in its own puddle of
+ * height between the title and the links, each in its own puddle of
  * paint, with the marble left, right and left. The puddles run off a phone's
  * screen, right, left and right. On a low screen the title is smaller.
  */
@@ -39,7 +39,7 @@ function layout(W, H, insets) {
   const line = h < 610;
   const w = Math.min(W / k, line ? 440 : big ? 400 : 360);
   const from = line ? 64 : big ? 134 : 112;
-  const to = h - 116;                          // a little above the switch
+  const to = h - 84;                           // above the links, with room for a drip of paint
   const pitch = Math.min(big ? 172 : 148, (to - from) / 3);
   const r = pitch * 0.33;
   const first = from + (to - from - 3 * pitch) / 2 + pitch / 2;
@@ -233,25 +233,20 @@ export default function MenuScreen({ navigation }) {
     />
   ), [L, W, H]);
   const [best, setBest] = useState({}); // for each mode
-  const [ballCount, setBallCount] = useState(5);
   const [daily, setDaily] = useState(null);   // today's Daily Challenge, once started
   const [showHelp, setHelp] = useState(false);
   const [chosen, setChosen] = useState(null); // the mode whose paint is running over the screen
   const cover = useRef(null);
   const busy = useRef(false);
 
-  useEffect(() => {
-    AsyncStorage.getItem('ballCount').then(v => v && setBallCount(parseInt(v, 10)));
-  }, []);
-
-  // Read again whenever the menu comes back, and for each number of colours.
+  // Read again whenever the menu comes back.
   const read = useCallback(() => {
     let open = true;
-    Promise.all(SOLO_MODES.map(mode => AsyncStorage.getItem(`highScore_${mode}_${ballCount}`)))
+    Promise.all(SOLO_MODES.map(mode => AsyncStorage.getItem(`highScore_${mode}_5`)))
       .then(all => open && setBest(Object.fromEntries(all.map((v, i) => [SOLO_MODES[i], parseInt(v, 10) || 0])))).catch(() => {});
     AsyncStorage.getItem(DAILY_KEY).then(v => open && setDaily(readDaily(v, dayOf()))).catch(() => {});
     return () => { open = false; };
-  }, [ballCount]);
+  }, []);
   useFocusEffect(read);
   useFocusEffect(useCallback(() => playOpening(stage.current, parts.current), [])); // the menu is painted by now
   useEffect(() => { // a new day may have begun while the game was in the background
@@ -261,7 +256,7 @@ export default function MenuScreen({ navigation }) {
     return () => document.removeEventListener('visibilitychange', seen);
   }, [read]);
 
-  const play = (mode, extra) => navigation.navigate('Game', { mode, ballCount, ...extra });
+  const play = (mode, extra) => navigation.navigate('Game', { mode, ...extra });
   /** Open a mode through its paint. */
   const enter = (i, go) => {
     if (busy.current) return;
@@ -276,13 +271,13 @@ export default function MenuScreen({ navigation }) {
   /** Goes on with the saved game, if there is one. Settings can start it over. */
   const playRelax = async () => {
     let save = null;
-    try { save = JSON.parse(await AsyncStorage.getItem(`savedRelaxGame_${ballCount}`)); } catch { /* a new game */ }
+    try { save = JSON.parse(await AsyncStorage.getItem('savedRelaxGame_5')); } catch { /* a new game */ }
     play('relax', { resumeData: save });
   };
   const playDaily = async () => {
     const day = dayOf();
     const save = readDaily(await AsyncStorage.getItem(DAILY_KEY).catch(() => null), day);
-    play('daily', { ballCount: 5, resumeData: { day, save } });
+    play('daily', { resumeData: { day, save } });
   };
 
   const name = [styles.name, !L.big && { fontSize: 29, lineHeight: 31 }];
@@ -325,10 +320,6 @@ export default function MenuScreen({ navigation }) {
         {Mode(1, 'Relax', 'No timer', bestOf('relax'), playRelax)}
         {Mode(2, 'Daily', dailyWords, today && ['Today', today.score], playDaily)}
 
-        <Segments
-          label="Difficulty" plain options={[[5, 'Easy'], [6, 'Hard']]} value={ballCount} style={[styles.difficulty, hide()]}
-          onPick={(n) => { setBallCount(n); AsyncStorage.setItem('ballCount', String(n)).catch(() => {}); }}
-        />
         <View style={[styles.foot, hide()]}>
           {[['board', 'Leaderboard', () => navigation.navigate('Leaderboard')], ['help', 'How to play', () => setHelp(true)],
             ['settings', 'Settings', () => navigation.navigate('Settings')]].map(([icon, label, go]) => (
@@ -361,7 +352,6 @@ const styles = StyleSheet.create({
   name: { fontFamily: DISPLAY, fontSize: 35, lineHeight: 37, color: INK },
   note: { fontFamily: BODY, fontSize: 17, lineHeight: 21, marginTop: 5, color: INK },
   pair: { flexDirection: 'row', gap: 6 },
-  difficulty: { position: 'absolute', alignSelf: 'center', bottom: 60 },
   foot: { position: 'absolute', left: 12, right: 12, bottom: 6, flexDirection: 'row' },
   link: { flex: 1, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 3 },
   linkWords: { fontFamily: BODY, fontWeight: '600', fontSize: 14, lineHeight: 18, color: INK },

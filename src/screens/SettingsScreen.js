@@ -102,15 +102,14 @@ export default function SettingsScreen({ navigation }) {
   const [vibration, setVibration] = useState(true);
   const [install, setInstall] = useState(offer);
 
-  const [relax, setRelax] = useState(null);   // of the difficulty chosen in the menu: { colours, best, played }
+  const [relax, setRelax] = useState(null);   // { best, played }
   const [asking, setAsking] = useState(false);
 
   useEffect(() => {
     (async () => {
-      const colours = parseInt(await AsyncStorage.getItem('ballCount'), 10) || 5;
-      const [score, game] = await Promise.all([`highScore_relax_${colours}`, `savedRelaxGame_${colours}`].map(key => AsyncStorage.getItem(key)));
+      const [score, game] = await Promise.all(['highScore_relax_5', 'savedRelaxGame_5'].map(key => AsyncStorage.getItem(key)));
       const best = parseInt(score, 10) || 0;
-      setRelax({ colours, best, played: best > 0 || !!game });
+      setRelax({ best, played: best > 0 || !!game });
     })().catch(() => {});
     AsyncStorage.getItem('tapToMove').then(v => setTapToMove(v === 'true'));
     AsyncStorage.getItem('soundMuted').then(v => setSound(v !== 'true'));
@@ -119,16 +118,15 @@ export default function SettingsScreen({ navigation }) {
     return () => { onOffer = null; };
   }, []);
 
-  const level = relax?.colours === 6 ? 'Hard' : 'Easy';
   // The saved game goes too: it would bring the old score back.
   const resetRelax = async () => {
-    await AsyncStorage.multiRemove([`savedRelaxGame_${relax.colours}`, `highScore_relax_${relax.colours}`]).catch(() => {});
-    setRelax({ ...relax, best: 0, played: false });
+    await AsyncStorage.multiRemove(['savedRelaxGame_5', 'highScore_relax_5']).catch(() => {});
+    setRelax({ best: 0, played: false });
     setAsking(false);
   };
 
   const strong = choices.strongShapes === 'true';
-  if (asking) return <ResetScreen level={level} score={relax.best} onReset={resetRelax} onStay={() => setAsking(false)} />;
+  if (asking) return <ResetScreen score={relax.best} onReset={resetRelax} onStay={() => setAsking(false)} />;
   return (
     <Page title="Settings" onBack={() => navigation.goBack()}>
       <Cards
@@ -158,10 +156,10 @@ export default function SettingsScreen({ navigation }) {
       {relax && (
         <View style={styles.row}>
           <View style={{ flex: 1 }} aria-live="polite">
-            <Text style={words.strong}>Reset Relax, {level}</Text>
-            <Text style={words.note}>{relax.played ? `Deletes your ${level} best${relax.best > 0 ? ` of ${relax.best.toLocaleString('en-US')}` : ''} and starts a new game` : `No ${level} score or game to reset`}</Text>
+            <Text style={words.strong}>Reset Relax</Text>
+            <Text style={words.note}>{relax.played ? `Deletes your best${relax.best > 0 ? ` of ${relax.best.toLocaleString('en-US')}` : ''} and starts a new game` : 'No score or game to reset'}</Text>
           </View>
-          {relax.played && <Button label="Reset" outline accessibilityLabel={`Reset Relax, ${level}`} onPress={() => setAsking(true)} />}
+          {relax.played && <Button label="Reset" outline accessibilityLabel="Reset Relax" onPress={() => setAsking(true)} />}
         </View>
       )}
       {install && (

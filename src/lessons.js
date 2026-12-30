@@ -68,9 +68,8 @@ export const POWER_UP_HEADS = {
 /** The last page: how the modes differ. */
 export const MODES = [
   ['Timed', 'You start with 1 minute, and bursts give more. A new power-up or timed bomb turns up every 12 seconds. A combo waits 2 seconds for the next match.'],
-  ['Relax', 'No clock and no power-ups. The marbles you clear fill the level bar. A combo waits 4 seconds. Your game is saved.'],
+  ['Relax', 'No clock and no power-ups. The marbles you clear fill the level bar. From level 10 there is a sixth colour. A combo waits 4 seconds. Your game is saved.'],
   ['Daily', '20 moves, and the same marbles for everybody. Every swipe is a move, and one without a match ends the combo. Play again as often as you like: your best of the day counts.'],
-  ['Easy and Hard', 'Easy has five colours, Hard has six. Daily always has five.'],
 ];
 export const TAPPING = ['Rather tap?', 'Turn on Tap to move in Settings.'];
 export const KEYS = ['Keyboard', 'Left and right choose a column, up and down move it. Space slides the middle row. P pauses.'];

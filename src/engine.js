@@ -38,8 +38,8 @@ let _id = 1;
 const newId = () => _id++;
 
 // Active colour palette for spawning new balls — set via setBallTypes().
-// Defaults to the 5-colour set; MenuScreen's difficulty toggle can switch to
-// the 6-colour set before a new game starts.
+// Defaults to the 5-colour set; a RELAX game switches to the 6-colour set
+// at a high level (see game.js).
 let activeTypes = DEFAULT_BALL_TYPES;
 
 /** Switch the active ball-colour palette (e.g. BALL_TYPES_5 / BALL_TYPES_6). */

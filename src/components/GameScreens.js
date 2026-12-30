@@ -54,12 +54,12 @@ export const LeaveScreen = ({ saved, onLeave, onStay }) => (
   </Cover>
 );
 
-/** Asks before RELAX starts over (from Settings). level: Easy or Hard. */
-export const ResetScreen = ({ level, score, onReset, onStay }) => (
+/** Asks before RELAX starts over (from Settings). */
+export const ResetScreen = ({ score, onReset, onStay }) => (
   <Cover colour={0}>
     <Text style={[words.big, { textAlign: 'center' }]} accessibilityRole="header">Reset Relax?</Text>
     <Text style={[words.body, styles.text]}>
-      Your {level} best{score > 0 ? <> of <Text style={{ fontWeight: '700' }}>{number(score)}</Text></> : ''} and your saved {level} game will be deleted. This cannot be undone.
+      Your best{score > 0 ? <> of <Text style={{ fontWeight: '700' }}>{number(score)}</Text></> : ''} and your saved game will be deleted. This cannot be undone.
     </Text>
     <View style={styles.buttons}>
       <Button label="Keep them" wide onPress={onStay} />

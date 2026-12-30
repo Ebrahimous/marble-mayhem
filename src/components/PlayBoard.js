@@ -11,7 +11,7 @@ import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from
 
 import { COLS, ROWS, MAIN_ROW } from '../constants';
 import { BURST_EVERY, BURST_SECONDS } from '../combo';
-import { BOOM_COST } from '../game';
+import { BOOM_COST, SIXTH_COLOUR_LEVEL } from '../game';
 import { DAILY_MOVES } from '../daily';
 import { INK, PAPER, WARN, FROZEN, TRACK, DISPLAY, BODY, grid } from '../look';
 import { createPainter } from '../board/painter';
@@ -27,6 +27,7 @@ const DRAG_START = 6;     // px before a drag picks its direction
 const BOMB_TICKS = 5;     // a timed bomb is heard in its last seconds
 const number = n => n.toLocaleString('en-US');
 const MORE_TIME = `Burst! +${BURST_SECONDS} seconds`;
+const NEW_COLOUR = 'A sixth colour!';
 const clock = (sec) => { const s = Math.max(0, sec ?? 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 function lessMotion() {
@@ -277,7 +278,7 @@ export default function PlayBoard({
   // ── The line of words under the board ──────────────────────────────────────
   const [note, setNote] = useState(null); // a burst or the end of a combo, for a moment
   useEffect(() => {
-    if (!event?.burst) { setNote(null); return undefined; }
+    if (!event?.burst) { setNote(old => (old === NEW_COLOUR ? old : null)); return undefined; }
     const on = setTimeout(() => setNote(mode === 'mayhem' ? MORE_TIME : 'Burst!'), 200);
     const off = setTimeout(() => setNote(null), 1400);
     return () => { clearTimeout(on); clearTimeout(off); };
@@ -294,6 +295,15 @@ export default function PlayBoard({
     const off = setTimeout(() => setNote(null), 1600);
     return () => clearTimeout(off);
   }, [boom]);
+  const known = useRef(level);               // the level last seen, once its move has landed
+  useEffect(() => {
+    if (!relax || playing || known.current === level) return;
+    if (known.current < SIXTH_COLOUR_LEVEL && level >= SIXTH_COLOUR_LEVEL) {
+      setNote(NEW_COLOUR);
+      setTimeout(() => setNote(old => (old === NEW_COLOUR ? null : old)), 2500);
+    }
+    known.current = level;
+  }, [level, playing]);
   const [bombId, bomb] = Object.entries(powerUps ?? {}).find(([, pu]) => pu.type === 'tbomb') ?? [];
   const warned = useRef(null);               // the last timed bomb that was announced
   useEffect(() => {

@@ -53,8 +53,8 @@ export function getBoardMetrics(windowWidth, boardCount = 2, windowHeight) {
 export const { cellSize: CELL_SIZE, boardPx: BOARD_PX } = getBoardMetrics(width);
 
 // ── Ball types & colours ──────────────────────────────────────────────────────
-// Flat colour palette (see marbles_template_1.svg). 5-ball mode drops "teal";
-// 6-ball mode (Hard difficulty) uses all six.
+// Flat colour palette (see marbles_template_1.svg). Every game has the
+// first five; "teal" comes in at a high level of RELAX (SIXTH_COLOUR_LEVEL).
 export const BALL_COLORS = {
   red:    '#F03333',
   blue:   '#378ADD',
