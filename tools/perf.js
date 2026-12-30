@@ -57,7 +57,7 @@ const wsUrl = () => new Promise((resolve, reject) => {
     localStorage.setItem('tutorialDismissed', 'true'); localStorage.setItem('soundMuted', 'true');
     localStorage.setItem('boardLook', '${look === 'big' ? 'big' : 'spill'}');` });
   await send('Page.navigate', { url }); await wait(2500);
-  const start = mode === 'RELAX' ? 'Play Relax' : 'Timed'; // the names the buttons have for screen readers
+  const start = mode === 'RELAX' ? 'Relax' : 'Timed'; // the names the buttons have for screen readers
   await run(`[...document.querySelectorAll('[aria-label]')].find(e => e.getAttribute('aria-label').startsWith('${start}')).click()`); await wait(1500);
   const box = await run(`(() => { const e = [...document.querySelectorAll('div')].map(d => d.getBoundingClientRect()).find(b => b.width > 200 && Math.abs(b.height / b.width - 1.8) < .02); return [e.x, e.y, e.width]; })()`);
   const gpu = await run(`(() => { const g = document.createElement('canvas').getContext('webgl'); const x = g && g.getExtension('WEBGL_debug_renderer_info'); return x ? g.getParameter(x.UNMASKED_RENDERER_WEBGL) : 'none'; })()`);

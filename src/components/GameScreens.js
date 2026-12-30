@@ -54,6 +54,20 @@ export const LeaveScreen = ({ saved, onLeave, onStay }) => (
   </Cover>
 );
 
+/** Asks before RELAX starts over (from Settings). level: Easy or Hard. */
+export const ResetScreen = ({ level, score, onReset, onStay }) => (
+  <Cover colour={0}>
+    <Text style={[words.big, { textAlign: 'center' }]} accessibilityRole="header">Reset Relax?</Text>
+    <Text style={[words.body, styles.text]}>
+      Your {level} best{score > 0 ? <> of <Text style={{ fontWeight: '700' }}>{number(score)}</Text></> : ''} and your saved {level} game will be deleted. This cannot be undone.
+    </Text>
+    <View style={styles.buttons}>
+      <Button label="Keep them" wide onPress={onStay} />
+      <Button label="Reset" wide outline style={styles.onPool} onPress={onReset} />
+    </View>
+  </Cover>
+);
+
 /** The moves of the Daily Challenge: a marble for each match, a dot for a move without one. */
 function Trail({ trail }) {
   const step = 27;
