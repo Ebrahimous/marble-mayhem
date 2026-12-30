@@ -313,7 +313,7 @@ class GLPainter {
           gl.uniform1f(at.cnt, Math.max(1, q.n ?? 8)); // there is no picture for 0
         }
         gl.uniform1f(at.dim, q.dim || 0);
-        gl.uniform1f(at.fade, q.alpha ?? 1);
+        gl.uniform1f(at.fade, u ? 1 : q.alpha ?? 1);
         gl.uniform1f(at.px, 1 / (q.r * scale));
         gl.uniformMatrix3fv(at.M, false, q.m || REST);
         gl.uniform4f(at.Q, q.x * scale / this.w * 2 - 1, 1 - q.y * scale / this.h * 2, q.r * scale / this.w * 2, -q.r * scale / this.h * 2);

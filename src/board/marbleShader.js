@@ -41,16 +41,16 @@ vec4 shade(vec2 p){
   // a power-up: the symbol faces you, like the shine, while the marble rolls under it
   if(r>1.)return vec4(0);float un=clamp((12.-cnt)/9.,0.,1.);vec3 base=U==7?vec3(.93):mark(q,w,K,A,mix(A,B,U==4?.15:.40));float n=U==1?8.:U==2?9.:U==3?10.:U==5?11.:U==6?12.:13.;
   float s=U==4?mix(.60,.74,un):U==5?.88:.76;if(U==4)n=digit();vec2 u=(p-(U==4?vec2(0.):vec2(.03,.09)))/s/(1.-.10*(1.-N.z));
-  float g=glyph(u,n),h=.045;vec2 gr=vec2(glyph(u+vec2(h,0.),n)-glyph(u-vec2(h,0.),n),glyph(u+vec2(0.,h),n)-glyph(u-vec2(0.,h),n));float m=smoothstep(.42,.58,g);vec3 in_=pale();
+  float g=glyph(u,n),h=.045;vec2 gr=vec2(glyph(u+vec2(h,0.),n)-glyph(u-vec2(h,0.),n),glyph(u+vec2(0.,h),n)-glyph(u-vec2(0.,h),n));float soft=clamp(px*40.,.08,.35),m=smoothstep(.5-soft,.5+soft,g);vec3 in_=pale();
   if(U==7){float an=mod(atan(u.y,u.x)/1.0472+6.5,6.);int i=int(an);in_=length(u)<.30?INK*3.:i==0?CA[0]:i==1?CA[1]:i==2?CA[2]:i==3?CA[3]:i==4?CA[4]:CB[5]*.7;}
   if(U==4&&K!=3&&K!=5)in_=vec3(1.);
   vec3 c=lit(N,mix(base,in_,m),p,1.,.7);float bev=dot(gr,vec2(.63,.77))*.6;return vec4(max(c*(1.-max(bev,0.)*.75)+max(-bev,0.)*.30,0.),1.);
 }
+// One sample for each point. Averaging nine in a loop made power-ups nine times too dark on iPhones.
 void main(){
-  vec4 s=vec4(0);
-  if(U==0){float r=length(e),al=clamp((1.-r)/px+.5,0.,1.);if(al<=0.)discard;al*=fade;vec2 p=e*min(1.,.9995/max(r,1e-4));s=vec4(shade(p).rgb,1.);vec3 c=s.rgb;vec3 k=max(c-.78,0.);c=min(c,.78)+.22*(1.-exp(-k/.30));c=mix(c,vec3(1.),dim);gl_FragColor=vec4(srgb(c)*al,al);return;}
-  for(int i=0;i<9;i++){vec2 o=(vec2(mod(float(i),3.),floor(float(i)/3.))-1.)/3.*px;vec4 v=shade(e+o);vec3 k=max(v.rgb-.78,0.);v.rgb=min(v.rgb,.78)+.22*(1.-exp(-k/.30));s+=vec4(v.rgb*v.a,v.a);}
-  s/=9.;if(s.a<=0.)discard;gl_FragColor=vec4(srgb(mix(s.rgb/s.a,vec3(1.),dim))*s.a,s.a);
+  float r=length(e),al=clamp((1.-r)/px+.5,0.,1.);if(al<=0.)discard;al*=fade;
+  vec3 c=shade(e*min(1.,.9995/max(r,1e-4))).rgb,k=max(c-.78,0.);c=min(c,.78)+.22*(1.-exp(-k/.30));
+  gl_FragColor=vec4(srgb(mix(c,vec3(1.),dim))*al,al);
 }`;
 
 /** The symbols and numbers inside power-ups, drawn once: 1 to 8, then the seven signs. */
