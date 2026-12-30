@@ -1,8 +1,9 @@
 /**
  * useLeaderboard.js: puts games on the leaderboards. After a Timed or Daily game,
- * and when a Relax game is paused or ended, a result that belongs on the list asks
- * for a name (`asking`). Once saved, better results are saved without asking: in
- * Daily for the rest of the day, in Relax from then on, as each level is reached.
+ * and at each new level of Relax, a result that belongs on the list asks for a name
+ * (`asking`); in Relax the screen waits with that until the player leaves. Once
+ * saved, better results are saved without asking: in Daily for the rest of the day,
+ * in Relax from then on, as each level is reached.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -13,7 +14,7 @@ import { saveScore, scoreQualifies } from './firebase';
 const NAME = 'lbPlayerName';
 
 export function useLeaderboard(state) {
-  const { mode, day, gameOver, paused, zenLevel } = state;
+  const { mode, day, gameOver, zenLevel } = state;
   const relax = mode === 'relax';
   const [asking, setAsking] = useState(null); // the entry that needs a name
   const [name, setName] = useState('');
@@ -34,12 +35,11 @@ export function useLeaderboard(state) {
     } finally { saving.current.delete(id); }
   };
 
-  const check = async (entry, mayAsk) => {
+  const check = async (entry) => {
     const no = run.current;
     const [text, joined, who] = await Promise.all([doneKey(mode), joinedKey(mode) ?? '', NAME].map(key => key && AsyncStorage.getItem(key)));
     if (entry.value <= readDone(text, mode, day)) return;
     const known = !!who && joined === joinedText(mode, day);
-    if (!known && !mayAsk) return;
     // Not reachable: Relax tries again later, but a finished game has only this chance.
     const yes = await scoreQualifies(entry.board, entry.value).catch(() => (known || relax ? null : true));
     if (yes === null) return;
@@ -54,9 +54,9 @@ export function useLeaderboard(state) {
     setSaved(false);
     setError(null);
     const entry = entryOf(state);
-    if (entry) check(entry, gameOver || paused).catch(() => {});
+    if (entry) check(entry).catch(() => {});
     return () => { run.current++; };
-  }, relax ? [gameOver, paused, zenLevel] : [gameOver]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, relax ? [gameOver, zenLevel] : [gameOver]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Saves under the name. True when it is done and the player is still waiting for it. */
   const save = useCallback(async () => {

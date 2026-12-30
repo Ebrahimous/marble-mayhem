@@ -1239,7 +1239,7 @@ export default function GameScreen({ navigation, route }) {
   // On web, the browser/phone "back" gesture would normally navigate away from
   // the site entirely. We trap it with a dummy history entry: a back gesture
   // re-arms that trap, pauses the game, and asks the player to confirm before
-  // returning to the Menu screen.
+  // returning to the Menu screen. RELAX is always saved, so it leaves at once.
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const showLeaveConfirmRef = useRef(false);
   showLeaveConfirmRef.current = showLeaveConfirm;
@@ -1250,6 +1250,8 @@ export default function GameScreen({ navigation, route }) {
   const leaderboardRef = useRef(leaderboard);
   leaderboardRef.current = leaderboard;
   const [naming, setNaming] = useState(false); // leaving Relax, with a name to give
+  const namingRef = useRef(false);
+  namingRef.current = naming;
   const nameForm = leaderboard.asking && {
     value: leaderboard.name, onChange: leaderboard.setName, onSave: leaderboard.save, onSkip: leaderboard.skip, error: leaderboard.error,
   };
@@ -1263,6 +1265,7 @@ export default function GameScreen({ navigation, route }) {
       // Re-arm the trap so the next back press is caught too.
       window.history.pushState({ marbleGame: true }, '');
       if (stateRef.current.gameOver) return;
+      if (mode === 'relax') { handleConfirmLeave(); return; }
       pausedBeforeConfirmRef.current = stateRef.current.paused;
       dispatch({ type: 'SET_PAUSED', value: true });
       setShowLeaveConfirm(true);
@@ -1279,7 +1282,7 @@ export default function GameScreen({ navigation, route }) {
 
   const handleConfirmLeave = useCallback(() => {
     setShowLeaveConfirm(false);
-    const asks = mode === 'relax' && !stateRef.current.gameOver && !!leaderboardRef.current.asking;
+    const asks = mode === 'relax' && !stateRef.current.gameOver && !!leaderboardRef.current.asking && !namingRef.current;
     // Persist RELAX state so the player can resume from the menu
     if (mode === 'relax' && !stateRef.current.gameOver) {
       const s = stateRef.current;
@@ -1293,17 +1296,20 @@ export default function GameScreen({ navigation, route }) {
       };
       AsyncStorage.setItem('savedRelaxGame_5', JSON.stringify(saveData)).catch(() => {});
     }
-    if (asks) setNaming(true); // a new level for the leaderboard: first the name
-    else navigation.navigate('Menu');
+    if (asks) { // a new level for the leaderboard: first the name
+      dispatch({ type: 'SET_PAUSED', value: true });
+      setNaming(true);
+    } else navigation.navigate('Menu');
   }, [navigation, mode]);
 
   const requestLeave = useCallback(() => {
     sfx.playClick();
     if (stateRef.current.gameOver) { navigation.navigate('Menu'); return; }
+    if (mode === 'relax') { handleConfirmLeave(); return; }
     pausedBeforeConfirmRef.current = stateRef.current.paused;
     dispatch({ type: 'SET_PAUSED', value: true });
     setShowLeaveConfirm(true);
-  }, [navigation]);
+  }, [navigation, mode, handleConfirmLeave]);
 
   // ── AI timer ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -1855,7 +1861,7 @@ export default function GameScreen({ navigation, route }) {
 
       {/* Leave-game confirmation (triggered by phone/browser back gesture) */}
       {showLeaveConfirm && (
-        <LeaveScreen saved={mode === 'relax' || (mode === 'daily' && state.day === dayOf())} onLeave={handleConfirmLeave} onStay={handleCancelLeave} />
+        <LeaveScreen saved={mode === 'daily' && state.day === dayOf()} onLeave={handleConfirmLeave} onStay={handleCancelLeave} />
       )}
 
       {naming && nameForm && (
