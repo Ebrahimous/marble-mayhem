@@ -1515,9 +1515,8 @@ export default function GameScreen({ navigation, route }) {
 
   const restart = useCallback(() => {
     sfx.playClick();
-    if (mode === 'relax') AsyncStorage.removeItem('savedRelaxGame_5').catch(() => {});
     dispatch({ type: 'RESET', day: dayOf() });
-  }, [mode]);
+  }, []);
 
   // ── Sound effects: matches, chains, penalties, game over ─────────────────────
   useEffect(() => {
@@ -1697,7 +1696,7 @@ export default function GameScreen({ navigation, route }) {
           onRowSlide={handleP1RowSlide}
           onDragStart={finishChain}
           onBack={requestLeave}
-          onRestart={restart}
+          onRestart={mode === 'relax' ? null : restart} // Settings starts Relax over, after asking
           onPause={() => { sfx.playClick(); dispatch({ type: 'TOGGLE_PAUSE' }); }}
         />
       )}

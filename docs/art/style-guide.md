@@ -64,7 +64,7 @@ buttonsY = min(H - bar - 44, boardY + 9p + 16)
 | 657 x 816 | 76 | 79-763 | 768 | 121 to 278 | 78 |
 | 1280 x 800 | 74 | 81-747 | 752 | 122 to 281 | 80 |
 
-- Bottom bar, both looks: Back, Restart, status, Pause. The status is centred: one line of 17 px bold (16 below 700 high), and the combo's time bar under it (section 6). Everything the player is told about a combo is there, in the same place in both looks.
+- Bottom bar, both looks: Back, Restart (not in Relax), status, Pause. The status is centred: one line of 17 px bold (16 below 700 high), and the combo's time bar under it (section 6). Everything the player is told about a combo is there, in the same place in both looks.
 - Without a combo the status shows `x2 6`, or nothing. With one it shows `Combo 5`, or `Combo 5 · x2 6`. Freeze goes beside the time, where it acts: `Frozen 4` replaces "Time left", and in The big one the time reads `0:42 frozen`.
 - Text and buttons stay in a centred column: 450 px for the game, 480 px for Settings. Pools, lines and strips go to the screen edges.
 - Size with `dvh`. Recalculate when the window changes.
