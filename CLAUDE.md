@@ -34,6 +34,7 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 - `src/daily.js`, `src/random.js`: the Daily Challenge: its seeded marbles, saving and the text to share. Its moves are in `game.js`; everything random in the rules must use `rand()`, or players get different boards.
 - `src/combo.js`: the timed combo: what it pays, when it bursts, how long it waits. Tune its numbers there.
 - `src/clock.js`: the seconds of the timed modes; a pause keeps the part of the second that was left.
+- `src/backButton.js`: the phone's Back button. Everything that Back should close uses `useBackButton`; nothing else may touch the browser history.
 - `src/bestCombo.js`: the longest combo of RELAX, saved on the device.
 - `src/playback.js`: timing for playing a chain back step by step. The reducer's result is already final; this only affects drawing.
 - `src/look.js`: colours, fonts and the layout of the new design; `docs/art/style-guide.md` explains them.

@@ -4,6 +4,7 @@ import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { useBackButton } from '../backButton';
 import { fetchLeaderboard } from '../firebase';
 import { MIN_LEVEL, boardOf } from '../boards';
 import { dateWords, dayOf } from '../daily';
@@ -20,6 +21,7 @@ const paintPlace = i => (g) => {
 
 export default function LeaderboardScreen({ navigation }) {
   const { width } = useWindowDimensions();
+  useBackButton(() => navigation.goBack());
   const [me, setMe] = useState('');
   const [mode, setMode] = useState('mayhem');
   const [lists, setLists] = useState({}); // for each board: the entries, 'failed' or nothing yet

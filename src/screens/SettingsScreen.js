@@ -4,6 +4,7 @@ import { StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'r
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { INK, PAPER, BLUSH, STRIP, FLAT, BODY, mix } from '../look';
+import { useBackButton } from '../backButton';
 import { BEST_COMBO } from '../bestCombo';
 import { setChoice, useChoices } from '../settings';
 import { pose, random, RADIUS } from '../board/roll';
@@ -104,6 +105,7 @@ export default function SettingsScreen({ navigation }) {
 
   const [relax, setRelax] = useState(null);   // { best, played }
   const [asking, setAsking] = useState(false);
+  useBackButton(() => (asking ? setAsking(false) : navigation.goBack()));
 
   useEffect(() => {
     (async () => {

@@ -6,6 +6,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useStat
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useBackButton } from '../backButton';
 import { COLS, ROWS, MAIN_ROW } from '../constants';
 import { createInitialState, gameReducer } from '../game';
 import { KEYS, LESSONS, MODES, POWER_UPS, POWER_UP_HEADS, lessonMove, lessonState } from '../lessons';
@@ -169,6 +170,7 @@ const Modes = () => [...MODES, ...(hasMouse() ? [KEYS] : [])].map(([name, text])
 ));
 
 export default function TutorialModal({ onClose }) {
+  useBackButton(onClose);
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const choices = useChoices();

@@ -27,6 +27,7 @@ import {
 } from '../game';
 import { canSlideDown } from '../engine';
 import { BURST_SECONDS, HONOUR_WAIT, comboWindow } from '../combo';
+import { useBackButton } from '../backButton';
 import { useBestCombo } from '../bestCombo';
 import { newClock, runClock } from '../clock';
 import { DAILY_KEY, dailySave, dayOf, isBehind } from '../daily';
@@ -1208,11 +1209,9 @@ export default function GameScreen({ navigation, route }) {
   }, []);
   showTutorialRef.current = showTutorial === true;
 
-  // ── Leave-game confirmation (mobile/web back gesture) ─────────────────────────
-  // On web, the browser/phone "back" gesture would normally navigate away from
-  // the site entirely. We trap it with a dummy history entry: a back gesture
-  // re-arms that trap, pauses the game, and asks the player to confirm before
-  // returning to the Menu screen. RELAX is always saved, so it leaves at once.
+  // ── Leaving the game ──────────────────────────────────────────────────────────
+  // The ◀ button and the phone's Back do the same: pause, and ask before going to
+  // the menu. RELAX is always saved, so it leaves at once.
   const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
   const showLeaveConfirmRef = useRef(false);
   showLeaveConfirmRef.current = showLeaveConfirm;
@@ -1228,25 +1227,6 @@ export default function GameScreen({ navigation, route }) {
   const nameForm = leaderboard.asking && {
     value: leaderboard.name, onChange: leaderboard.setName, onSave: leaderboard.save, onSkip: leaderboard.skip, error: leaderboard.error, busy: leaderboard.busy,
   };
-
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-
-    window.history.pushState({ marbleGame: true }, '');
-
-    const onPopState = () => {
-      // Re-arm the trap so the next back press is caught too.
-      window.history.pushState({ marbleGame: true }, '');
-      if (stateRef.current.gameOver) return;
-      if (mode === 'relax') { handleConfirmLeave(); return; }
-      pausedBeforeConfirmRef.current = stateRef.current.paused;
-      dispatch({ type: 'SET_PAUSED', value: true });
-      setShowLeaveConfirm(true);
-    };
-
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, []);
 
   const handleCancelLeave = useCallback(() => {
     setShowLeaveConfirm(false);
@@ -1275,14 +1255,15 @@ export default function GameScreen({ navigation, route }) {
     } else navigation.navigate('Menu');
   }, [navigation, mode]);
 
-  const requestLeave = useCallback(() => {
-    sfx.playClick();
+  const leave = useCallback(() => {
     if (stateRef.current.gameOver) { navigation.navigate('Menu'); return; }
     if (mode === 'relax') { handleConfirmLeave(); return; }
     pausedBeforeConfirmRef.current = stateRef.current.paused;
     dispatch({ type: 'SET_PAUSED', value: true });
     setShowLeaveConfirm(true);
   }, [navigation, mode, handleConfirmLeave]);
+  const requestLeave = useCallback(() => { sfx.playClick(); leave(); }, [leave]);
+  useBackButton(() => (showLeaveConfirmRef.current ? handleCancelLeave() : leave())); // Back answers "Leave?" with no
 
   // ── AI timer ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -1825,7 +1806,7 @@ export default function GameScreen({ navigation, route }) {
         />
       )}
 
-      {/* Leave-game confirmation (triggered by phone/browser back gesture) */}
+      {/* Leave-game confirmation (the ◀ button or the phone's Back) */}
       {showLeaveConfirm && (
         <LeaveScreen saved={mode === 'daily' && state.day === dayOf()} onLeave={handleConfirmLeave} onStay={handleCancelLeave} />
       )}
