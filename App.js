@@ -97,7 +97,7 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
-      <NavigationContainer>
+      <NavigationContainer documentTitle={{ enabled: false }}>
         <Stack.Navigator
           initialRouteName="Menu"
           screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: PAPER } }}
