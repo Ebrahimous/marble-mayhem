@@ -24,6 +24,7 @@ function ensureLoaded() {
     enabled = v !== 'false';
   });
 }
+if (typeof window !== 'undefined') ensureLoaded(); // at once: the first tap must know it already
 
 /** Returns whether haptics are currently enabled. */
 export function isHapticsEnabled() {

@@ -25,6 +25,7 @@ function ensureLoaded() {
   loaded = true;
   AsyncStorage.getItem(MUTE_KEY).then(v => { muted = v === 'true'; });
 }
+if (typeof window !== 'undefined') ensureLoaded(); // at once: the first tap must know it already
 
 export function isMuted() {
   ensureLoaded();
