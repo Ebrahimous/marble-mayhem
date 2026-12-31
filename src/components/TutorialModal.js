@@ -206,7 +206,7 @@ export default function TutorialModal({ onClose }) {
           </ScrollView>
         )}
         <View style={styles.nav}>
-          <View style={{ width: 100, opacity: step ? 1 : 0 }} pointerEvents={step ? 'auto' : 'none'} aria-hidden={!step}>
+          <View style={{ width: W < 360 ? 48 : 100, opacity: step ? 1 : 0 }} pointerEvents={step ? 'auto' : 'none'} aria-hidden={!step}>
             <IconButton icon="back" label="Previous page" onPress={() => setStep(n => Math.max(0, n - 1))} />
           </View>
           <View style={styles.dots} accessibilityLabel={`Page ${step + 1} of ${pages}`}>
