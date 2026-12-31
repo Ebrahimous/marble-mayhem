@@ -169,7 +169,7 @@ const Modes = () => [...MODES, ...(hasMouse() ? [KEYS] : [])].map(([name, text])
   </View>
 ));
 
-export default function TutorialModal({ onClose }) {
+export default function TutorialModal({ onClose, last = 'Done' }) {
   useBackButton(onClose);
   const alone = useAlone();
   const { width: W, height: H } = useWindowDimensions();
@@ -212,7 +212,7 @@ export default function TutorialModal({ onClose }) {
           <View style={styles.dots} accessibilityLabel={`Page ${step + 1} of ${pages}`}>
             {Array.from({ length: pages }, (_, i) => <View key={i} style={[styles.dot, i === step && { backgroundColor: INK }]} />)}
           </View>
-          <Button label={step < pages - 1 ? 'Next' : 'Play'} style={{ width: 100 }} onPress={() => (step < pages - 1 ? setStep(n => Math.min(pages - 1, n + 1)) : onClose())} />
+          <Button label={step < pages - 1 ? 'Next' : last} style={{ width: 100 }} onPress={() => (step < pages - 1 ? setStep(n => Math.min(pages - 1, n + 1)) : onClose())} />
         </View>
       </View>
     </View>

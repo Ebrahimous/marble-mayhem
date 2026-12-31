@@ -1847,7 +1847,7 @@ export default function GameScreen({ navigation, route }) {
       )}
 
       {showTutorial === true && (
-        <TutorialModal onClose={() => { AsyncStorage.setItem('tutorialDismissed', 'true').catch(() => {}); setShowTutorial(false); }} />
+        <TutorialModal last="Play" onClose={() => { AsyncStorage.setItem('tutorialDismissed', 'true').catch(() => {}); setShowTutorial(false); }} />
       )}
     </View>
   );
