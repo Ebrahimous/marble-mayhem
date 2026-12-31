@@ -9,6 +9,8 @@
  * firestore.rules knows these names and limits too: change them together.
  */
 
+import { isRude } from './names';
+
 // Scores made under other rules cannot be compared: a new season starts empty boards.
 const SEASON = 2;
 export const TOP_N = 10;
@@ -38,10 +40,10 @@ export const joinedText = (mode, day) => (mode === 'daily' ? day : 'true');
 
 /**
  * The top of a list, one line for each name: the highest first, and of equal
- * ones the earliest. entries: [{ name, score, date, at }], at in ms.
+ * ones the earliest. Offensive names are left out. entries: [{ name, score, date, at }], at in ms.
  */
 export function rank(entries) {
-  const sorted = [...entries].sort((a, b) => b.score - a.score || a.at - b.at);
+  const sorted = entries.filter(e => !isRude(e.name)).sort((a, b) => b.score - a.score || a.at - b.at);
   const seen = new Set();
   return sorted.filter(({ name }) => {
     const key = name.trim().toLowerCase();

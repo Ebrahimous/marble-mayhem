@@ -10,6 +10,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { doneKey, doneText, entryOf, joinedKey, joinedText, readDone } from './boards';
 import { saveScore, scoreQualifies } from './firebase';
+import { isRude } from './names';
 
 const NAME = 'lbPlayerName';
 
@@ -38,8 +39,9 @@ export function useLeaderboard(state) {
 
   const check = async (entry) => {
     const no = run.current;
-    const [text, joined, who] = await Promise.all([doneKey(mode), joinedKey(mode) ?? '', NAME].map(key => key && AsyncStorage.getItem(key)));
+    const [text, joined, stored] = await Promise.all([doneKey(mode), joinedKey(mode) ?? '', NAME].map(key => key && AsyncStorage.getItem(key)));
     if (entry.value <= readDone(text, mode, day)) return;
+    const who = stored && !isRude(stored) ? stored : null; // a name from before the filter is asked again
     const known = !!who && joined === joinedText(mode, day);
     // Not reachable: Relax tries again later, but a finished game has only this chance.
     const yes = await scoreQualifies(entry.board, entry.value).catch(() => (known || relax ? null : true));
@@ -65,6 +67,7 @@ export function useLeaderboard(state) {
     if (!asking || busy) return false;
     const no = run.current;
     const who = name.trim() || 'Player';
+    if (isRude(who)) { setError('Please choose another name.'); return false; }
     setError(null);
     setBusy(true);
     try {

@@ -51,6 +51,7 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 - `tools/icon/make.js`: draws the app icons and the picture of a shared link (`public/share.png`).
 - `public/index.html`: the page itself, with the words and picture of a shared link; Expo fills in the title and the code.
 - `src/boards.js`: the three leaderboards (Timed scores, today's Daily, Relax levels): names, ranking, what counts. Raise `SEASON` when the scoring changes: it starts empty boards. `src/useLeaderboard.js` decides when to ask for a name and when to save; `src/firebase.js` talks to Firestore.
+- `src/names.js`: the offensive names the leaderboard refuses and hides (English and Arabic). Add words there.
 - `firestore.rules`: a copy of the database rules. The real ones live in the Firebase console: the owner must paste changes there.
 - `public/sw.js`: service worker. It caches the manifest and game code but never the HTML page, so the game does not open offline yet.
 
