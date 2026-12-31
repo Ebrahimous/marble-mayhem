@@ -28,6 +28,7 @@ import {
 import { canSlideDown } from '../engine';
 import { BURST_SECONDS, HONOUR_WAIT, comboWindow } from '../combo';
 import { useBestCombo } from '../bestCombo';
+import { newClock, runClock } from '../clock';
 import { DAILY_KEY, dailySave, dayOf, isBehind } from '../daily';
 import { useChoices } from '../settings';
 import { SLIDE_MS } from '../playback';
@@ -1303,10 +1304,11 @@ export default function GameScreen({ navigation, route }) {
   }, []);
 
   // ── Solo Time Attack countdown ────────────────────────────────────────────────
+  const clock = useRef(newClock());
   useEffect(() => {
+    if (state.gameOver) clock.current = newClock(); // for the next game
     if ((mode !== 'solo-time' && mode !== 'mayhem') || state.gameOver || state.paused || showTutorial) return;
-    const t = setInterval(() => dispatch({ type: 'TICK' }), 1000);
-    return () => clearInterval(t);
+    return runClock(clock.current, () => dispatch({ type: 'TICK' }));
   }, [mode, state.gameOver, state.paused, showTutorial]);
 
   // ── Automatic ball-add timer (solo modes) ─────────────────────────────────────
