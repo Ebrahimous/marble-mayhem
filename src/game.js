@@ -472,10 +472,6 @@ function reduce(state, action) {
     case 'SET_PAUSED':
       return { ...state, paused: action.value };
 
-    case 'ZEN_END_SESSION':
-      if (state.mode !== 'relax') return state;
-      return endCombo({ ...state, gameOver: true, paused: false });
-
     // The combo ran out of time. `match` is the match the time was measured
     // from, so a late timer can never end a combo that has just grown.
     case 'COMBO_END':

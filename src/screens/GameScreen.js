@@ -1391,13 +1391,6 @@ export default function GameScreen({ navigation, route }) {
     }).catch(() => {});
   }, [mode, state.boards[0], state.movesLeft]);
 
-  // Clear save when the session is intentionally ended (End Session / time's up)
-  useEffect(() => {
-    if (mode === 'relax' && state.gameOver) {
-      AsyncStorage.removeItem('savedRelaxGame_5').catch(() => {});
-    }
-  }, [mode, state.gameOver]);
-
   // ── Keyboard controls (web) ───────────────────────────────────────────────────
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1815,7 +1808,6 @@ export default function GameScreen({ navigation, route }) {
       {paused && !gameOver && !showLeaveConfirm && (
         <PauseScreen
           onResume={() => dispatch({ type: 'TOGGLE_PAUSE' })}
-          onEnd={mode === 'relax' ? () => dispatch({ type: 'ZEN_END_SESSION' }) : null}
           onMenu={handleConfirmLeave}
         />
       )}
@@ -1838,16 +1830,15 @@ export default function GameScreen({ navigation, route }) {
 
       {shownGameOver && (
         <GameOverScreen
-          title={isSolo ? { relax: 'Session ended', daily: 'Daily done', 'solo-normal': 'Stuck' }[mode] ?? "Time's up"
+          title={isSolo ? { daily: 'Daily done', 'solo-normal': 'Stuck' }[mode] ?? "Time's up"
             : winner == null ? 'Draw' : winner === 0 ? 'Player 1 wins' : mode === 'ai' ? 'Computer wins' : 'Player 2 wins'}
           scores={scores}
           best={!isSolo ? null : state.attempt > 1 ? state.best.score : bestScore}
           isNewBest={state.attempt > 1 ? state.best.attempt === state.attempt : isNewBest}
-          note={mode === 'relax' && zenLevel > 1 ? `Level ${zenLevel} reached` : null}
           colour={chain.event?.matches.at(-1)?.type}
           daily={mode === 'daily' ? state : null}
           name={nameForm}
-          saved={leaderboard.saved && (mode === 'relax' ? 'level' : 'score')}
+          saved={leaderboard.saved}
           onAgain={() => dispatch({ type: 'RESET', day: dayOf() })}
           onMenu={() => navigation.navigate('Menu')}
         />

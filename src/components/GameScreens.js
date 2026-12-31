@@ -30,12 +30,11 @@ function Cover({ colour, children }) {
   );
 }
 
-export const PauseScreen = ({ onResume, onEnd, onMenu }) => (
+export const PauseScreen = ({ onResume, onMenu }) => (
   <Cover colour={1}>
     <Text style={styles.paused} accessibilityRole="header">Paused</Text>
     <View style={styles.buttons}>
       <Button label="Resume" wide onPress={onResume} />
-      {onEnd && <Button label="End session" wide outline style={styles.onPool} onPress={onEnd} />}
       <Button label="Main menu" wide outline style={styles.onPool} onPress={onMenu} />
     </View>
   </Cover>
@@ -126,7 +125,7 @@ export const NameScreen = ({ level, name }) => (
   </Cover>
 );
 
-export function GameOverScreen({ title, scores, best, isNewBest, note, colour, daily, name, saved, onAgain, onMenu }) {
+export function GameOverScreen({ title, scores, best, isNewBest, colour, daily, name, saved, onAgain, onMenu }) {
   const [told, setTold] = useState('');
   const again = daily?.attempt > 1; // then `best` is the best of the day
   return (
@@ -136,7 +135,6 @@ export function GameOverScreen({ title, scores, best, isNewBest, note, colour, d
       {best != null && (
         <Text style={words.body}>{isNewBest ? (again ? 'Your best today' : 'Your new best') : <>{again ? 'Best today' : 'Best score'} <Text style={{ fontWeight: '700' }}>{number(best)}</Text></>}</Text>
       )}
-      {note && <Text style={words.strong}>{note}</Text>}
 
       {daily && (
         <View style={styles.daily}>
@@ -145,8 +143,8 @@ export function GameOverScreen({ title, scores, best, isNewBest, note, colour, d
         </View>
       )}
 
-      {name && <NameForm {...name} what={daily || !note ? 'score' : 'level'} />}
-      {saved && <Text style={[words.strong, { marginTop: 14 }]}>Your {saved} is on the leaderboard.</Text>}
+      {name && <NameForm {...name} />}
+      {saved && <Text style={[words.strong, { marginTop: 14 }]}>Your score is on the leaderboard.</Text>}
 
       {!name && (
         <View style={styles.buttons}>
