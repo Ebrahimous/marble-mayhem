@@ -1420,20 +1420,17 @@ export default function GameScreen({ navigation, route }) {
         case 'ArrowUp':
         case 'w':
         case 'W':
-          finishChain();
-          dispatch({ type: 'COL_SLIDE', player: 0, col: s.selectedCol, dir: 'up' });
+          handleP1ColSlide(s.selectedCol, 'up');
           e.preventDefault();
           break;
         case 'ArrowDown':
         case 's':
         case 'S':
-          finishChain();
-          dispatch({ type: 'COL_SLIDE', player: 0, col: s.selectedCol, dir: 'down' });
+          handleP1ColSlide(s.selectedCol, 'down');
           e.preventDefault();
           break;
         case ' ':
-          finishChain();
-          dispatch({ type: 'ROW_SLIDE', player: 0, dir: 'right' });
+          handleP1RowSlide('right');
           e.preventDefault();
           break;
         default:
