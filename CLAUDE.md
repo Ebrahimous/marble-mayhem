@@ -48,7 +48,8 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 - `src/components/TutorialModal.js`, `src/lessons.js`: "How to play"; a board plays each lesson with the real rules.
 - `src/components/CrashScreen.js`: what players see instead of an empty page when the game breaks.
 - `src/sounds.js`: every sound, all through one volume and limiter.
-- `tools/icon/make.js`: draws the app icons.
+- `tools/icon/make.js`: draws the app icons and the picture of a shared link (`public/share.png`).
+- `public/index.html`: the page itself, with the words and picture of a shared link; Expo fills in the title and the code.
 - `src/boards.js`: the three leaderboards (Timed scores, today's Daily, Relax levels): names, ranking, what counts. Raise `SEASON` when the scoring changes: it starts empty boards. `src/useLeaderboard.js` decides when to ask for a name and when to save; `src/firebase.js` talks to Firestore.
 - `firestore.rules`: a copy of the database rules. The real ones live in the Firebase console: the owner must paste changes there.
 - `public/sw.js`: service worker. It caches the manifest and game code but never the HTML page, so the game does not open offline yet.

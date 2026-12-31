@@ -65,8 +65,6 @@ function useMobileWebSetup() {
     document.fonts?.load('20px Dela'); // before the first screen needs it
 
     // PWA: link manifest + register service worker.
-    // Injected here instead of in index.html because Expo generates the HTML
-    // template and we can't easily modify it without ejecting.
     if (!document.querySelector('link[rel="manifest"]')) {
       const manifestLink = document.createElement('link');
       manifestLink.rel = 'manifest';
