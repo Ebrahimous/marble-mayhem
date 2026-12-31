@@ -1291,6 +1291,17 @@ export default function GameScreen({ navigation, route }) {
     return () => clearTimeout(t);
   }, [state.aiTick, state.gameOver, state.paused, mode, aiDifficulty, showTutorial]);
 
+  // ── Pause when the page is hidden (another app, a call, another tab) ──────────
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return undefined;
+    const onHide = () => {
+      if (!document.hidden || stateRef.current.gameOver || showTutorialRef.current) return;
+      dispatch({ type: 'SET_PAUSED', value: true });
+    };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, []);
+
   // ── Solo Time Attack countdown ────────────────────────────────────────────────
   useEffect(() => {
     if ((mode !== 'solo-time' && mode !== 'mayhem') || state.gameOver || state.paused || showTutorial) return;
