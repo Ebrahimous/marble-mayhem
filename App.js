@@ -9,6 +9,7 @@ import MenuScreen from './src/screens/MenuScreen';
 import GameScreen from './src/screens/GameScreen';
 import LeaderboardScreen from './src/screens/LeaderboardScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import CrashScreen from './src/components/CrashScreen';
 import { PAPER } from './src/look';
 
 const Stack = createNativeStackNavigator();
@@ -95,19 +96,21 @@ export default function App() {
   useMobileWebSetup();
 
   return (
-    <SafeAreaProvider>
-      <StatusBar style="dark" />
-      <NavigationContainer documentTitle={{ enabled: false }}>
-        <Stack.Navigator
-          initialRouteName="Menu"
-          screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: PAPER } }}
-        >
-          <Stack.Screen name="Menu" component={MenuScreen} />
-          <Stack.Screen name="Game" component={GameScreen} />
-          <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
-          <Stack.Screen name="Settings" component={SettingsScreen} />
-        </Stack.Navigator>
-      </NavigationContainer>
-    </SafeAreaProvider>
+    <CrashScreen>
+      <SafeAreaProvider>
+        <StatusBar style="dark" />
+        <NavigationContainer documentTitle={{ enabled: false }}>
+          <Stack.Navigator
+            initialRouteName="Menu"
+            screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: PAPER } }}
+          >
+            <Stack.Screen name="Menu" component={MenuScreen} />
+            <Stack.Screen name="Game" component={GameScreen} />
+            <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
+            <Stack.Screen name="Settings" component={SettingsScreen} />
+          </Stack.Navigator>
+        </NavigationContainer>
+      </SafeAreaProvider>
+    </CrashScreen>
   );
 }
