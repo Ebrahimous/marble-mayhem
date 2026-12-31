@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { shareText } from '../daily';
 import { INK, NOTE, PAPER, FLAT, WARN, DISPLAY, BODY, colourOf, mix } from '../look';
 import { pose, random } from '../board/roll';
-import { Button, Painting, click, words } from './ui';
+import { Button, Painting, click, useAlone, words } from './ui';
 
 const number = n => n.toLocaleString('en-US');
 
@@ -14,9 +14,10 @@ const number = n => n.toLocaleString('en-US');
 function Cover({ colour, children }) {
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const alone = useAlone();
   const r = Math.min(230, W * 0.52, H * 0.34);
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: PAPER }]} accessibilityViewIsModal>
+    <View ref={alone} style={[StyleSheet.absoluteFill, { backgroundColor: PAPER }]} accessibilityViewIsModal>
       <View style={StyleSheet.absoluteFill} pointerEvents="none">
         <Painting width={W} height={H} paint={g => g.paint(W / 2, H * 0.42, r, FLAT[colour], 2 + colour)} />
       </View>

@@ -1,5 +1,5 @@
 /** ui.js: the parts every screen outside the board is made of (docs/art/style-guide.md, 9 and 10). */
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -10,6 +10,21 @@ import Icon from './Icon';
 
 /** Does `fn` with the sound of a button. */
 export const click = fn => () => { sfx.playClick(); fn(); };
+
+/**
+ * For a screen that lies over others: returns a ref for its outer View. While it is
+ * there, the Tab key cannot reach what is behind it.
+ */
+export function useAlone() {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const own = ref.current;
+    const behind = [...(own?.parentElement?.children ?? [])].filter(other => other !== own && !other.inert);
+    behind.forEach((other) => { other.inert = true; });
+    return () => behind.forEach((other) => { other.inert = false; });
+  }, []);
+  return ref;
+}
 
 /** A still picture. paint(g) uses the calls of board/painter.js; for compose see board/still.js. */
 export function Painting({ width, height, ground, paint, compose, canvasRef, style }) {

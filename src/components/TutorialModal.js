@@ -18,7 +18,7 @@ import { createPainter } from '../board/painter';
 import { shell } from '../board/effects';
 import { REST } from '../board/roll';
 import { MARK, Scene } from '../board/scene';
-import { Button, IconButton, Painting, words } from './ui';
+import { Button, IconButton, Painting, useAlone, words } from './ui';
 import { placeWords } from './words';
 
 const SWIPE_MS = 460;
@@ -171,6 +171,7 @@ const Modes = () => [...MODES, ...(hasMouse() ? [KEYS] : [])].map(([name, text])
 
 export default function TutorialModal({ onClose }) {
   useBackButton(onClose);
+  const alone = useAlone();
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const choices = useChoices();
@@ -181,7 +182,7 @@ export default function TutorialModal({ onClose }) {
   const height = Math.max(200, Math.min(560, H - insets.top - insets.bottom - 269));
 
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: PAPER }]} accessibilityViewIsModal>
+    <View ref={alone} style={[StyleSheet.absoluteFill, { backgroundColor: PAPER }]} accessibilityViewIsModal>
       <View style={[styles.page, { paddingTop: insets.top + 4, paddingBottom: insets.bottom + 10 }]}>
         <View style={styles.head}>
           <Text style={styles.title} accessibilityRole="header">How to play</Text>
