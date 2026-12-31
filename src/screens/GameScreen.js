@@ -1351,7 +1351,8 @@ export default function GameScreen({ navigation, route }) {
   // score updates rather than only once at the end of a run.
   useEffect(() => {
     if (!isSolo) return;
-    const score = state.scores[0];
+    // In RELAX the points of a running combo are never lost, so they count already.
+    const score = state.scores[0] + (mode === 'relax' ? state.comboBank : 0);
     // Score is back to 0 after a reset — an earlier round's "NEW BEST" must
     // not carry over to this one.
     if (score <= 0) { setIsNewBest(false); return; }
@@ -1366,7 +1367,7 @@ export default function GameScreen({ navigation, route }) {
       }
     });
     return () => { stale = true; };
-  }, [isSolo, mode, state.scores[0]]);
+  }, [isSolo, mode, state.scores[0], state.comboBank]);
 
   // ── RELAX auto-save: persist progress on every move so the player can resume ──
   useEffect(() => {
