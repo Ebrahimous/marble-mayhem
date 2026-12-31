@@ -1392,6 +1392,7 @@ export default function GameScreen({ navigation, route }) {
     const onKey = (e) => {
       const s = stateRef.current;
       if (e.target?.tagName === 'INPUT') return; // typing a name
+      if (e.ctrlKey || e.metaKey || e.altKey) return; // the browser's own shortcuts
       if (s.gameOver || showTutorialRef.current || showLeaveConfirmRef.current) return;
 
       if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
