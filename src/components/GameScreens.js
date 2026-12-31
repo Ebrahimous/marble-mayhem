@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { shareText } from '../daily';
 import { INK, NOTE, PAPER, FLAT, WARN, DISPLAY, BODY, colourOf, mix } from '../look';
 import { pose, random } from '../board/roll';
-import { Button, Painting, click, useAlone, words } from './ui';
+import { Button, Painting, SoundSwitches, click, useAlone, words } from './ui';
 
 const number = n => n.toLocaleString('en-US');
 
@@ -37,6 +37,9 @@ export const PauseScreen = ({ onResume, onMenu }) => (
     <View style={styles.buttons}>
       <Button label="Resume" wide onPress={onResume} />
       <Button label="Main menu" wide outline style={styles.onPool} onPress={onMenu} />
+    </View>
+    <View style={styles.switches}>
+      <SoundSwitches short style={styles.switch} />
     </View>
   </Cover>
 );
@@ -175,6 +178,11 @@ const styles = StyleSheet.create({
   score: { fontFamily: DISPLAY, fontSize: 'min(64px, 15vw)', lineHeight: 76, color: INK, textAlign: 'center' },
   text: { maxWidth: 300, textAlign: 'center', marginTop: 6 },
   buttons: { gap: 12, marginTop: 28 },
+  switches: { width: 240, marginTop: 12, gap: 12 },
+  switch: {
+    minHeight: 52, paddingVertical: 3, paddingLeft: 20, paddingRight: 8, borderRadius: 26,
+    borderWidth: 2, borderColor: INK, borderBottomWidth: 2, borderBottomColor: INK, backgroundColor: PAPER,
+  },
   onPool: { backgroundColor: PAPER },
   daily: { marginTop: 16, alignItems: 'center' },
   name: { marginTop: 22, width: 280, alignItems: 'center', gap: 10 },

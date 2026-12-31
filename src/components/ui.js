@@ -1,11 +1,12 @@
 /** ui.js: the parts every screen outside the board is made of (docs/art/style-guide.md, 9 and 10). */
-import React, { useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { INK, NOTE, PAPER, DISPLAY, BODY } from '../look';
 import { picture } from '../board/still';
 import * as sfx from '../sounds';
+import * as haptics from '../haptics';
 import Icon from './Icon';
 
 /** Does `fn` with the sound of a button. */
@@ -61,6 +62,44 @@ export function IconButton({ icon, label, onPress }) {
   );
 }
 
+/** The whole row is the switch. */
+export function Switch({ label, text, on, onChange, style, children }) {
+  return (
+    <TouchableOpacity style={[styles.row, style]} onPress={onChange} accessibilityRole="switch" aria-checked={on} accessibilityLabel={label}>
+      <View style={{ flex: 1 }}>
+        <Text style={words.strong}>{label}</Text>
+        {!!text && <Text style={words.note}>{text}</Text>}
+        {children}
+      </View>
+      <View style={[styles.track, on && { backgroundColor: INK }]}>
+        <View style={[styles.knob, on && { left: 24, backgroundColor: '#FFFFFF' }]} />
+      </View>
+    </TouchableOpacity>
+  );
+}
+
+/**
+ * Sound and vibration, in Settings and on the pause screen. Both are read when the game loads.
+ * short: only the names, but a phone that cannot vibrate still says why nothing happens.
+ */
+export function SoundSwitches({ short, style }) {
+  const canVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
+  const [sound, setSound] = useState(() => !sfx.isMuted());
+  const [vibration, setVibration] = useState(haptics.isHapticsEnabled);
+  return (
+    <>
+      <Switch
+        label="Sound" text={short ? '' : 'Marbles, matches and power-ups'} on={sound} style={style}
+        onChange={() => { setSound(!sfx.toggleMuted()); sfx.playClick(); }}
+      />
+      <Switch
+        label="Vibration" text={short && canVibrate ? '' : 'On Android phones only'} on={vibration} style={style}
+        onChange={click(() => { haptics.setHapticsEnabled(!vibration); setVibration(!vibration); haptics.vibrateClick(); })}
+      />
+    </>
+  );
+}
+
 /** Two or three choices next to each other, one of them chosen. options: [[value, name]]. */
 export function Segments({ label, options, value, onPick, style }) {
   return (
@@ -102,6 +141,9 @@ const styles = StyleSheet.create({
   wide: { minHeight: 52, borderRadius: 26, width: 240 },
   buttonWords: { fontFamily: BODY, fontWeight: '700', fontSize: 16, color: INK },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingVertical: 10, borderBottomWidth: 1.5, borderBottomColor: 'rgba(30,26,28,0.14)' },
+  track: { width: 52, height: 32, borderRadius: 16, borderWidth: 2, borderColor: INK },
+  knob: { position: 'absolute', left: 4, top: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: INK },
   segments: { flexDirection: 'row', height: 52, padding: 2, borderRadius: 26, borderWidth: 2, borderColor: INK, backgroundColor: PAPER },
   segment: { flex: 1, minHeight: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   segmentWords: { fontFamily: BODY, fontWeight: '600', fontSize: 17, color: INK },

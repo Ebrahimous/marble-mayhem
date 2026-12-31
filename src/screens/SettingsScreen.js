@@ -10,9 +10,7 @@ import { setChoice, useChoices } from '../settings';
 import { pose, random, RADIUS } from '../board/roll';
 import { ResetScreen } from '../components/GameScreens';
 import Icon from '../components/Icon';
-import { Button, Page, Painting, click, words } from '../components/ui';
-import * as sfx from '../sounds';
-import * as haptics from '../haptics';
+import { Button, Page, Painting, SoundSwitches, Switch, click, words } from '../components/ui';
 
 // The browser offers to install the game once, soon after the page has loaded.
 let offer = null;
@@ -79,28 +77,10 @@ function Cards({ label, options, value, onPick, width, height, ground, paint }) 
   );
 }
 
-/** The whole row is the switch. */
-function Switch({ label, text, on, onChange, children }) {
-  return (
-    <TouchableOpacity style={styles.row} onPress={onChange} accessibilityRole="switch" aria-checked={on} accessibilityLabel={label}>
-      <View style={{ flex: 1 }}>
-        <Text style={words.strong}>{label}</Text>
-        <Text style={words.note}>{text}</Text>
-        {children}
-      </View>
-      <View style={[styles.track, on && { backgroundColor: INK }]}>
-        <View style={[styles.knob, on && { left: 24, backgroundColor: '#FFFFFF' }]} />
-      </View>
-    </TouchableOpacity>
-  );
-}
-
 export default function SettingsScreen({ navigation }) {
   const { width: W } = useWindowDimensions();
   const inner = Math.min(W, 480) - 32;
   const choices = useChoices();
-  const [sound, setSound] = useState(true);
-  const [vibration, setVibration] = useState(true);
   const [install, setInstall] = useState(offer);
 
   const [relax, setRelax] = useState(null);   // { best, played }
@@ -113,8 +93,6 @@ export default function SettingsScreen({ navigation }) {
       const best = parseInt(score, 10) || 0;
       setRelax({ best, played: best > 0 || !!game });
     })().catch(() => {});
-    AsyncStorage.getItem('soundMuted').then(v => setSound(v !== 'true'));
-    AsyncStorage.getItem('hapticsEnabled').then(v => setVibration(v !== 'false'));
     onOffer = setInstall;
     return () => { onOffer = null; };
   }, []);
@@ -142,14 +120,7 @@ export default function SettingsScreen({ navigation }) {
       >
         <Painting width={206} height={34} paint={paintShapes(strong)} style={{ marginTop: 6 }} />
       </Switch>
-      <Switch
-        label="Sound" text="Marbles, matches and power-ups" on={sound}
-        onChange={() => { setSound(!sfx.toggleMuted()); sfx.playClick(); }}
-      />
-      <Switch
-        label="Vibration" text="On Android phones only" on={vibration}
-        onChange={click(() => { haptics.setHapticsEnabled(!vibration); setVibration(!vibration); haptics.vibrateClick(); })}
-      />
+      <SoundSwitches />
       {relax && (
         <View style={styles.row}>
           <View style={{ flex: 1 }} aria-live="polite">
@@ -180,6 +151,4 @@ const styles = StyleSheet.create({
   cardName: { height: 34, flexDirection: 'row', gap: 4, alignItems: 'center', justifyContent: 'center', borderBottomLeftRadius: 12, borderBottomRightRadius: 12 },
   cardWords: { fontFamily: BODY, fontWeight: '600', fontSize: 16, color: INK },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingVertical: 10, borderBottomWidth: 1.5, borderBottomColor: 'rgba(30,26,28,0.14)' },
-  track: { width: 52, height: 32, borderRadius: 16, borderWidth: 2, borderColor: INK },
-  knob: { position: 'absolute', left: 4, top: 4, width: 20, height: 20, borderRadius: 10, backgroundColor: INK },
 });
