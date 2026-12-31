@@ -20,6 +20,7 @@ export function useLeaderboard(state) {
   const [name, setName] = useState('');
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);    // the player waits for the save
   const run = useRef(0);                      // a slow answer about an earlier game must not change this one
   const saving = useRef(new Set());           // entries on their way, so none is sent twice
 
@@ -53,6 +54,7 @@ export function useLeaderboard(state) {
     setAsking(null);
     setSaved(false);
     setError(null);
+    setBusy(false);
     const entry = entryOf(state);
     if (entry) check(entry).catch(() => {});
     return () => { run.current++; };
@@ -60,10 +62,11 @@ export function useLeaderboard(state) {
 
   /** Saves under the name. True when it is done and the player is still waiting for it. */
   const save = useCallback(async () => {
-    if (!asking) return false;
+    if (!asking || busy) return false;
     const no = run.current;
     const who = name.trim() || 'Player';
     setError(null);
+    setBusy(true);
     try {
       await AsyncStorage.setItem(NAME, who);
       if (!await send(asking, who)) return false; // a second tap
@@ -73,16 +76,19 @@ export function useLeaderboard(state) {
       setSaved(true);
       return true;
     } catch (e) {
-      if (run.current === no) setError(`Could not save: ${e?.code ?? e?.message ?? 'unknown error'}`);
+      if (run.current === no) {
+        setError(e?.code === 'unavailable' ? 'Not saved. Check your connection and try again.' : `Could not save: ${e?.code ?? e?.message ?? 'unknown error'}`);
+      }
       return false;
-    }
-  }, [asking, name]);
+    } finally { if (run.current === no) setBusy(false); }
+  }, [asking, name, busy]);
 
   const skip = useCallback(() => {
     run.current++;
     if (asking) done(asking.value).catch(() => {});
     setAsking(null);
+    setBusy(false);
   }, [asking]);
 
-  return { asking, name, setName, save, skip, saved, error };
+  return { asking, name, setName, save, skip, saved, error, busy };
 }

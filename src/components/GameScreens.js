@@ -101,7 +101,7 @@ async function share(text) {
   return done ? 'Copied. Paste it anywhere.' : 'This browser does not allow copying.';
 }
 
-const NameForm = ({ value, onChange, onSave, onSkip, error, what = 'score' }) => (
+const NameForm = ({ value, onChange, onSave, onSkip, error, busy, what = 'score' }) => (
   <View style={styles.name}>
     <Text style={words.strong}>Your name for the leaderboard</Text>
     <TextInput
@@ -109,7 +109,7 @@ const NameForm = ({ value, onChange, onSave, onSkip, error, what = 'score' }) =>
       accessibilityLabel="Your name for the leaderboard" maxLength={20} returnKeyType="done" onSubmitEditing={onSave} autoFocus
     />
     {error && <Text style={[words.body, { color: WARN, textAlign: 'center' }]}>{error}</Text>}
-    <Button label={`Save ${what}`} wide onPress={onSave} />
+    <Button label={busy ? 'Saving…' : `Save ${what}`} wide onPress={onSave} />
     <TouchableOpacity style={styles.skip} onPress={click(onSkip)} accessibilityRole="button">
       <Text style={words.strong}>Skip</Text>
     </TouchableOpacity>

@@ -1226,7 +1226,7 @@ export default function GameScreen({ navigation, route }) {
   const namingRef = useRef(false);
   namingRef.current = naming;
   const nameForm = leaderboard.asking && {
-    value: leaderboard.name, onChange: leaderboard.setName, onSave: leaderboard.save, onSkip: leaderboard.skip, error: leaderboard.error,
+    value: leaderboard.name, onChange: leaderboard.setName, onSave: leaderboard.save, onSkip: leaderboard.skip, error: leaderboard.error, busy: leaderboard.busy,
   };
 
   useEffect(() => {

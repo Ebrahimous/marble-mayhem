@@ -8,12 +8,11 @@ import { initializeApp, getApps } from 'firebase/app';
 import {
   getFirestore,
   collection,
-  addDoc,
+  doc,
   query,
   orderBy,
   limit,
   getDocsFromServer,
-  serverTimestamp,
 } from 'firebase/firestore';
 
 import { collectionOf, fits, rank } from './boards';
@@ -47,11 +46,35 @@ export async function fetchLeaderboard(board) {
 /** Would this score (or level) get a place on that board? */
 export const scoreQualifies = async (board, score) => score > 0 && fits(score, await fetchLeaderboard(board));
 
+const SAVE_MS = 10000;
+
+/**
+ * Adds an entry, or fails when the server cannot be reached. This is a request of
+ * its own because the library waits for a connection without end, sends the score
+ * then, even after "Skip", and holds a second try back behind the first.
+ */
 export async function saveScore(board, name, score) {
-  await addDoc(collection(db, collectionOf(board)), {
-    name: name.trim() || 'Player',
-    score,
-    date: new Date().toISOString().slice(0, 10),
-    createdAt: serverTimestamp(),
-  });
+  const { projectId, apiKey } = firebaseConfig;
+  const documents = `projects/${projectId}/databases/(default)/documents`;
+  const entry = {
+    name: { stringValue: name.trim() || 'Player' },
+    score: { integerValue: String(score) },
+    date: { stringValue: new Date().toISOString().slice(0, 10) },
+  };
+  const write = {
+    update: { name: `${documents}/${doc(collection(db, collectionOf(board))).path}`, fields: entry },
+    updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }],
+    currentDocument: { exists: false },
+  };
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), SAVE_MS);
+  let answer;
+  try {
+    answer = await fetch(`https://firestore.googleapis.com/v1/${documents}:commit?key=${apiKey}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [write] }), signal: stop.signal,
+    });
+  } catch {
+    throw Object.assign(new Error('No answer'), { code: 'unavailable' });
+  } finally { clearTimeout(timer); }
+  if (!answer.ok) throw new Error(`error ${answer.status}`);
 }
