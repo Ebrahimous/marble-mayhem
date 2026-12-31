@@ -54,6 +54,17 @@ export const LeaveScreen = ({ saved, onLeave, onStay }) => (
   </Cover>
 );
 
+export const RestartScreen = ({ onRestart, onStay }) => (
+  <Cover colour={3}>
+    <Text style={words.big} accessibilityRole="header">Start over?</Text>
+    <Text style={[words.body, styles.text]}>This game will be lost.</Text>
+    <View style={styles.buttons}>
+      <Button label="Keep playing" wide onPress={onStay} />
+      <Button label="Start over" wide outline style={styles.onPool} onPress={onRestart} />
+    </View>
+  </Cover>
+);
+
 /** Asks before RELAX starts over (from Settings). */
 export const ResetScreen = ({ score, onReset, onStay }) => (
   <Cover colour={0}>

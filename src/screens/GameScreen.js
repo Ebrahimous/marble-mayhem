@@ -38,7 +38,7 @@ import { useChainPlayback } from '../useChainPlayback';
 import BallView from '../components/BallView';
 import PlayBoard from '../components/PlayBoard';
 import TutorialModal from '../components/TutorialModal';
-import { GameOverScreen, LeaveScreen, NameScreen, PauseScreen } from '../components/GameScreens';
+import { GameOverScreen, LeaveScreen, NameScreen, PauseScreen, RestartScreen } from '../components/GameScreens';
 import * as sfx from '../sounds';
 import * as haptics from '../haptics';
 import { useLeaderboard } from '../useLeaderboard';
@@ -1212,10 +1212,10 @@ export default function GameScreen({ navigation, route }) {
   // ── Leaving the game ──────────────────────────────────────────────────────────
   // The ◀ button and the phone's Back do the same: pause, and ask before going to
   // the menu. RELAX is always saved, so it leaves at once.
-  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
-  const showLeaveConfirmRef = useRef(false);
-  showLeaveConfirmRef.current = showLeaveConfirm;
-  const pausedBeforeConfirmRef = useRef(false);
+  const [question, setQuestion] = useState(null); // 'leave' or 'restart', while the player is asked
+  const questionRef = useRef(null);
+  questionRef.current = question;
+  const pausedBeforeRef = useRef(false);
 
   // ── Leaderboard ───────────────────────────────────────────────────────────────
   const leaderboard = useLeaderboard(state);
@@ -1228,13 +1228,18 @@ export default function GameScreen({ navigation, route }) {
     value: leaderboard.name, onChange: leaderboard.setName, onSave: leaderboard.save, onSkip: leaderboard.skip, error: leaderboard.error, busy: leaderboard.busy,
   };
 
-  const handleCancelLeave = useCallback(() => {
-    setShowLeaveConfirm(false);
-    dispatch({ type: 'SET_PAUSED', value: pausedBeforeConfirmRef.current });
+  const ask = useCallback((about) => {
+    pausedBeforeRef.current = stateRef.current.paused;
+    dispatch({ type: 'SET_PAUSED', value: true });
+    setQuestion(about);
+  }, []);
+  const handleStay = useCallback(() => {
+    setQuestion(null);
+    dispatch({ type: 'SET_PAUSED', value: false });
   }, []);
 
   const handleConfirmLeave = useCallback(() => {
-    setShowLeaveConfirm(false);
+    setQuestion(null);
     const asks = mode === 'relax' && !stateRef.current.gameOver && !!leaderboardRef.current.asking && !namingRef.current;
     // Persist RELAX state so the player can resume from the menu
     if (mode === 'relax' && !stateRef.current.gameOver) {
@@ -1258,12 +1263,14 @@ export default function GameScreen({ navigation, route }) {
   const leave = useCallback(() => {
     if (stateRef.current.gameOver) { navigation.navigate('Menu'); return; }
     if (mode === 'relax') { handleConfirmLeave(); return; }
-    pausedBeforeConfirmRef.current = stateRef.current.paused;
-    dispatch({ type: 'SET_PAUSED', value: true });
-    setShowLeaveConfirm(true);
+    ask('leave');
   }, [navigation, mode, handleConfirmLeave]);
   const requestLeave = useCallback(() => { sfx.playClick(); leave(); }, [leave]);
-  useBackButton(() => (showLeaveConfirmRef.current ? handleCancelLeave() : leave())); // Back answers "Leave?" with no
+  useBackButton(() => {
+    if (!questionRef.current) { leave(); return; }
+    setQuestion(null); // Back answers no, and shows what was there before
+    dispatch({ type: 'SET_PAUSED', value: pausedBeforeRef.current });
+  });
 
   // ── AI timer ──────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -1393,7 +1400,7 @@ export default function GameScreen({ navigation, route }) {
       const s = stateRef.current;
       if (e.target?.tagName === 'INPUT') return; // typing a name
       if (e.ctrlKey || e.metaKey || e.altKey) return; // the browser's own shortcuts
-      if (s.gameOver || showTutorialRef.current || showLeaveConfirmRef.current) return;
+      if (s.gameOver || showTutorialRef.current || questionRef.current) return;
 
       if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
         dispatch({ type: 'TOGGLE_PAUSE' });
@@ -1466,8 +1473,10 @@ export default function GameScreen({ navigation, route }) {
     sfx.playMove();
     dispatch({ type: 'ROW_SLIDE', player: 1, dir });
   }, []);
+  const requestRestart = useCallback(() => { sfx.playClick(); ask('restart'); }, []);
   const restart = useCallback(() => {
-    sfx.playClick();
+    setQuestion(null);
+    clock.current = newClock();
     dispatch({ type: 'RESET', day: dayOf() });
   }, []);
 
@@ -1654,7 +1663,7 @@ export default function GameScreen({ navigation, route }) {
           onRowSlide={handleP1RowSlide}
           onDragStart={finishChain}
           onBack={requestLeave}
-          onRestart={mode === 'relax' ? null : restart} // Settings starts Relax over, after asking
+          onRestart={mode === 'relax' ? null : requestRestart} // Settings starts Relax over, after asking
           onPause={() => { sfx.playClick(); dispatch({ type: 'TOGGLE_PAUSE' }); }}
         />
       )}
@@ -1711,7 +1720,7 @@ export default function GameScreen({ navigation, route }) {
 
           {/* Reset button */}
           <TouchableOpacity
-            onPress={restart}
+            onPress={requestRestart}
             style={styles.headerBtn}
           >
             <Text style={styles.headerBtnTxt}>↺</Text>
@@ -1797,16 +1806,16 @@ export default function GameScreen({ navigation, route }) {
         </Animated.View>
       )}
 
-      {paused && !gameOver && !showLeaveConfirm && (
+      {paused && !gameOver && !question && (
         <PauseScreen
           onResume={() => dispatch({ type: 'TOGGLE_PAUSE' })}
-          onMenu={handleConfirmLeave}
+          onMenu={leave}
         />
       )}
 
-      {/* Leave-game confirmation (the ◀ button or the phone's Back) */}
-      {showLeaveConfirm && (
-        <LeaveScreen saved={mode === 'daily' && state.day === dayOf()} onLeave={handleConfirmLeave} onStay={handleCancelLeave} />
+      {question === 'restart' && <RestartScreen onRestart={restart} onStay={handleStay} />}
+      {question === 'leave' && (
+        <LeaveScreen saved={mode === 'daily' && state.day === dayOf()} onLeave={handleConfirmLeave} onStay={handleStay} />
       )}
 
       {naming && nameForm && (
@@ -1831,7 +1840,7 @@ export default function GameScreen({ navigation, route }) {
           daily={mode === 'daily' ? state : null}
           name={nameForm}
           saved={leaderboard.saved}
-          onAgain={() => dispatch({ type: 'RESET', day: dayOf() })}
+          onAgain={restart}
           onMenu={() => navigation.navigate('Menu')}
         />
       )}
