@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { shareText } from '../daily';
 import { INK, NOTE, PAPER, FLAT, WARN, DISPLAY, BODY, colourOf, mix } from '../look';
 import { pose, random } from '../board/roll';
+import Icon from './Icon';
 import { Button, Painting, SoundSwitches, click, useAlone, words } from './ui';
 
 const number = n => n.toLocaleString('en-US');
@@ -64,6 +65,22 @@ export const RestartScreen = ({ onRestart, onStay }) => (
     <View style={styles.buttons}>
       <Button label="Keep playing" wide onPress={onStay} />
       <Button label="Start over" wide outline style={styles.onPool} onPress={onRestart} />
+    </View>
+  </Cover>
+);
+
+/** How to put the game on the Home Screen of an iPhone or iPad (from Settings). */
+export const InstallScreen = ({ onClose }) => (
+  <Cover colour={1}>
+    <Text style={[words.big, { textAlign: 'center' }]} accessibilityRole="header">Add to Home Screen</Text>
+    <View style={styles.steps}>
+      <Text style={words.body}>1. Tap <Text style={styles.strong}>Share</Text> <View style={styles.inWords}><Icon name="share" size={22} /></View> in your browser. If you don't see it, tap <Text style={styles.strong}>•••</Text> first.</Text>
+      <Text style={words.body}>2. Scroll down and tap <Text style={styles.strong}>Add to Home Screen</Text>.</Text>
+      <Text style={words.body}>3. Tap <Text style={styles.strong}>Add</Text>.</Text>
+      <Text style={words.body}>Your scores and saved games stay in the browser. The app starts new.</Text>
+    </View>
+    <View style={styles.buttons}>
+      <Button label="Got it" wide onPress={onClose} />
     </View>
   </Cover>
 );
@@ -173,6 +190,9 @@ export function GameOverScreen({ title, scores, best, isNewBest, colour, daily, 
 }
 
 const styles = StyleSheet.create({
+  steps: { width: '100%', maxWidth: 320, marginTop: 16, gap: 12 },
+  strong: { fontWeight: '700' },
+  inWords: { display: 'inline-block', verticalAlign: 'middle', marginTop: -6 },
   middle: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
   paused: { fontFamily: DISPLAY, fontSize: 47, lineHeight: 56, color: INK },
   score: { fontFamily: DISPLAY, fontSize: 'min(64px, 15vw)', lineHeight: 76, color: INK, textAlign: 'center' },

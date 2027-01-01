@@ -6,9 +6,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { INK, PAPER, BLUSH, STRIP, FLAT, BODY, mix } from '../look';
 import { useBackButton } from '../backButton';
 import { BEST_COMBO } from '../bestCombo';
+import { installsByHand } from '../install';
 import { setChoice, useChoices } from '../settings';
 import { pose, random, RADIUS } from '../board/roll';
-import { ResetScreen } from '../components/GameScreens';
+import { InstallScreen, ResetScreen } from '../components/GameScreens';
 import Icon from '../components/Icon';
 import { Button, Page, Painting, SoundSwitches, Switch, click, words } from '../components/ui';
 
@@ -85,7 +86,9 @@ export default function SettingsScreen({ navigation }) {
 
   const [relax, setRelax] = useState(null);   // { best, played }
   const [asking, setAsking] = useState(false);
-  useBackButton(() => (asking ? setAsking(false) : navigation.goBack()));
+  const [steps, setSteps] = useState(false);  // how to install it by hand
+  const close = () => { setAsking(false); setSteps(false); };
+  useBackButton(() => (asking || steps ? close() : navigation.goBack()));
 
   useEffect(() => {
     (async () => {
@@ -105,7 +108,8 @@ export default function SettingsScreen({ navigation }) {
   };
 
   const strong = choices.strongShapes === 'true';
-  if (asking) return <ResetScreen score={relax.best} onReset={resetRelax} onStay={() => setAsking(false)} />;
+  if (asking) return <ResetScreen score={relax.best} onReset={resetRelax} onStay={close} />;
+  if (steps) return <InstallScreen onClose={close} />;
   return (
     <Page title="Settings" onBack={() => navigation.goBack()}>
       <Cards
@@ -130,13 +134,14 @@ export default function SettingsScreen({ navigation }) {
           {relax.played && <Button label="Reset" outline accessibilityLabel="Reset Relax" onPress={() => setAsking(true)} />}
         </View>
       )}
-      {install && (
+      {(install || installsByHand(window)) && (
         <View style={styles.row}>
           <View style={{ flex: 1 }}>
             <Text style={words.strong}>Add to Home Screen</Text>
             <Text style={words.note}>Opens the game like an app</Text>
           </View>
-          <Button label="Add" outline onPress={() => { install.prompt(); offer = null; setInstall(null); }} />
+          {install ? <Button label="Add" outline onPress={() => { install.prompt(); offer = null; setInstall(null); }} />
+            : <Button label="Show how" outline accessibilityLabel="Show how to add to Home Screen" onPress={() => setSteps(true)} />}
         </View>
       )}
     </Page>

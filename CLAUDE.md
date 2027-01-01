@@ -38,6 +38,7 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 - `src/bestCombo.js`: the longest combo of RELAX, saved on the device.
 - `src/playback.js`: timing for playing a chain back step by step. The reducer's result is already final; this only affects drawing.
 - `src/look.js`: colours, fonts and the layout of the new design; `docs/art/style-guide.md` explains them.
+- `src/install.js`: who sees the steps for adding the game to the Home Screen (iPhone and iPad, where no website can install itself).
 - `src/settings.js`: the saved choices: board look (Spill or The big one), stronger shapes.
 - `src/board/spill.js`: the paint puddles of the menu, and the flood when a mode opens (timed in `MenuScreen.js`).
 - `src/board/title.js`: the name of the game on the menu, drawn as paths with a real marble for the "o", and the timing of its opening (played by `playOpening` in `MenuScreen.js`).
