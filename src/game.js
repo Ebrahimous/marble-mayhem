@@ -228,7 +228,7 @@ function addFromJar(board, powerUps, painting) {
   const { id, type } = best[Math.floor(rand() * best.length)];
   return {
     powerUps: { ...powerUps, [id]: { type: 'colorbomb', timer: null, targetColor: type } },
-    painting: { ...painting, jar: painting.jar - JAR },
+    painting: { ...painting, jar: painting.jar - JAR, mix: painting.mix.slice(JAR) },
   };
 }
 

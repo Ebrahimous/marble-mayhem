@@ -8,7 +8,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { REST } from '../board/roll';
-import { DISPLAY, FLAT, INK, PAPER } from '../look';
+import { BODY, FLAT, INK, PAPER } from '../look';
 import { JAR, leftOf } from '../paintings';
 import { GOLD, TONES, pictureAt } from '../pictures';
 import * as sfx from '../sounds';
@@ -16,6 +16,7 @@ import * as haptics from '../haptics';
 import Icon from './Icon';
 import Picture, { boxesOf } from './Picture';
 import { Painting, click, lessMotion } from './ui';
+import Jar from './Jar';
 
 const FLY_MS = 520;     // a drop of paint, from its marble to the picture
 const OPEN_MS = 1500;   // the whole picture, after an area is finished
@@ -24,16 +25,22 @@ const DROPS = 12;       // at most, for one step
 const NAMES = ['Red', 'Blue', 'Green', 'Amber', 'Purple', 'Gold'];
 
 const Dot = React.memo(({ c, d }) => (
-  <Painting width={d} height={d} paint={g => g.marbles([{ x: d * 0.48, y: d * 0.47, r: d * 0.42, c, m: REST }], PAPER)} />
+  <Painting
+    width={d} height={d} paint={g => g.marbles([{ x: d / 2, y: d / 2, r: d / 2, c, m: REST }], PAPER)}
+    compose={(g, picture) => { // only the marble, without the paper around it
+      g.beginPath();
+      g.arc(d / 2, d / 2, d / 2 - 0.4, 0, 2 * Math.PI);
+      g.clip();
+      g.drawImage(picture, 0, 0, d, d);
+    }}
+  />
 ));
 
 /** How many marbles of a colour the picture still needs. */
-const Need = ({ c, left, small }) => (
-  <View style={styles.need} accessibilityLabel={`${NAMES[c]}: ${left ? `${left} to go` : 'finished'}`}>
-    {c === GOLD ? <View style={[styles.leaf, small && { width: 12, height: 12 }]} /> : <Dot c={c} d={small ? 19 : 24} />}
-    <View style={{ minWidth: small ? 17 : 21 }}>
-      {left ? <Text style={[styles.count, small && { fontSize: 12 }]}>{left}</Text> : <Icon name="tick" size={small ? 15 : 17} />}
-    </View>
+const Need = ({ c, left, cell }) => (
+  <View style={[styles.need, { gap: cell < 52 ? 2 : 4 }]} accessibilityLabel={`${NAMES[c]}: ${left ? `${left} to go` : 'finished'}`}>
+    {c === GOLD ? <View style={[styles.leaf, { width: cell * 0.25, height: cell * 0.25 }]} /> : <Dot c={c} d={Math.round(cell * (cell < 52 ? 0.39 : 0.42))} />}
+    {left ? <Text style={[styles.count, { fontSize: Math.round(cell * (cell < 52 ? 0.35 : 0.37)) }]}>{left}</Text> : <Icon name="tick" size={Math.round(cell * 0.34)} />}
   </View>
 );
 
@@ -45,13 +52,14 @@ export default function Easel({ L, painting, filled, step, playing, closer, onSa
   const { n } = painting;
   const { areas } = pictureAt(n);
   const still = lessMotion();
-  const small = L.W < 380;
+  const colours = [0, 1, 2, 3, 4, ...(areas.some(a => a.c === GOLD) ? [GOLD] : [])];
+  const cell = Math.min(66, L.wide / (colours.length + 1)); // one for each colour and one for the jar
   const k = L.wide / 340;
   const tall = L.wide / 1.7;
 
-  const [seen, setSeen] = useState({ filled, jar: painting.jar }); // the paint that has landed
+  const [seen, setSeen] = useState({ filled, mix: painting.mix }); // the paint that has landed
   /** Paint only rises, also when quick moves land out of order. */
-  const land = (paint, left) => setSeen(old => ({ filled: old.filled.map((v, i) => Math.max(v, paint[i])), jar: left }));
+  const land = (paint, mix) => setSeen(old => ({ filled: old.filled.map((v, i) => Math.max(v, paint[i])), mix }));
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState(() => Math.max(0, areas.findLastIndex((a, i) => filled[i] < a.need))); // the area in the strip
   const timers = useRef(new Set());
@@ -70,7 +78,7 @@ export default function Easel({ L, painting, filled, step, playing, closer, onSa
 
   /** Where the paint of an area lands on the screen; -1 is the jar. */
   const placeOf = (area) => {
-    if (area < 0) return { x: L.left + (jar.current?.offsetLeft ?? 0) + 20, y: L.y - 20 };
+    if (area < 0) return { x: L.left + (jar.current?.offsetLeft ?? 0) + cell / 2, y: L.y - 22 };
     const b = boxesOf(n)[area];
     return {
       x: L.left + Math.min(320, Math.max(20, b.x + b.width / 2)) * k,
@@ -99,7 +107,7 @@ export default function Easel({ L, painting, filled, step, playing, closer, onSa
           .onfinish = () => node.remove();
       });
     }
-    later(() => land(paint.filled, paint.jar), still ? 0 : FLY_MS);
+    later(() => land(paint.filled, paint.mix), still ? 0 : FLY_MS);
   }, [step]);
   // The jar is emptied at the end of the move.
   const before = useRef(painting.jar);
@@ -108,7 +116,7 @@ export default function Easel({ L, painting, filled, step, playing, closer, onSa
     const emptied = painting.jar < step.paint.jar && before.current !== painting.jar;
     before.current = painting.jar;
     later(() => {
-      land(filled, painting.jar);
+      land(filled, painting.mix);
       if (emptied) { sfx.playDouble(); onSay('A colour bomb!'); }
     }, still ? 0 : FLY_MS + 60);
   }, [playing, painting]);
@@ -130,6 +138,7 @@ export default function Easel({ L, painting, filled, step, playing, closer, onSa
       layer.current.appendChild(ring);
       ring.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(8)', opacity: 0 }], { duration: 650, easing: 'ease-out' }).onfinish = () => ring.remove();
     });
+    setTarget(old => (seen.filled[old] < areas[old].need ? old : Math.max(0, areas.findLastIndex((a, i) => seen.filled[i] < a.need)))); // what is left to paint
     setOpen(true);
     clearTimeout(shut.current);
     if (areas.every((a, i) => seen.filled[i] >= a.need)) { later(onDone, DONE_MS); return; }
@@ -148,12 +157,10 @@ export default function Easel({ L, painting, filled, step, playing, closer, onSa
       >
         <Picture n={n} filled={seen.filled} style={{ transform: `translateY(${-pan}px)`, transition: `transform ${slow} ease-out` }} />
       </TouchableOpacity>
-      <View style={[styles.row, { left: L.left, top: L.easel + L.strip + 7, width: L.wide, gap: small ? 4 : 8 }]} pointerEvents="none">
-        <View style={styles.needs}>
-          {[0, 1, 2, 3, 4, ...(areas.some(a => a.c === GOLD) ? [GOLD] : [])].map(c => <Need key={c} c={c} left={leftOf(painting, c, seen.filled)} small={small} />)}
-        </View>
-        <View ref={jar} style={[styles.jar, small && { width: 36 }]} accessibilityLabel={`Paint jar: ${Math.min(seen.jar, JAR)} of ${JAR}`}>
-          <View style={[styles.inJar, { width: `${Math.min(1, seen.jar / JAR) * 100}%`, transitionProperty: 'width', transitionDuration: slow }]} />
+      <View style={[styles.row, { left: L.left, top: L.easel + L.strip + 4, width: L.wide }]} pointerEvents="none">
+        {colours.map(c => <View key={c} style={[styles.cell, { width: cell }]}><Need c={c} left={leftOf(painting, c, seen.filled)} cell={cell} /></View>)}
+        <View ref={jar} style={[styles.cell, { width: cell }]} accessibilityLabel={`Paint jar: ${Math.min(seen.mix.length, JAR)} of ${JAR}`}>
+          <Jar mix={seen.mix} height={Math.min(38, cell * 0.66)} />
         </View>
       </View>
       <View ref={layer} style={[StyleSheet.absoluteFill, { zIndex: 3 }]} pointerEvents="none" aria-hidden />
@@ -163,11 +170,9 @@ export default function Easel({ L, painting, filled, step, playing, closer, onSa
 
 const styles = StyleSheet.create({
   strip: { position: 'absolute', zIndex: 2, overflow: 'hidden', borderRadius: 12, boxShadow: `0 0 0 3px ${INK}` },
-  row: { position: 'absolute', height: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  needs: { flex: 1, maxWidth: 320, flexDirection: 'row', justifyContent: 'space-between' },
-  need: { flexDirection: 'row', alignItems: 'center', gap: 2 },
-  count: { fontFamily: DISPLAY, fontSize: 14, lineHeight: 18, color: INK },
-  leaf: { width: 15, height: 15, marginHorizontal: 4, borderRadius: 3, backgroundColor: TONES[GOLD][2], transform: [{ rotate: '45deg' }] },
-  jar: { width: 44, height: 20, borderWidth: 2.5, borderRightWidth: 6, borderColor: INK, borderRadius: 8, borderTopRightRadius: 4, borderBottomRightRadius: 4, backgroundColor: '#FFFCF7', overflow: 'hidden' },
-  inJar: { height: '100%', backgroundColor: FLAT[0] },
+  row: { position: 'absolute', height: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
+  cell: { alignItems: 'center', justifyContent: 'center' },
+  need: { flexDirection: 'row', alignItems: 'center' },
+  count: { fontFamily: BODY, fontWeight: '700', lineHeight: 30, color: INK },
+  leaf: { marginHorizontal: 3, borderRadius: 3, backgroundColor: TONES[GOLD][2], transform: [{ rotate: '45deg' }] },
 });

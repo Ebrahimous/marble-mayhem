@@ -3,11 +3,12 @@
  * cleared becomes paint: it goes into an area of its colour in the picture, or else
  * into the jar. There is no clock, no move limit and no way to lose.
  *
- * painting: { room, n, areas, jar }
+ * painting: { room, n, areas, jar, mix }
  *   room  : the room that is open. Everything in the rooms before it is painted
  *   n     : the picture on the easel; right after the last one of a room it is still that one
  *   areas : for the pictures of this room that have paint, the marbles in each area
  *   jar   : marbles in the paint jar; JAR of them make a colour bomb (see addFromJar in game.js)
+ *   mix   : the colour of each of them, the oldest first
  */
 import { isBoard, keepBoard } from './daily';
 import { colourOf } from './look';
@@ -17,7 +18,7 @@ export const PAINTINGS_KEY = 'paintings'; // where it is saved
 export const JAR = 12;
 const BURST_SHARE = 3; // a burst clears the whole board: one in three of its marbles counts
 
-export const newPaintings = () => ({ room: 1, n: 1, areas: {}, jar: 0 });
+export const newPaintings = () => ({ room: 1, n: 1, areas: {}, jar: 0, mix: [] });
 
 export const roomOf = n => Math.ceil(n / ROOM);
 export const inRoom = room => Array.from({ length: ROOM }, (_, i) => (room - 1) * ROOM + i + 1);
@@ -51,18 +52,18 @@ export const choose = (painting, n) => (roomOf(n) === painting.room && !isPainte
 
 /**
  * Pours what the steps of a move cleared. Each step gets `paint`, for the screen:
- * { n, filled, jar, drops: [{ row, col, c, area }] }, as it stands after the step; area -1 is the jar.
+ * { n, filled, jar, mix, drops: [{ row, col, c, area }] }, as it stands after the step; area -1 is the jar.
  */
 export function pour(painting, steps) {
   const { n } = painting;
   const { areas } = pictureAt(n);
   const filled = [...filledOf(painting, n)];
-  let { jar } = painting;
+  let { jar, mix } = painting;
   const poured = steps.map((step) => {
     const drops = [];
     const drop = (ball, c) => {
       const area = areas.findLastIndex((a, i) => a.c === c && filled[i] < a.need); // what is in front first: it is never hidden
-      if (area >= 0) filled[area]++; else if (c === GOLD) return; else jar++;
+      if (area >= 0) filled[area]++; else if (c === GOLD) return; else { jar++; mix = [...mix, c]; }
       drops.push({ row: ball.row, col: ball.col, c, area });
     };
     step.cleared.filter((ball, i) => ball.by !== -2 || i % BURST_SHARE === 0)
@@ -70,9 +71,9 @@ export function pour(painting, steps) {
     // Gold leaf grows with what was done well: a match of four or more, or a combo.
     const well = (step.match.size >= 4 ? 2 : 0) + (step.combo > 1 ? 1 : 0);
     step.cleared.slice(0, well).forEach(ball => drop(ball, GOLD));
-    return { ...step, paint: { n, filled: [...filled], jar, drops } };
+    return { ...step, paint: { n, filled: [...filled], jar, mix, drops } };
   });
-  const next = { ...painting, jar, areas: { ...painting.areas, [n]: filled } };
+  const next = { ...painting, jar, mix, areas: { ...painting.areas, [n]: filled } };
   const all = inRoom(painting.room).every(one => isPainted(next, one));
   return { steps: poured, painting: all ? { ...next, room: painting.room + 1, areas: {} } : next };
 }
@@ -95,7 +96,10 @@ export function readPaintings(text) {
     const needs = pictureAt(n).areas.map(a => a.need);
     if (Array.isArray(own) && own.length === needs.length && own.every(count)) areas[n] = own.map((v, i) => Math.min(v, needs[i]));
   });
-  const painting = { room: save.room, n: save.n, areas, jar: count(save.jar) ? save.jar : 0 };
+  const jar = count(save.jar) ? Math.min(save.jar, JAR) : 0;
+  const known = Array.isArray(save.mix) && save.mix.length === jar && save.mix.every(c => count(c) && c < GOLD);
+  const mix = known ? save.mix : Array.from({ length: jar }, (_, i) => i % GOLD); // older saves have no colours
+  const painting = { room: save.room, n: save.n, areas, jar, mix };
   if (inRoom(save.room).every(n => isPainted(painting, n))) Object.assign(painting, { room: save.room + 1, areas: {} });
   const here = count(save.n) && roomOf(save.n) === painting.room && !isPainted(painting, save.n);
   painting.n = here ? save.n : inRoom(painting.room).find(n => !isPainted(painting, n));

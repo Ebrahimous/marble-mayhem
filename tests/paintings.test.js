@@ -42,6 +42,7 @@ test('a long game: every marble becomes paint, and pictures and rooms follow eac
       assert.equal(sum(after) - sum(before), drops.filter(d => d.area >= 0).length);
       const filled = was.painting.jar + drops.filter(d => d.area < 0).length;
       assert.ok(s.painting.jar === filled || s.painting.jar === filled - JAR);
+      assert.equal(s.painting.mix.length, s.painting.jar);
       if (s.painting.jar !== filled) jars++;
       wonderful += drops.filter(d => d.c === GOLD).length;
       assert.ok(totalPainted(s.painting) >= totalPainted(was.painting));
@@ -65,7 +66,7 @@ test('the colour bomb of the jar is of the colour that is needed most, outside t
   let seen = 0;
   for (let n = 1; n <= 60; n++) withSeed(n, () => {
     const r = seeded(n);
-    let s = start({ ...newPaintings(), jar: JAR - 1, areas: { 1: pictureAt(1).areas.map(a => (a.c === 2 ? 0 : a.need)) } });
+    let s = start({ ...newPaintings(), jar: JAR - 1, mix: Array(JAR - 1).fill(0), areas: { 1: pictureAt(1).areas.map(a => (a.c === 2 ? 0 : a.need)) } });
     while (s.painting.jar >= JAR - 1 && !isFinished(s.painting)) s = game.gameReducer(s, moveOf(r));
     const made = Object.entries(s.powerUps).filter(([id, p]) => p.type === 'colorbomb' && !s.playback.steps.some(step => String(step.made) === id));
     made.forEach(([id, p]) => {
@@ -122,4 +123,12 @@ test('a damaged save keeps what it can, and another tab cannot undo progress', (
   assert.equal(isLessPainted(more, JSON.stringify(less)), false);
   assert.equal(isLessPainted({ ...less, room: 3 }, JSON.stringify(more)), false);
   assert.equal(isLessPainted(less, null), false);
+});
+
+test('the jar keeps its colours, and a save from before it had colours still opens', () => {
+  const save = { room: 1, n: 1, areas: {}, jar: 3 };
+  const mixOf = more => readPaintings(JSON.stringify({ ...save, ...more })).mix;
+  assert.deepEqual(mixOf({ mix: [4, 4, 2] }), [4, 4, 2]);
+  assert.equal(mixOf({}).length, 3);
+  assert.equal(mixOf({ mix: [9, 'x'] }).length, 3);
 });
