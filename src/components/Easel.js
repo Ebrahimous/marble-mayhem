@@ -36,13 +36,20 @@ const Dot = React.memo(({ c, d }) => (
   />
 ));
 
-/** How many marbles of a colour the picture still needs. */
-const Need = ({ c, left, cell }) => (
-  <View style={[styles.need, { gap: cell < 52 ? 2 : 4 }]} accessibilityLabel={`${NAMES[c]}: ${left ? `${left} to go` : 'finished'}`}>
-    {c === GOLD ? <View style={[styles.leaf, { width: cell * 0.25, height: cell * 0.25 }]} /> : <Dot c={c} d={Math.round(cell * (cell < 52 ? 0.39 : 0.42))} />}
-    {left ? <Text style={[styles.count, { fontSize: Math.round(cell * (cell < 52 ? 0.35 : 0.37)) }]}>{left}</Text> : <Icon name="tick" size={Math.round(cell * 0.34)} />}
-  </View>
-);
+/** How many marbles of a colour the picture still needs: the marble and its number in one pill. */
+const Need = ({ c, left, wide }) => {
+  const d = Math.round(wide * 0.39);
+  return (
+    <View style={[styles.need, { width: wide, height: d + 8 }]} accessibilityLabel={`${NAMES[c]}: ${left ? `${left} to go` : 'finished'}`}>
+      <View style={{ width: d, alignItems: 'center' }}>
+        {c === GOLD ? <View style={[styles.leaf, { width: d * 0.56, height: d * 0.56 }]} /> : <Dot c={c} d={d} />}
+      </View>
+      <View style={{ flex: 1, alignItems: 'center' }}>
+        {left ? <Text style={[styles.count, { fontSize: Math.round(wide * 0.34) }]}>{left}</Text> : <Icon name="tick" size={Math.round(wide * 0.3)} />}
+      </View>
+    </View>
+  );
+};
 
 /**
  * painting: as it is after the move. step: the last step of the move to have popped.
@@ -53,7 +60,9 @@ export default function Easel({ L, painting, filled, step, playing, closer, onSa
   const { areas } = pictureAt(n);
   const still = lessMotion();
   const colours = [0, 1, 2, 3, 4, ...(areas.some(a => a.c === GOLD) ? [GOLD] : [])];
-  const cell = Math.min(66, L.wide / (colours.length + 1)); // one for each colour and one for the jar
+  const jarWide = 34;
+  const gap = L.wide < 350 ? 4 : 6;
+  const pill = Math.min(66, Math.floor((L.wide - jarWide) / colours.length - gap)); // one for each colour, then the jar
   const k = L.wide / 340;
   const tall = L.wide / 1.7;
 
@@ -78,7 +87,7 @@ export default function Easel({ L, painting, filled, step, playing, closer, onSa
 
   /** Where the paint of an area lands on the screen; -1 is the jar. */
   const placeOf = (area) => {
-    if (area < 0) return { x: L.left + (jar.current?.offsetLeft ?? 0) + cell / 2, y: L.y - 22 };
+    if (area < 0) return { x: L.left + (jar.current?.offsetLeft ?? 0) + jarWide / 2, y: L.y - 22 };
     const b = boxesOf(n)[area];
     return {
       x: L.left + Math.min(320, Math.max(20, b.x + b.width / 2)) * k,
@@ -157,10 +166,10 @@ export default function Easel({ L, painting, filled, step, playing, closer, onSa
       >
         <Picture n={n} filled={seen.filled} style={{ transform: `translateY(${-pan}px)`, transition: `transform ${slow} ease-out` }} />
       </TouchableOpacity>
-      <View style={[styles.row, { left: L.left, top: L.easel + L.strip + 4, width: L.wide }]} pointerEvents="none">
-        {colours.map(c => <View key={c} style={[styles.cell, { width: cell }]}><Need c={c} left={leftOf(painting, c, seen.filled)} cell={cell} /></View>)}
-        <View ref={jar} style={[styles.cell, { width: cell }]} accessibilityLabel={`Paint jar: ${Math.min(seen.mix.length, JAR)} of ${JAR}`}>
-          <Jar mix={seen.mix} height={Math.min(38, cell * 0.66)} />
+      <View style={[styles.row, { left: L.left, top: L.easel + L.strip + 4, width: L.wide, gap }]} pointerEvents="none">
+        {colours.map(c => <Need key={c} c={c} left={leftOf(painting, c, seen.filled)} wide={pill} />)}
+        <View ref={jar} style={{ width: jarWide, alignItems: 'center' }} accessibilityLabel={`Paint jar: ${Math.min(seen.mix.length, JAR)} of ${JAR}`}>
+          <Jar mix={seen.mix} height={38} />
         </View>
       </View>
       <View ref={layer} style={[StyleSheet.absoluteFill, { zIndex: 3 }]} pointerEvents="none" aria-hidden />
@@ -171,8 +180,7 @@ export default function Easel({ L, painting, filled, step, playing, closer, onSa
 const styles = StyleSheet.create({
   strip: { position: 'absolute', zIndex: 2, overflow: 'hidden', borderRadius: 12, boxShadow: `0 0 0 3px ${INK}` },
   row: { position: 'absolute', height: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
-  cell: { alignItems: 'center', justifyContent: 'center' },
-  need: { flexDirection: 'row', alignItems: 'center' },
-  count: { fontFamily: BODY, fontWeight: '700', lineHeight: 30, color: INK },
-  leaf: { marginHorizontal: 3, borderRadius: 3, backgroundColor: TONES[GOLD][2], transform: [{ rotate: '45deg' }] },
+  need: { flexDirection: 'row', alignItems: 'center', paddingLeft: 2, paddingRight: 3, borderWidth: 2, borderColor: INK, borderRadius: 20, backgroundColor: '#FFFCF7' },
+  count: { fontFamily: BODY, fontWeight: '700', lineHeight: 24, color: INK },
+  leaf: { borderRadius: 3, backgroundColor: TONES[GOLD][2], transform: [{ rotate: '45deg' }] },
 });
