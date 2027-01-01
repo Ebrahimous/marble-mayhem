@@ -10,16 +10,22 @@
 // Refused wherever they stand in a word.
 const ANYWHERE = `fuck motherfuk nigger nigga faggot bitch whore asshole arsehole bullshit shithead dickhead
   cocksuck blowjob handjob bastard dildo vagina hitler pedophil paedophil sharmout sharmoot sharmut kosomak
-  kosomk kusomak شرموط منيوك كسمك كسامك كسختك`.split(/\s+/);
+  kosomk kusomak dumbass pedofil cumshot cumslut fvck biatch beyotch dickface cockhead wetback towelhead
+  suckmy nutsack ballsack masturbat ejaculat siegheil niglet شرموط منيوك كسمك كسامك كسختك`.split(/\s+/);
 
-// Refused only as a word of their own.
+// Refused only as a word of their own, or as the whole name ("bin laden" is here as binladen).
+// Not here because they are names too: Adolf, Coon, Fu, Heil, Hoe, Paki, Zeb, الكس (Alex).
 const ALONE = `fuk fck fuker fuking shit shits shitty shite cunt cunts dick dicks cock cocks pussy pussies penis
   porn porno slut sluts slutty wank wanker wankers twat twats ass arse asses anal anus cum tits titties boobs
   sex rape raped raper rapist nazi nazis kkk fag fags retard retards retarded tranny chink chinks jizz
-  كس زب طيز قحبه قحاب عرص`.split(/\s+/);
+  jackass asshat phuck pedo pedos milf milfs hentai horny sexy mofo stfu boobies nude nudes threesome orgasm
+  incest molester spic spics gook gooks hoes nibba kys killyourself binladen osamabinladen bigdick bollocks bellend
+  qahba gahba manyak manyook dayooth dayoos khanith teez
+  كس زب الزب زبي طيز طيزك قحبه القحبه قحاب القحاب عرص عاهره سكس خول متناك نياك منيك ديوث لوطي خنيث خرا
+  ابنالكلب ابنالقحبه`.split(/\s+/);
 
 // Words that need their stars or digits to be recognised.
-const WRITTEN = /f\*+c?k|sh\*+t|b\*+tch|c\*+nt|n\*+g+[ae*]|[qk]a?7ba/;
+const WRITTEN = /f\*+c?k|sh\*+t|b\*+tch|c\*+nt|n\*+g+[ae*]|[qkg9]a?7ba/;
 
 // "fuuuck" is found too, but "niger" is not "nigger": a double letter must stay double.
 const stretch = word => word.replace(/(.)\1*/gu, (run, letter) => `${letter}{${[...run].length},}`);
