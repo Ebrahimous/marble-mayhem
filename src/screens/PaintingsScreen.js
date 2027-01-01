@@ -98,11 +98,9 @@ function Gallery({ painting, hung, onOpen, onBack }) {
         <View key={room} style={styles.wall}>
           {list.map(n => <Frame key={n} painting={painting} n={n} gold={gold} hung={n === hung} onOpen={onOpen} />)}
         </View>
-        <Text style={[words.body, { marginVertical: 14 }]}>
-          {gold ? 'This room is finished, so its frames are gold.'
-            : total === 0 ? 'Match marbles, and their paint fills the picture. Take all the time you want: everything is saved.'
-              : 'Finish the room to turn its frames gold.'}
-        </Text>
+        {total === 0 && (
+          <Text style={[words.body, { marginVertical: 14 }]}>Match marbles, and their paint fills the picture. Take all the time you want: everything is saved.</Text>
+        )}
       </ScrollView>
       <Button
         label={`${partOf(painting, next) ? 'Go on with' : 'Start'} number ${number(next)}`} wide style={{ alignSelf: 'center', width: 280, marginTop: 8 }}
