@@ -135,7 +135,7 @@ function sparks(layer, gold) {
     const far = 50 + Math.random() * (gold ? 110 : 60);
     const d = 6 + Math.random() * (gold ? 11 : 7);
     const node = document.createElement('i');
-    const colour = (gold ? ['#FBE38C', '#E0AE38', '#FFFFFF', '#D7352A'] : ['#F7FAFC', '#B9C4D0', '#FFFFFF'])[i % (gold ? 4 : 3)];
+    const colour = (gold ? ['#FBE38C', '#DEAC42', '#FFFAE0', '#B0781E'] : ['#F7FAFC', '#B9C4D0', '#FFFFFF'])[i % (gold ? 4 : 3)];
     node.style.cssText = `position:absolute;left:${x - d / 2}px;top:${y - d / 2}px;width:${d}px;height:${d}px;background:${colour};box-shadow:0 0 0 1.5px ${INK}`;
     layer.appendChild(node);
     const to = k => `translate(${Math.cos(a) * far * k}px, ${Math.sin(a) * far * k + 90 * k * k}px) rotate(${45 + k * 260}deg)`;
@@ -203,7 +203,7 @@ function Finished({ painting, onNext, onHang }) {
       <View style={StyleSheet.absoluteFill} pointerEvents="none">{rain}</View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.finished, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
         <View ref={work} style={{ width: size, zIndex: 2 }}>
-          <Framed frame={frame} thick={Math.round(size * 0.055)} glint={won ? WIN_MS + LAND_MS + 250 : null} moulding={moulding}><Picture picture={picture} /></Framed>
+          <Framed frame={frame} thick={Math.round(size * 0.07)} glint={won ? WIN_MS + LAND_MS + 250 : null} moulding={moulding}><Picture picture={picture} /></Framed>
           <View ref={layer} style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden />
         </View>
         <Text style={[words.big, { textAlign: 'center', marginTop: 20 }]} accessibilityRole="header">{name}</Text>

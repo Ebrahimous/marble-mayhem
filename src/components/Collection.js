@@ -43,7 +43,7 @@ function Large({ painting, list, n, onShow, onClose }) {
       <View style={styles.head}><IconButton icon="back" label="Back to your paintings" onPress={onClose} /></View>
       <View style={styles.middle}>
         <View style={{ width: size }}>
-          <Framed key={n} frame={frameOf(painting, n)} thick={Math.round(size * 0.05)} glint={250}><Picture picture={pictureOf(painting, n)} /></Framed>
+          <Framed key={n} frame={frameOf(painting, n)} thick={Math.round(size * 0.065)} glint={250}><Picture picture={pictureOf(painting, n)} /></Framed>
         </View>
         <View style={styles.under}>
           <Turn to={list[at - 1]} label="The newer picture" />
