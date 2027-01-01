@@ -14,6 +14,7 @@ import { pose, random } from '../board/roll';
 import { drawFlood, drawPuddle } from '../board/spill';
 import { drawTitle, openingAt, OPENING_MS, titleMarble, WIDTH } from '../board/title';
 import Icon from '../components/Icon';
+import { onRestored } from '../account';
 import { BEST_COMBO } from '../bestCombo';
 import { PAINTINGS_KEY, nextOf, partOf, percentOf, readPaintings, totalPainted } from '../paintings';
 import TutorialModal from '../components/TutorialModal';
@@ -263,6 +264,7 @@ export default function MenuScreen({ navigation }) {
     return () => { open = false; };
   }, []);
   useFocusEffect(read);
+  useEffect(() => onRestored(read), [read]);
   useFocusEffect(useCallback(() => playOpening(stage.current, parts.current), [])); // the menu is painted by now
   useEffect(() => { // a new day may have begun while the game was in the background
     if (Platform.OS !== 'web') return undefined;

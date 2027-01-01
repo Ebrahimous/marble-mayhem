@@ -1,6 +1,8 @@
 /**
  * firebase.js: reads and writes the leaderboards (Firestore). Each board is a
  * collection of its own (names in boards.js), so a query needs no index.
+ * It also signs players in and keeps their progress, in saves/<user id>; account.js
+ * decides when.
  * The security rules are in firestore.rules and must be pasted into the Firebase console.
  */
 
@@ -13,9 +15,29 @@ import {
   orderBy,
   limit,
   getDocsFromServer,
+  connectFirestoreEmulator,
+  runTransaction,
+  serverTimestamp,
 } from 'firebase/firestore';
+import {
+  EmailAuthProvider,
+  browserLocalPersistence,
+  connectAuthEmulator,
+  createUserWithEmailAndPassword,
+  deleteUser,
+  indexedDBLocalPersistence,
+  initializeAuth,
+  onAuthStateChanged,
+  reauthenticateWithCredential,
+  reload,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signOut as leave,
+} from 'firebase/auth';
 
 import { collectionOf, fits, rank } from './boards';
+import { clean, isSame, merge } from './progress';
 
 const firebaseConfig = {
   apiKey: "AIzaSyAAZ9P9RA5oXPnkXq7mAqqwp40xWDHn0qs",
@@ -29,6 +51,13 @@ const firebaseConfig = {
 // Avoid re-initialising on hot reload
 const app = getApps().length ? getApps()[0] : initializeApp(firebaseConfig);
 const db  = getFirestore(app);
+const auth = initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence] });
+
+// Only tools/playtest-server.js sets this: then accounts live in the Firebase emulators on this computer.
+if (typeof window !== 'undefined' && window.__emulators === true) {
+  connectFirestoreEmulator(db, '127.0.0.1', 8080);
+  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+}
 
 // More than are shown: entries are never changed, so a keen player has many.
 const FETCH_N = 200;
@@ -77,4 +106,60 @@ export async function saveScore(board, name, score) {
     throw Object.assign(new Error('No answer'), { code: 'unavailable' });
   } finally { clearTimeout(timer); }
   if (!answer.ok) throw new Error(`error ${answer.status}`);
+}
+
+// ── Accounts ─────────────────────────────────────────────────────────────────
+
+/** Calls fn with the user, or null, now and at every change. */
+export function watchUser(fn) {
+  onAuthStateChanged(auth, fn);
+  refreshUser().then(user => user && fn(user)).catch(() => {});
+}
+/** Asks the server again: the email may be confirmed by now, or the account deleted on another device. */
+export async function refreshUser() {
+  await auth.authStateReady();
+  if (auth.currentUser) await reload(auth.currentUser);
+  return auth.currentUser;
+}
+
+/** A new account. The email that confirms the address may fail: it can be sent again. */
+export async function createAccount(email, password) {
+  const { user } = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  sendEmailVerification(user).catch(() => {});
+  return user;
+}
+export const signIn = async (email, password) => (await signInWithEmailAndPassword(auth, email.trim(), password)).user;
+export const signOut = () => leave(auth);
+export const sendConfirmation = () => sendEmailVerification(auth.currentUser);
+/** Does not say whether there is such an account: that is nobody's business. */
+export const sendReset = email => sendPasswordResetEmail(auth, email.trim())
+  .catch((e) => { if (e.code !== 'auth/user-not-found') throw e; });
+
+const saveOf = uid => doc(db, 'saves', uid);
+const SAVE_VERSION = 1;
+
+/** The library can wait without end for a connection. */
+function inTime(promise) {
+  let timer;
+  const late = new Promise((_, no) => { timer = setTimeout(() => no(Object.assign(new Error('No answer'), { code: 'unavailable' })), SAVE_MS); });
+  return Promise.race([promise, late]).finally(() => clearTimeout(timer));
+}
+
+/** Adds this device's progress to the account's, and returns both together. */
+export const exchangeProgress = (uid, mine) => inTime(runTransaction(db, async (job) => {
+  const found = await job.get(saveOf(uid));
+  // Made by a newer game than this one, in a tab that was open for long: hands off.
+  if (found.exists() && found.data().version > SAVE_VERSION) throw new Error('newer save');
+  const theirs = clean(found.data());
+  const both = merge(mine, theirs);
+  if (!found.exists() || !isSame(both, theirs)) job.set(saveOf(uid), { version: SAVE_VERSION, ...both, updatedAt: serverTimestamp() });
+  return both;
+}));
+
+/** Deletes the progress first: without the account nobody could reach it any more. */
+export async function deleteAccount(password) {
+  const user = auth.currentUser;
+  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+  await inTime(runTransaction(db, async (job) => { job.delete(saveOf(user.uid)); }));
+  await deleteUser(user);
 }

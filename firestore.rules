@@ -1,6 +1,6 @@
 // The rules of the leaderboards. This file changes nothing by itself: paste it into
 // the Firebase console (Firestore Database, Rules, Publish).
-// Names and limits belong to src/boards.js. An entry can be added but never changed.
+// Names and limits belong to src/boards.js and src/progress.js. An entry can be added but never changed.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -15,6 +15,19 @@ service cloud.firestore {
         || (board.matches('leaderboard_daily-.*') && score <= 10000)
         || (board.matches('leaderboard_relax-level_.*') && score >= 5 && score <= 30)
         || (board.matches('leaderboard_paint-rooms_.*') && score <= 500));
+    }
+    // The progress of a player with an account (src/progress.js): only for that player.
+    function text(v) { return v is string && v.size() <= 100000; }
+    function number(v) { return v is int && v >= 0; }
+    function isSave(d) {
+      return d.keys().hasOnly(['version', 'paintings', 'relaxGame', 'relaxBest', 'relaxCombo', 'relaxReset', 'timedBest', 'updatedAt'])
+        && d.version is int && text(d.paintings) && text(d.relaxGame)
+        && number(d.relaxBest) && number(d.relaxCombo) && number(d.relaxReset) && number(d.timedBest)
+        && d.updatedAt == request.time;
+    }
+    match /saves/{player} {
+      allow get, delete: if request.auth != null && request.auth.uid == player;
+      allow create, update: if request.auth != null && request.auth.uid == player && isSave(request.resource.data);
     }
     match /{board}/{entry} {
       allow read: if known(board);

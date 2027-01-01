@@ -77,10 +77,22 @@ export const InstallScreen = ({ onClose }) => (
       <Text style={words.body}>1. Tap <Text style={styles.strong}>Share</Text> <View style={styles.inWords}><Icon name="share" size={22} /></View> in your browser. If you don't see it, tap <Text style={styles.strong}>•••</Text> first.</Text>
       <Text style={words.body}>2. Scroll down and tap <Text style={styles.strong}>Add to Home Screen</Text>.</Text>
       <Text style={words.body}>3. Tap <Text style={styles.strong}>Add</Text>.</Text>
-      <Text style={words.body}>Your scores and saved games stay in the browser. The app starts new.</Text>
+      <Text style={words.body}>The app starts new. To take your progress with you, first make an account here in Settings, and sign in to it in the app.</Text>
     </View>
     <View style={styles.buttons}>
       <Button label="Got it" wide onPress={onClose} />
+    </View>
+  </Cover>
+);
+
+/** Once, after the first finished room of Paintings: now there is something to lose. */
+export const KeepScreen = ({ onAccount, onSkip }) => (
+  <Cover colour={2}>
+    <Text style={[words.big, { textAlign: 'center' }]} accessibilityRole="header">Keep your paintings safe?</Text>
+    <Text style={[words.body, styles.text]}>They are only on this device. With a free account they are kept for you, also on another one. You find it in Settings at any time.</Text>
+    <View style={styles.buttons}>
+      <Button label="Make an account" wide onPress={onAccount} />
+      <Button label="Not now" wide outline style={styles.onPool} onPress={onSkip} />
     </View>
   </Cover>
 );

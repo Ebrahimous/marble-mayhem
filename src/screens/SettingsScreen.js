@@ -4,9 +4,11 @@ import { StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'r
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 import { INK, PAPER, BLUSH, STRIP, FLAT, BODY, mix } from '../look';
+import { onRestored, tryAgain, useAccount } from '../account';
 import { useBackButton } from '../backButton';
 import { BEST_COMBO } from '../bestCombo';
 import { installsByHand } from '../install';
+import { RELAX_RESET } from '../progress';
 import { setChoice, useChoices } from '../settings';
 import { pose, random, RADIUS } from '../board/roll';
 import { InstallScreen, ResetScreen } from '../components/GameScreens';
@@ -82,6 +84,7 @@ export default function SettingsScreen({ navigation }) {
   const { width: W } = useWindowDimensions();
   const inner = Math.min(W, 480) - 32;
   const choices = useChoices();
+  const { user } = useAccount();
   const [install, setInstall] = useState(offer);
 
   const [relax, setRelax] = useState(null);   // { best, played }
@@ -91,18 +94,23 @@ export default function SettingsScreen({ navigation }) {
   useBackButton(() => (asking || steps ? close() : navigation.goBack()));
 
   useEffect(() => {
-    (async () => {
+    const read = async () => {
       const [score, game] = await Promise.all(['highScore_relax_5', 'savedRelaxGame_5'].map(key => AsyncStorage.getItem(key)));
       const best = parseInt(score, 10) || 0;
       setRelax({ best, played: best > 0 || !!game });
-    })().catch(() => {});
+    };
+    const again = () => read().catch(() => {});
+    again();
     onOffer = setInstall;
-    return () => { onOffer = null; };
+    const stop = onRestored(again);
+    return () => { onOffer = null; stop(); };
   }, []);
 
-  // The saved game goes too: it would bring the old score back.
+  // The saved game goes too: it would bring the old score back. So would the account, without the time of the reset.
   const resetRelax = async () => {
     await AsyncStorage.multiRemove(['savedRelaxGame_5', 'highScore_relax_5', BEST_COMBO]).catch(() => {});
+    await AsyncStorage.setItem(RELAX_RESET, String(Date.now())).catch(() => {});
+    tryAgain();
     setRelax({ best: 0, played: false });
     setAsking(false);
   };
@@ -125,6 +133,13 @@ export default function SettingsScreen({ navigation }) {
         <Painting width={206} height={34} paint={paintShapes(strong)} style={{ marginTop: 6 }} />
       </Switch>
       <SoundSwitches />
+      <View style={styles.row}>
+        <View style={{ flex: 1 }}>
+          <Text style={words.strong}>{user ? 'Your account' : 'Keep my progress'}</Text>
+          <Text style={[words.note, { overflowWrap: 'anywhere' }]}>{user ? user.email : 'With a free account, on all your devices'}</Text>
+        </View>
+        <Button label={user ? 'Open' : 'Account'} outline accessibilityLabel={user ? 'Open your account' : 'Account, to keep my progress'} onPress={() => navigation.navigate('Account')} />
+      </View>
       {relax && (
         <View style={styles.row}>
           <View style={{ flex: 1 }} aria-live="polite">

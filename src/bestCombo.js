@@ -1,8 +1,9 @@
 /** bestCombo.js: the longest combo of RELAX, kept on the device. */
 import { useEffect, useRef } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { BEST_COMBO } from './progress';
 
-export const BEST_COMBO = 'bestCombo_relax';
+export { BEST_COMBO };
 const WORTH_SAYING = 10; // a first best of 2 or 3 is no news
 
 /**

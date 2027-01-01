@@ -27,6 +27,17 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 
 `npm test` checks the rules: it replays thousands of seeded games against the old code (13b8ecc), and checks the chain steps and the combo. Scores are compared only in the hidden modes, because the timed combo changed scoring in the others. TIME BLAST is no longer compared: its power-ups follow new rules, which `tests/powerups.test.js` checks. If the rules change on purpose, update or retire the comparison. For play-testing, use the `playtester` agent with the server above; it blocks the online leaderboard.
 
+### Testing accounts
+
+`npm run web` uses the real accounts. To test with the Firebase emulators on this computer instead, build, then run each in its own terminal:
+
+```
+firebase emulators:start --project marblesmayhem
+$env:EMULATORS='true'; node tools/playtest-server.js dist 8775     # PowerShell
+```
+
+`localhost:8775` and `127.0.0.1:8775` count as two devices. After a change to `firestore.rules`: `firebase emulators:exec --project marblesmayhem "node tools/rules-check.js"`.
+
 ## Where things are
 
 - `src/engine.js`: board rules (slides, matches, refills, AI). No React. `resolveMatchesRelax` plays the full-board modes round by round, with the power-ups inside it: each goes off with its own match.
@@ -57,6 +68,7 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 - `tools/icon/make.js`: draws the app icons and the picture of a shared link (`public/share.png`).
 - `public/index.html`: the page itself, with the words and picture of a shared link; Expo fills in the title and the code.
 - `src/boards.js`: the leaderboards (finished rooms of Paintings, Timed scores, Relax levels, and today's Daily, which is not shown at the moment): names, ranking, what counts. Raise `SEASON` when the scoring changes: it starts empty boards. `src/useLeaderboard.js` decides when to ask for a name and when to save; `src/firebase.js` talks to Firestore.
+- `src/account.js`: the optional account (email and password) that copies a player's progress to the server and back; the game itself only ever uses the save on the device. `src/progress.js` has what is kept and which save wins; `src/screens/AccountScreen.js` is its screen, opened from Settings and offered once after the first finished room of Paintings. A new kind of save that an account should keep goes into `KEYS` there and into `firestore.rules`.
 - `src/names.js`: the offensive names the leaderboard refuses and hides (English and Arabic). Add words there.
 - `firestore.rules`: a copy of the database rules. The real ones live in the Firebase console: the owner must paste changes there.
 - `public/sw.js`: service worker. It caches the manifest and game code but never the HTML page, so the game does not open offline yet.

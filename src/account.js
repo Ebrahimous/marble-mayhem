@@ -1,0 +1,199 @@
+/**
+ * account.js: the optional account that keeps a player's progress. The device always has
+ * its own save, and the game never waits for the network. This file copies that save to the
+ * account and back: progress.js decides what wins, firebase.js talks to the server.
+ *
+ * Progress from the account is only put on the device while no game is open: a game that is
+ * open would go on with what it had read before.
+ *
+ * On the device, apart from the save itself:
+ *   accountOwner   : whose progress the device holds; nothing for a player without an account
+ *   progressOf_<id>: progress that was set aside because somebody else signed in, or because it
+ *                    could not be sent before signing out. progressOf_guest had no account
+ */
+import { useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import * as server from './firebase';
+import { KEYS, NONE, clean, hasProgress, isSame, merge } from './progress';
+
+const OWNER = 'accountOwner';
+const aside = id => `progressOf_${id}`;
+const GUEST = 'guest';
+const EVERY = 2 * 60 * 1000;      // while playing
+const LOOK_AGAIN = 5 * 60 * 1000; // for what another device has sent
+
+// ── What the screens see ─────────────────────────────────────────────────────
+
+/** user: undefined until it is known, null without an account. backup: 'busy', 'done' or 'waiting'. */
+let now = { user: undefined, backup: 'busy' };
+const watchers = new Set();
+const restored = new Set();
+const tell = (change) => { now = { ...now, ...change }; watchers.forEach(fn => fn(now)); };
+
+export function useAccount() {
+  const [seen, setSeen] = useState(now);
+  useEffect(() => {
+    watchers.add(setSeen);
+    setSeen(now);
+    return () => { watchers.delete(setSeen); };
+  }, []);
+  return seen;
+}
+
+/** Calls fn whenever progress from the account was put on the device. Returns how to stop. */
+export function onRestored(fn) {
+  restored.add(fn);
+  return () => { restored.delete(fn); };
+}
+
+// ── The save on this device ──────────────────────────────────────────────────
+
+async function readDevice() {
+  const texts = Object.fromEntries(await AsyncStorage.multiGet(Object.values(KEYS)));
+  return clean(Object.fromEntries(Object.entries(KEYS).map(([part, key]) => [part, texts[key]])));
+}
+
+async function writeDevice(progress) {
+  const all = Object.entries(KEYS).map(([part, key]) => [key, progress[part]]);
+  await AsyncStorage.multiSet(all.filter(([, v]) => v).map(([key, v]) => [key, String(v)]));
+  await AsyncStorage.multiRemove(all.filter(([, v]) => !v).map(([key]) => key));
+  if (hasProgress(progress)) await AsyncStorage.setItem('tutorialDismissed', 'true'); // no first game for a player who knows it
+  restored.forEach(fn => fn());
+}
+
+const readAside = async id => clean(JSON.parse(await AsyncStorage.getItem(aside(id)) ?? 'null'));
+const putAside = (id, progress) => (hasProgress(progress) ? AsyncStorage.setItem(aside(id), JSON.stringify(progress)) : null);
+
+/** The device now belongs to this player. A new account takes what is there; an old one adds it to its own. */
+async function takeOver(uid, isNew) {
+  const owner = await AsyncStorage.getItem(OWNER);
+  if (owner === uid) return;
+  if (!isNew) {
+    await putAside(owner ?? GUEST, await readDevice());
+    if (owner) await writeDevice(NONE); // somebody else's progress
+  }
+  const own = await readAside(uid);
+  if (hasProgress(own)) await writeDevice(merge(await readDevice(), own));
+  await AsyncStorage.setItem(OWNER, uid);
+  await AsyncStorage.removeItem(aside(uid));
+}
+
+/** After signing out: the device is as it was before. */
+async function giveBack() {
+  await writeDevice(await readAside(GUEST));
+  await AsyncStorage.multiRemove([OWNER, aside(GUEST)]);
+}
+
+// ── Copying ──────────────────────────────────────────────────────────────────
+
+let atRest = true;  // no game is open
+let sent = null;    // what the account is known to have
+let lookedAt = 0;
+let line = Promise.resolve(); // one thing at a time
+
+const inLine = (job) => {
+  const done = line.then(job);
+  line = done.catch(() => {});
+  return done;
+};
+
+/** Brings account and device together. `look`: also when nothing is new here. Fails without a connection. */
+async function copy(look) {
+  const { user } = now;
+  if (!user) return;
+  const mine = await readDevice();
+  if (!look && sent && isSame(mine, sent)) return;
+  tell({ backup: 'busy' });
+  try {
+    sent = await server.exchangeProgress(user.uid, mine);
+    lookedAt = Date.now();
+    if (atRest) {
+      const here = await readDevice(); // a game may have been played meanwhile
+      const both = merge(here, sent);
+      if (atRest && !isSame(both, here)) await writeDevice(both);
+    }
+    tell({ backup: 'done' });
+  } catch (e) {
+    tell({ backup: 'waiting' });
+    throw e;
+  }
+}
+const backUp = look => inLine(() => copy(look)).catch(() => {});
+export const tryAgain = () => backUp(true);
+
+/** Called when another screen opens, with the names of all that are open. */
+export function onScreens(names) {
+  const before = atRest;
+  atRest = !names.some(name => name === 'Game' || name === 'Paintings');
+  if (atRest && !before) backUp(false);
+}
+
+// ── Signing in and out ───────────────────────────────────────────────────────
+
+const shown = user => user && { uid: user.uid, email: user.email, confirmed: user.emailVerified };
+
+/** Something went on with the account, here or in another tab. */
+async function begin(user, isNew = false) {
+  if (!user) { sent = null; tell({ user: null }); return; }
+  if (now.user?.uid === user.uid) { tell({ user: shown(user) }); return; }
+  await takeOver(user.uid, isNew);
+  sent = null;
+  tell({ user: shown(user), backup: 'busy' });
+  await copy(true).catch(() => {}); // it is tried again later
+}
+
+export const signUp = (email, password) => inLine(async () => begin(await server.createAccount(email, password), true));
+export const signIn = (email, password) => inLine(async () => begin(await server.signIn(email, password)));
+export const sendReset = server.sendReset;
+export const sendConfirmation = server.sendConfirmation;
+/** Is the email confirmed by now? */
+export const refresh = () => server.refreshUser().then(user => user && inLine(() => begin(user))).catch(() => {});
+
+/** Returns false if the newest progress could not be sent: it then waits on this device for the next time. */
+export const signOut = () => inLine(async () => {
+  const { uid } = now.user;
+  const safe = await copy(false).then(() => true, () => false);
+  await server.signOut();
+  if (!safe) await putAside(uid, await readDevice());
+  await giveBack();
+  await begin(null);
+  return safe;
+});
+
+/** Deletes the account and all it kept. The progress on this device stays. */
+export const deleteAccount = password => inLine(async () => {
+  sent = null; // if it stops halfway, the progress is sent again
+  await server.deleteAccount(password);
+  await AsyncStorage.multiRemove([OWNER, aside(GUEST)]);
+  await begin(null);
+});
+
+/** Once, when the game starts. */
+export function startAccount() {
+  server.watchUser(user => inLine(() => begin(user)).catch(() => {}));
+  setInterval(() => { if (!document.hidden) backUp(false); }, EVERY);
+  window.addEventListener('online', () => backUp(false));
+  document.addEventListener('visibilitychange', () => {
+    backUp(!document.hidden && atRest && Date.now() - lookedAt > LOOK_AGAIN);
+  });
+}
+
+/** What to tell the player about an error. */
+export const errorWords = ({ code } = {}) => ({
+  'auth/email-already-in-use': 'There is already an account for this email. Sign in instead.',
+  'auth/invalid-email': 'This email address does not look right.',
+  'auth/missing-email': 'Please type your email.',
+  'auth/missing-password': 'Please type your password.',
+  'auth/weak-password': 'Please choose a longer password.',
+  'auth/password-does-not-meet-requirements': 'Please choose a longer password.',
+  'auth/invalid-credential': 'The email or the password is not right.',
+  'auth/wrong-password': 'The email or the password is not right.',
+  'auth/user-not-found': 'The email or the password is not right.',
+  'auth/user-disabled': 'This account has been closed.',
+  'auth/too-many-requests': 'Too many tries. Please wait a few minutes.',
+  'auth/network-request-failed': 'No connection. Please try again.',
+  unavailable: 'No connection. Please try again.',
+  'auth/operation-not-allowed': 'Accounts are not open yet.',
+  'auth/configuration-not-found': 'Accounts are not open yet.',
+}[code] ?? 'That did not work. Please try again.');

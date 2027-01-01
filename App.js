@@ -10,7 +10,9 @@ import GameScreen from './src/screens/GameScreen';
 import PaintingsScreen from './src/screens/PaintingsScreen';
 import LeaderboardScreen from './src/screens/LeaderboardScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
+import AccountScreen from './src/screens/AccountScreen';
 import CrashScreen from './src/components/CrashScreen';
+import { onScreens, startAccount } from './src/account';
 import { PAPER } from './src/look';
 
 const Stack = createNativeStackNavigator();
@@ -93,12 +95,13 @@ function useMobileWebSetup() {
 
 export default function App() {
   useMobileWebSetup();
+  useEffect(startAccount, []);
 
   return (
     <CrashScreen>
       <SafeAreaProvider>
         <StatusBar style="dark" />
-        <NavigationContainer documentTitle={{ enabled: false }}>
+        <NavigationContainer documentTitle={{ enabled: false }} onStateChange={state => onScreens(state.routes.map(route => route.name))}>
           <Stack.Navigator
             initialRouteName="Menu"
             screenOptions={{ headerShown: false, animation: 'fade', contentStyle: { backgroundColor: PAPER } }}
@@ -108,6 +111,7 @@ export default function App() {
             <Stack.Screen name="Paintings" component={PaintingsScreen} />
             <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
             <Stack.Screen name="Settings" component={SettingsScreen} />
+            <Stack.Screen name="Account" component={AccountScreen} />
           </Stack.Navigator>
         </NavigationContainer>
       </SafeAreaProvider>

@@ -8,6 +8,7 @@ import { ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensio
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+import { useAccount } from '../account';
 import { useBackButton } from '../backButton';
 import { random } from '../board/roll';
 import { comboWindow } from '../combo';
@@ -29,7 +30,7 @@ import { useStepSounds } from '../useStepSounds';
 import Collection from '../components/Collection';
 import Easel from '../components/Easel';
 import Framed, { FrameSign } from '../components/Framed';
-import { NameScreen, PauseScreen } from '../components/GameScreens';
+import { KeepScreen, NameScreen, PauseScreen } from '../components/GameScreens';
 import Icon from '../components/Icon';
 import Picture from '../components/Picture';
 import PlayBoard from '../components/PlayBoard';
@@ -325,6 +326,8 @@ function Studio({ state, dispatch, onBack, onMenu, onDone }) {
   );
 }
 
+const OFFERED = 'accountOffered';
+
 /** route.params.save: what is stored, as text (see paintings.js). */
 export default function PaintingsScreen({ navigation, route }) {
   const [state, dispatch] = useReducer(gameReducer, undefined, () => createInitialState('paint', 5, readPaintings(route?.params?.save)));
@@ -342,16 +345,27 @@ export default function PaintingsScreen({ navigation, route }) {
 
   const leaderboard = useLeaderboard(state);
   const [then, setThen] = useState(null); // what comes after the name for the leaderboard: { go }
-  const goOn = () => { setThen(null); then.go(); };
+  const goOn = () => { setThen(null); offer(then.go); };
   const skip = () => { leaderboard.skip(); goOn(); };
+  const { user } = useAccount();
+  const [offered, setOffered] = useState(true); // the account, once: until it is read, as if it was
+  const [keeping, setKeeping] = useState(null);  // that question, and what comes after it: { go }
+  useEffect(() => { AsyncStorage.getItem(OFFERED).then(v => setOffered(v === 'true')).catch(() => {}); }, []);
+  function offer(go) {
+    if (offered || user !== null || painting.room < 2) { go(); return; }
+    setOffered(true);
+    AsyncStorage.setItem(OFFERED, 'true').catch(() => {});
+    setKeeping({ go });
+  }
+  const notNow = () => { setKeeping(null); keeping.go(); };
   /** Leaves a finished picture, after the question for a name if its room belongs on the leaderboard. */
-  const leave = go => (leaderboard.asking ? setThen({ go }) : go());
+  const leave = go => (leaderboard.asking ? setThen({ go }) : offer(go));
 
   const menu = () => navigation.navigate('Menu');
   const open = (n) => { dispatch({ type: 'PAINT', n }); setHung(null); setView('easel'); };
   const back = () => { if (view === 'gallery') menu(); else { setHung(view === 'finished' ? painting.n : null); setView('gallery'); } };
   const done = useCallback(() => setView('finished'), []);
-  useBackButton(() => (then ? skip() : view === 'finished' ? leave(back) : back()));
+  useBackButton(() => (keeping ? notNow() : then ? skip() : view === 'finished' ? leave(back) : back()));
 
   return (
     <View style={{ flex: 1, backgroundColor: PAPER }}>
@@ -368,6 +382,8 @@ export default function PaintingsScreen({ navigation, route }) {
           }}
         />
       )}
+      {/* Paintings closes for it: an open game would not see what the account brings. */}
+      {keeping && <KeepScreen onSkip={notNow} onAccount={() => navigation.reset({ index: 1, routes: [{ name: 'Menu' }, { name: 'Account' }] })} />}
     </View>
   );
 }
