@@ -22,13 +22,14 @@ import { ROOM } from '../pictures';
 import { useChoices } from '../settings';
 import * as sfx from '../sounds';
 import { useChainPlayback } from '../useChainPlayback';
+import { useLeaderboard } from '../useLeaderboard';
 import { useComboTimer } from '../useComboTimer';
 import { useStepSounds } from '../useStepSounds';
 
 import Collection from '../components/Collection';
 import Easel from '../components/Easel';
 import Framed, { FrameSign } from '../components/Framed';
-import { PauseScreen } from '../components/GameScreens';
+import { NameScreen, PauseScreen } from '../components/GameScreens';
 import Icon from '../components/Icon';
 import Picture from '../components/Picture';
 import PlayBoard from '../components/PlayBoard';
@@ -339,18 +340,34 @@ export default function PaintingsScreen({ navigation, route }) {
       .then(stored => (isLessPainted(save, stored) ? null : AsyncStorage.setItem(PAINTINGS_KEY, JSON.stringify(save)))).catch(() => {});
   }, [painting, state.boards[0], state.powerUps]);
 
+  const leaderboard = useLeaderboard(state);
+  const [then, setThen] = useState(null); // what comes after the name for the leaderboard: { go }
+  const goOn = () => { setThen(null); then.go(); };
+  const skip = () => { leaderboard.skip(); goOn(); };
+  /** Leaves a finished picture, after the question for a name if its room belongs on the leaderboard. */
+  const leave = go => (leaderboard.asking ? setThen({ go }) : go());
+
   const menu = () => navigation.navigate('Menu');
   const open = (n) => { dispatch({ type: 'PAINT', n }); setHung(null); setView('easel'); };
   const back = () => { if (view === 'gallery') menu(); else { setHung(view === 'finished' ? painting.n : null); setView('gallery'); } };
   const done = useCallback(() => setView('finished'), []);
-  useBackButton(back);
+  useBackButton(() => (then ? skip() : view === 'finished' ? leave(back) : back()));
 
   return (
     <View style={{ flex: 1, backgroundColor: PAPER }}>
       {view === 'gallery' && <Gallery painting={painting} hung={hung} onOpen={open} onAll={() => { setHung(null); setView('all'); }} onBack={menu} />}
       {view === 'all' && <Collection painting={painting} onBack={back} />}
       {view === 'easel' && <Studio state={state} dispatch={dispatch} onBack={back} onMenu={menu} onDone={done} />}
-      {view === 'finished' && <Finished painting={painting} onNext={open} onHang={back} />}
+      {view === 'finished' && <Finished painting={painting} onNext={n => leave(() => open(n))} onHang={() => leave(back)} />}
+      {then && leaderboard.asking && (
+        <NameScreen
+          rooms={leaderboard.asking.value}
+          name={{
+            value: leaderboard.name, onChange: leaderboard.setName, error: leaderboard.error, busy: leaderboard.busy,
+            onSave: async () => { if (await leaderboard.save()) goOn(); }, onSkip: skip,
+          }}
+        />
+      )}
     </View>
   );
 }

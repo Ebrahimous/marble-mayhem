@@ -5,6 +5,7 @@
  *   Timed : the score of a game
  *   Daily : the best score of the day; every day has its own list
  *   Relax : the level reached, from MIN_LEVEL on
+ *   Paintings : the rooms that are all painted
  *
  * firestore.rules knows these names and limits too: change them together.
  */
@@ -16,13 +17,13 @@ const SEASON = 2;
 export const TOP_N = 10;
 export const MIN_LEVEL = 5; // of Relax; lower levels are reached in a few minutes
 
-export const boardOf = (mode, day) => ({ mayhem: 'mayhem-5', relax: 'relax-level', daily: `daily-${day}` })[mode] ?? null;
+export const boardOf = (mode, day) => ({ mayhem: 'mayhem-5', relax: 'relax-level', paint: 'paint-rooms', daily: `daily-${day}` })[mode] ?? null;
 export const collectionOf = board => `leaderboard_${board}_s${SEASON}`;
 
 /** What this game can put on a leaderboard now: { board, value }, or null. */
-export function entryOf({ mode, day, gameOver, scores, best, zenLevel }) {
+export function entryOf({ mode, day, gameOver, scores, best, zenLevel, painting }) {
   const board = boardOf(mode, day);
-  const value = mode === 'relax' ? zenLevel : !gameOver ? 0 : mode === 'daily' ? best?.score ?? 0 : scores[0];
+  const value = mode === 'relax' ? zenLevel : mode === 'paint' ? painting.room - 1 : !gameOver ? 0 : mode === 'daily' ? best?.score ?? 0 : scores[0];
   return board && value >= (mode === 'relax' ? MIN_LEVEL : 1) ? { board, value } : null;
 }
 

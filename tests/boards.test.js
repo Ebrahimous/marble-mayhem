@@ -16,6 +16,9 @@ test('each mode has its own entry, at the right moment', () => {
   assert.equal(entryOf({ mode: 'daily', day, gameOver: false, scores: [500], best: { score: 800 } }), null);
   assert.deepEqual(entryOf({ mode: 'relax', scores: [9999], zenLevel: MIN_LEVEL }), { board: 'relax-level', value: MIN_LEVEL });
   assert.equal(entryOf({ mode: 'relax', gameOver: true, scores: [9999], zenLevel: MIN_LEVEL - 1 }), null);
+  // Paintings counts the rooms that are all painted: the one being painted is not yet.
+  assert.equal(entryOf({ mode: 'paint', gameOver: false, painting: { room: 1 } }), null);
+  assert.deepEqual(entryOf({ mode: 'paint', gameOver: false, painting: { room: 4 } }), { board: 'paint-rooms', value: 3 });
   assert.equal(entryOf({ mode: 'solo-time', gameOver: true, scores: [900] }), null);
 });
 
@@ -47,7 +50,7 @@ test('what the device remembers for Daily is for one day', () => {
 test('the database rules know every board and the lowest level', () => {
   const rules = fs.readFileSync(path.join(__dirname, '../firestore.rules'), 'utf8');
   const known = new RegExp(`^${rules.match(/return board\.matches\('(.*)'\)/)[1]}$`);
-  ['mayhem', 'relax', 'daily'].forEach(mode => assert.match(collectionOf(boardOf(mode, '2027-01-31')), known));
+  ['mayhem', 'relax', 'daily', 'paint'].forEach(mode => assert.match(collectionOf(boardOf(mode, '2027-01-31')), known));
   assert.doesNotMatch('leaderboard_other_s2', known);
   assert.ok(rules.includes(`score >= ${MIN_LEVEL} &&`));
 });

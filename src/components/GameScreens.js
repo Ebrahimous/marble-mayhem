@@ -148,12 +148,12 @@ const NameForm = ({ value, onChange, onSave, onSkip, error, busy, what = 'score'
   </View>
 );
 
-/** On the way out of RELAX, after a level that belongs on the leaderboard. */
-export const NameScreen = ({ level, name }) => (
-  <Cover colour={2}>
-    <Text style={words.big} accessibilityRole="header">Level {level}</Text>
-    <Text style={[words.body, styles.text]}>That is a place on the leaderboard. Your next levels will be added by themselves.</Text>
-    <NameForm {...name} what="level" />
+/** On the way out of RELAX or of a finished picture: a level or a number of rooms that belongs on the leaderboard. */
+export const NameScreen = ({ level, rooms, name }) => (
+  <Cover colour={rooms ? 4 : 2}>
+    <Text style={words.big} accessibilityRole="header">{rooms ? `${rooms} ${rooms === 1 ? 'room' : 'rooms'} painted` : `Level ${level}`}</Text>
+    <Text style={[words.body, styles.text]}>That is a place on the leaderboard. Your next {rooms ? 'rooms' : 'levels'} will be added by themselves.</Text>
+    <NameForm {...name} what={rooms ? 'rooms' : 'level'} />
   </Cover>
 );
 

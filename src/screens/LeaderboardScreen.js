@@ -1,4 +1,4 @@
-/** LeaderboardScreen.js: the ten best of Timed, of today's Daily and of the levels of Relax. */
+/** LeaderboardScreen.js: the ten best of Paintings, Timed and Relax. Daily is ready here too, for when it is back on the menu. */
 import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
@@ -23,7 +23,7 @@ export default function LeaderboardScreen({ navigation }) {
   const { width } = useWindowDimensions();
   useBackButton(() => navigation.goBack());
   const [me, setMe] = useState('');
-  const [mode, setMode] = useState('mayhem');
+  const [mode, setMode] = useState('paint');
   const [lists, setLists] = useState({}); // for each board: the entries, 'failed' or nothing yet
   const [again, setAgain] = useState(0);
 
@@ -43,9 +43,9 @@ export default function LeaderboardScreen({ navigation }) {
   const retry = () => { setLists(all => ({ ...all, [board]: undefined })); setAgain(n => n + 1); };
   return (
     <Page title="Leaderboard" onBack={() => navigation.goBack()}>
-      <Segments label="Mode" options={[['mayhem', 'Timed'], ['daily', 'Daily'], ['relax', 'Relax']]} value={mode} onPick={setMode} style={{ marginTop: 10 }} />
+      <Segments label="Mode" options={[['paint', 'Paintings'], ['mayhem', 'Timed'], ['relax', 'Relax']]} value={mode} onPick={setMode} style={{ marginTop: 10 }} />
       <Text style={[words.body, { marginLeft: 8, marginVertical: 12 }]}>
-        {{ mayhem: 'The ten best scores', daily: `Today, ${dateWords(day)}`, relax: 'The ten highest levels' }[mode]}
+        {{ mayhem: 'The ten best scores', daily: `Today, ${dateWords(day)}`, relax: 'The ten highest levels', paint: 'The most rooms painted' }[mode]}
       </Text>
       {!list && <Text style={[words.body, styles.middle]}>Loading scores…</Text>}
       {list === 'failed' && (
@@ -54,7 +54,7 @@ export default function LeaderboardScreen({ navigation }) {
           <Button label="Try again" onPress={retry} />
         </View>
       )}
-      {list?.length === 0 && <Text style={[words.body, styles.middle]}>{mode === 'relax' ? `No levels yet. Reach level ${MIN_LEVEL} to be the first.` : `No scores ${mode === 'daily' ? 'today' : 'yet'}. Yours can be the first.`}</Text>}
+      {list?.length === 0 && <Text style={[words.body, styles.middle]}>{{ relax: `No levels yet. Reach level ${MIN_LEVEL} to be the first.`, paint: 'No rooms yet. Paint the six pictures of a room to be the first.' }[mode] ?? `No scores ${mode === 'daily' ? 'today' : 'yet'}. Yours can be the first.`}</Text>}
       {Array.isArray(list) && list.map((entry, i) => {
         const mine = !!me && entry.name.trim().toLowerCase() === me;
         return (
@@ -65,7 +65,7 @@ export default function LeaderboardScreen({ navigation }) {
             </View>
             <Text style={[words.body, { flex: 1 }]} numberOfLines={1}>{entry.name}</Text>
             {width >= 380 && mode !== 'daily' && <Text style={words.note}>{entry.date ?? ''}</Text>}
-            <Text style={styles.score}>{mode === 'relax' ? `Level ${entry.score}` : Number(entry.score).toLocaleString('en-US')}</Text>
+            <Text style={styles.score}>{mode === 'relax' ? `Level ${entry.score}` : mode === 'paint' ? `${entry.score} ${entry.score === 1 ? 'room' : 'rooms'}` : Number(entry.score).toLocaleString('en-US')}</Text>
           </View>
         );
       })}

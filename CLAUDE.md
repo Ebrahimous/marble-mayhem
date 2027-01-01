@@ -56,12 +56,13 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 - `src/sounds.js`: every sound, all through one volume and limiter.
 - `tools/icon/make.js`: draws the app icons and the picture of a shared link (`public/share.png`).
 - `public/index.html`: the page itself, with the words and picture of a shared link; Expo fills in the title and the code.
-- `src/boards.js`: the three leaderboards (Timed scores, today's Daily, Relax levels): names, ranking, what counts. Raise `SEASON` when the scoring changes: it starts empty boards. `src/useLeaderboard.js` decides when to ask for a name and when to save; `src/firebase.js` talks to Firestore.
+- `src/boards.js`: the leaderboards (finished rooms of Paintings, Timed scores, Relax levels, and today's Daily, which is not shown at the moment): names, ranking, what counts. Raise `SEASON` when the scoring changes: it starts empty boards. `src/useLeaderboard.js` decides when to ask for a name and when to save; `src/firebase.js` talks to Firestore.
 - `src/names.js`: the offensive names the leaderboard refuses and hides (English and Arabic). Add words there.
 - `firestore.rules`: a copy of the database rules. The real ones live in the Firebase console: the owner must paste changes there.
 - `public/sw.js`: service worker. It caches the manifest and game code but never the HTML page, so the game does not open offline yet.
 
-Mode names in code: TIME BLAST = `mayhem` (players see "Timed"), RELAX = `relax`, TIME ATTACK = `solo-time` (not in the menu at the moment), Daily = `daily`, Paintings = `paint`.
+Mode names in code: TIME BLAST = `mayhem` (players see "Timed"), RELAX = `relax`, TIME ATTACK = `solo-time` (not in the menu at the moment), Daily = `daily` (not in the menu at the moment), Paintings = `paint`.
+The menu shows the modes of `MODES` in `MenuScreen.js`. To bring the Daily back: add it there, to the tabs of `LeaderboardScreen.js` and to `MODES` in `src/lessons.js`.
 VS Computer and 2 Players are hidden by `SHOW_MULTIPLAYER_MODES` in `MenuScreen.js`.
 
 In `scene.js` a marble has a cell and one offset from it. Swipes, falls and fingers must all go through that offset, or marbles visibly jump; `tests/scene.test.js` checks this.

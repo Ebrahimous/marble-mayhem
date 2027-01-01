@@ -1,9 +1,10 @@
 /**
  * useLeaderboard.js: puts games on the leaderboards. After a Timed or Daily game,
- * and at each new level of Relax, a result that belongs on the list asks for a name
- * (`asking`); in Relax the screen waits with that until the player leaves. Once
- * saved, better results are saved without asking: in Daily for the rest of the day,
- * in Relax from then on, as each level is reached.
+ * at each new level of Relax and after each room of Paintings, a result that belongs on
+ * the list asks for a name (`asking`); in Relax the screen waits with that until the
+ * player leaves, in Paintings until the finished picture is left. Once saved, better
+ * results are saved without asking: in Daily for the rest of the day, in Relax and
+ * Paintings from then on.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -15,8 +16,8 @@ import { isRude } from './names';
 const NAME = 'lbPlayerName';
 
 export function useLeaderboard(state) {
-  const { mode, day, gameOver, zenLevel } = state;
-  const relax = mode === 'relax';
+  const { mode, day, gameOver, zenLevel, painting } = state;
+  const step = { relax: zenLevel, paint: painting?.room }[mode]; // modes without an end: what counts there
   const [asking, setAsking] = useState(null); // the entry that needs a name
   const [name, setName] = useState('');
   const [saved, setSaved] = useState(false);
@@ -43,8 +44,8 @@ export function useLeaderboard(state) {
     if (entry.value <= readDone(text, mode, day)) return;
     const who = stored && !isRude(stored) ? stored : null; // a name from before the filter is asked again
     const known = !!who && joined === joinedText(mode, day);
-    // Not reachable: Relax tries again later, but a finished game has only this chance.
-    const yes = await scoreQualifies(entry.board, entry.value).catch(() => (known || relax ? null : true));
+    // Not reachable: Relax and Paintings try again later, but a finished game has only this chance.
+    const yes = await scoreQualifies(entry.board, entry.value).catch(() => (known || step ? null : true));
     if (yes === null) return;
     if (!yes) await done(entry.value);
     else if (known) { if (await send(entry, who) && run.current === no) setSaved(true); }
@@ -60,7 +61,7 @@ export function useLeaderboard(state) {
     const entry = entryOf(state);
     if (entry) check(entry).catch(() => {});
     return () => { run.current++; };
-  }, relax ? [gameOver, zenLevel] : [gameOver]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [gameOver, step]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Saves under the name. True when it is done and the player is still waiting for it. */
   const save = useCallback(async () => {
