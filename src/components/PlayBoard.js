@@ -6,7 +6,9 @@
  * The rules are not here. GameScreen says what to show, and this calls back with
  * the player's moves. The guided first game (Practice.js) gives `guide`: its own
  * head and foot instead of the score and buttons, a cover(L) over the marbles, and
- * onMiss for a swipe sideways outside the middle row.
+ * onMiss for a swipe sideways outside the middle row. Paintings gives `studio`: its own
+ * layout, its picture as the head, and its words for the status line (`say` comes before
+ * all others, `words` after them). It has no points: a match shows its marbles.
  */
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -80,9 +82,9 @@ export default function PlayBoard({
   score, timeLeft, movesLeft, frozen, double, level, levelPart,
   combo, comboBar, playing,
   disabled, paused, gameOver, boom, column,
-  onColSlide, onRowSlide, onDragStart, onBack, onRestart, onPause, guide,
+  onColSlide, onRowSlide, onDragStart, onBack, onRestart, onPause, guide, studio,
 }) {
-  const L = useMemo(() => grid(width, height, insets.top, insets.bottom), [width, height, insets.top, insets.bottom]);
+  const L = useMemo(() => studio?.L ?? grid(width, height, insets.top, insets.bottom), [studio?.L, width, height, insets.top, insets.bottom]);
   const look = choices.boardLook;
   const relax = mode === 'relax';
   const daily = mode === 'daily';
@@ -100,9 +102,9 @@ export default function PlayBoard({
   const icy = frozen > 0;
   const warn = !relax && !daily && !icy && timeLeft <= 10;
   view.current = {
-    L, look, frozen, column, warn, tint: guide ? null : { mayhem: 3, relax: 2, daily: 1 }[mode], ring: relax ? levelPart : daily ? movesLeft / DAILY_MOVES : Math.min(1, timeLeft / 60),
+    L, look, frozen, column, warn, tint: guide || studio ? null : { mayhem: 3, relax: 2, daily: 1 }[mode], ring: studio ? 0 : relax ? levelPart : daily ? movesLeft / DAILY_MOVES : Math.min(1, timeLeft / 60),
     help: choices.strongShapes === 'true', score: number(score),
-    time: relax ? '' : clock(timeLeft),
+    time: relax || studio ? '' : clock(timeLeft), marbles: !!studio,
   };
 
   const kick = useRef(() => {});
@@ -110,7 +112,7 @@ export default function PlayBoard({
     const canvas = document.createElement('canvas');
     canvas.style.cssText = 'position:absolute;left:0;top:0;width:100%;height:100%;display:block';
     host.current.appendChild(canvas);
-    const g = createPainter(canvas, mode === 'mayhem' || daily);
+    const g = createPainter(canvas, mode === 'mayhem' || mode === 'paint' || daily);
     let frame = 0;
     let last = 0;
     let ring = view.current.ring;
@@ -155,7 +157,11 @@ export default function PlayBoard({
         });
         g.end();
       }
-      if (label.current) placeWords(label.current, rowLabel(v.L, S, now));
+      if (label.current) {
+        const w = rowLabel(v.L, S, now);
+        if (w && v.marbles && w.text.startsWith('+')) w.text = S.last.burst ? 'Burst!' : `+${S.last.size}`;
+        placeWords(label.current, w);
+      }
       if (honour.current) placeWords(honour.current, honourLabel(v.L, S, now));
       if (cost.current) {
         const c = costLabel(v.L, S, now);
@@ -297,7 +303,7 @@ export default function PlayBoard({
       const off = setTimeout(() => setNote(null), 2200);
       return () => clearTimeout(off);
     }
-    if (!comboOver.extra) return undefined;
+    if (!comboOver.extra || studio) return undefined;
     setNote(`Combo ${comboOver.count}  +${number(comboOver.extra)}`);
     const off = setTimeout(() => setNote(null), 1200);
     return () => clearTimeout(off);
@@ -334,10 +340,10 @@ export default function PlayBoard({
     haptics.vibrateTick();
   }, [bombId, bomb?.timer]);
   const left = BURST_EVERY - (combo % BURST_EVERY);
-  const words = note ?? [
+  const words = studio?.say || (note ?? [
     combo === 0 ? '' : combo === 1 ? 'Combo' : `Combo ${combo}${left < 3 ? `, ${left} to go` : ''}`,
     double > 0 ? `x2 ${double}` : '',
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(' · ')) || studio?.words;
   const low = height < 700;
   const barWidth = low ? 142 : 170;
   const paid = useRef({ burst: 0, end: 0 }); // the last burst and combo end that paid something
@@ -356,7 +362,7 @@ export default function PlayBoard({
 
       {guide ? (
         <View style={[styles.guideHead, { top: L.top, height: L.head - L.top, left: side + 16, right: side + 16 }]} pointerEvents="none">{guide.head}</View>
-      ) : look === 'spill' ? (
+      ) : studio ? studio.head : look === 'spill' ? (
         <View style={[styles.top, { top: L.top + 3, left: side + 16, right: side + 16 }]} pointerEvents="none">
           <View>
             <Score value={score} pay={pay} still={still} style={[styles.figures, styles.fromLeft]} />

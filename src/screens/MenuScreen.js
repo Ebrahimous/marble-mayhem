@@ -15,8 +15,9 @@ import { drawFlood, drawPuddle } from '../board/spill';
 import { drawTitle, openingAt, OPENING_MS, titleMarble, WIDTH } from '../board/title';
 import Icon from '../components/Icon';
 import { BEST_COMBO } from '../bestCombo';
+import { PAINTINGS_KEY, nextOf, partOf, percentOf, readPaintings, totalPainted } from '../paintings';
 import TutorialModal from '../components/TutorialModal';
-import { Button, Painting, click } from '../components/ui';
+import { Button, Painting, click, lessMotion } from '../components/ui';
 
 // VS Computer and 2 Players are hidden for now. True brings them back.
 const SHOW_MULTIPLAYER_MODES = false;
@@ -27,10 +28,10 @@ const number = n => n.toLocaleString('en-US');
 const LOWEST = 520; // below this height everything shrinks together
 
 /**
- * Where everything is, for any screen. The three modes are rows that share the
+ * Where everything is, for any screen. The four modes are rows that share the
  * height between the title and the links, each in its own puddle of
- * paint, with the marble left, right and left. The puddles run off a phone's
- * screen, right, left and right. On a low screen the title is smaller.
+ * paint, with the marble left and right in turn. The puddles run off a phone's
+ * screen on the other side. On a low screen the title is smaller.
  */
 function layout(W, H, insets) {
   const room = H - insets.top - insets.bottom;
@@ -41,25 +42,25 @@ function layout(W, H, insets) {
   const w = Math.min(W / k, line ? 440 : big ? 400 : 360);
   const from = line ? 64 : big ? 134 : 112;
   const to = h - 84;                           // above the links, with room for a drip of paint
-  const pitch = Math.min(big ? 172 : 148, (to - from) / 3);
+  const pitch = Math.min(big ? 172 : 148, (to - from) / 4);
   const r = pitch * 0.33;
-  const first = from + (to - from - 3 * pitch) / 2 + pitch / 2;
-  const left = (big ? 40 : 30) + r;            // the marbles of Timed and Daily
+  const first = from + (to - from - 4 * pitch) / 2 + pitch / 2;
+  const left = (big ? 40 : 30) + r;            // the marbles of Timed and Paintings
   const right = w - r - (big ? 38 : 28);
   const size = Math.min(line ? 46 : big ? 78 : 68, (w - 40) / WIDTH * 1000);
   const title = { x: 22, y: line ? 41 : big ? 80 : 66, size };
   return {
-    big, line, w, h, k, r, title, row: pitch - 8, words: left + r + 18,
+    big, line, tight: pitch < 125, w, h, k, r, title, row: pitch - 8, words: left + r + 18,
     x: (W - w * k) / 2, y: insets.top + (room - h * k) / 2,
-    rows: [0, 1, 2].map((n) => {
+    rows: [0, 1, 2, 3].map((n) => {
       const mid = first + n * pitch;
-      const [a, b] = n === 1 ? [-44, Math.max(w - 8, right + r + 12)] : [14, w + 44]; // the ends of the puddle
-      return { mid, marble: n === 1 ? right : left, pool: { x: (a + b) / 2, y: mid, rx: (b - a) / 2, ry: pitch * 0.47 } };
+      const [a, b] = n % 2 ? [-44, Math.max(w - 8, right + r + 12)] : [14, w + 44]; // the ends of the puddle
+      return { mid, marble: n % 2 ? right : left, pool: { x: (a + b) / 2, y: mid, rx: (b - a) / 2, ry: pitch * 0.47 } };
     }),
   };
 }
 
-const COLOURS = [3, 2, 1]; // amber, green and blue
+const COLOURS = [3, 2, 4, 1]; // amber, green, purple and blue
 // bulges: angle, length, width. runs: where, which way, length, bead. drops: where, how far, size.
 const PUDDLES = [{
   waves: 1,
@@ -75,10 +76,16 @@ const PUDDLES = [{
   shine: [-1.75, -1.25],
 }, {
   waves: 2.1,
-  bulges: [[0.95, 0.42, 0.42], [-0.8, 0.22, 0.35], [2.7, 0.1, 0.3]],
+  bulges: [[0.95, 0.3, 0.42], [-0.8, 0.22, 0.35], [2.7, 0.1, 0.3]],
   runs: [[2.25, 1.9, 0.3, 0.1], [-2.6, -2.7, 0.2, 0.085]],
   drops: [[2.6, 0.24, 0.09], [-2.2, 0.16, 0.055]],
   shine: [-2.75, -2.1],
+}, {
+  waves: 1.9,
+  bulges: [[-2.1, 0.2, 0.4], [0.2, 0.12, 0.4]],
+  runs: [[0.7, 0.9, 0.24, 0.1], [-0.6, -0.6, 0.2, 0.08]],
+  drops: [[0.4, 0.14, 0.07], [-0.8, 0.24, 0.06]],
+  shine: [-1.75, -1.25],
 }];
 
 /** From the layout to the screen. */
@@ -113,7 +120,6 @@ function putMarble(c, picture, q, W, up = 0) {
 }
 
 const FLOOD_MS = 360;
-const lessMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 /** The top of a picture, down to `height` canvas px. */
 function topOf(picture, height) {
@@ -137,7 +143,7 @@ function playOpening(canvas, parts) {
   let start = 0; // counts from the first frame on the screen
   const draw = (t) => {
     const { ground, made, L, W, H } = opening;
-    const red = marbles(L)[3];
+    const red = marbles(L).at(-1);
     const { fall, bounce, splash } = openingAt(t);
     canvas.width = ground.width;
     canvas.height = ground.height;
@@ -236,6 +242,7 @@ export default function MenuScreen({ navigation }) {
   const [best, setBest] = useState({}); // for each mode
   const [bestCombo, setBestCombo] = useState(0); // of Relax
   const [daily, setDaily] = useState(null);   // today's Daily Challenge, once started
+  const [gallery, setGallery] = useState(null); // Paintings, once started
   const [showHelp, setHelp] = useState(false);
   const [chosen, setChosen] = useState(null); // the mode whose paint is running over the screen
   const cover = useRef(null);
@@ -247,6 +254,7 @@ export default function MenuScreen({ navigation }) {
     Promise.all(SOLO_MODES.map(mode => AsyncStorage.getItem(`highScore_${mode}_5`)))
       .then(all => open && setBest(Object.fromEntries(all.map((v, i) => [SOLO_MODES[i], parseInt(v, 10) || 0])))).catch(() => {});
     AsyncStorage.getItem(BEST_COMBO).then(v => open && setBestCombo(parseInt(v, 10) || 0)).catch(() => {});
+    AsyncStorage.getItem(PAINTINGS_KEY).then(v => open && setGallery(readPaintings(v))).catch(() => {});
     AsyncStorage.getItem(DAILY_KEY).then(v => open && setDaily(readDaily(v, dayOf()))).catch(() => {});
     return () => { open = false; };
   }, []);
@@ -277,6 +285,7 @@ export default function MenuScreen({ navigation }) {
     try { save = JSON.parse(await AsyncStorage.getItem('savedRelaxGame_5')); } catch { /* a new game */ }
     play('relax', { resumeData: save });
   };
+  const playPaintings = async () => navigation.navigate('Paintings', { save: await AsyncStorage.getItem(PAINTINGS_KEY).catch(() => null) });
   const playDaily = async () => {
     const day = dayOf();
     const save = readDaily(await AsyncStorage.getItem(DAILY_KEY).catch(() => null), day);
@@ -288,7 +297,7 @@ export default function MenuScreen({ navigation }) {
   const hide = i => ({ opacity: chosen === null || chosen === i ? 1 : 0, transitionProperty: 'opacity', transitionDuration: '140ms' });
   const row = (i) => {
     const q = L.rows[i];
-    const left = i === 1;
+    const left = i % 2 === 1;
     return { top: q.mid - L.row / 2, height: L.row, left: left ? 22 : L.words, right: left ? L.w * 0.3 : 0, ...hide(i) };
   };
   /** The whole puddle is the button. */
@@ -299,12 +308,17 @@ export default function MenuScreen({ navigation }) {
     >
       <Text style={name}>{title}</Text>
       <Text style={note}>{text}</Text>
-      {[score, more].filter(Boolean).map(([word, value], n) => (
-        <Text key={word} style={[styles.score, { marginTop: n ? 0 : L.big ? 8 : 4 }]}>{word} <Text style={styles.points}>{number(value)}</Text></Text>
-      ))}
+      <View style={styles.scores}>
+        {[score, more].filter(Boolean).map(([word, value]) => (
+          <Text key={word} style={[styles.score, { marginTop: L.big ? 5 : 2 }, L.tight && { fontSize: 15, lineHeight: 20 }]}>{word} <Text style={[styles.points, L.tight && { fontSize: 16 }]}>{number(value)}</Text></Text>
+        ))}
+      </View>
     </TouchableOpacity>
   );
   const dailyWords = daily?.movesLeft ? `${daily.movesLeft} ${daily.movesLeft === 1 ? 'move' : 'moves'} left` : `${DAILY_MOVES} moves, new every day`;
+  const next = gallery && nextOf(gallery);
+  const paintWords = next && partOf(gallery, next) ? `Picture ${number(next)}, ${percentOf(gallery, next)} painted` : 'No timer, endless pictures';
+  const painted = gallery ? totalPainted(gallery) : 0;
   const today = daily?.best ?? (daily?.movesLeft === 0 ? daily : null); // the best finished game of the day
   const bestOf = mode => (best[mode] > 0 ? ['Best', best[mode]] : null);
 
@@ -323,7 +337,8 @@ export default function MenuScreen({ navigation }) {
         />
         {Mode(0, 'Timed', '1 minute, power-ups', bestOf('mayhem'), () => play('mayhem'))}
         {Mode(1, 'Relax', 'No timer', bestOf('relax'), playRelax, bestCombo > 1 && ['Best combo', bestCombo])}
-        {Mode(2, 'Daily', dailyWords, today && ['Today', today.score], playDaily)}
+        {Mode(2, 'Paintings', paintWords, painted > 0 && ['Painted', painted], playPaintings)}
+        {Mode(3, 'Daily', dailyWords, today && ['Today', today.score], playDaily)}
 
         <View style={[styles.foot, hide()]}>
           {[['board', 'Leaderboard', () => navigation.navigate('Leaderboard')], ['help', 'How to play', () => setHelp(true)],
@@ -352,6 +367,7 @@ export default function MenuScreen({ navigation }) {
 
 const styles = StyleSheet.create({
   score: { fontFamily: BODY, fontSize: 17, lineHeight: 24, color: INK },
+  scores: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 10 },
   points: { fontFamily: DISPLAY, fontSize: 20 },
   row: { position: 'absolute', justifyContent: 'center', alignItems: 'flex-start' },
   name: { fontFamily: DISPLAY, fontSize: 35, lineHeight: 37, color: INK },

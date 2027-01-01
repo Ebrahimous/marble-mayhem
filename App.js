@@ -7,6 +7,7 @@ import { StatusBar } from 'expo-status-bar';
 
 import MenuScreen from './src/screens/MenuScreen';
 import GameScreen from './src/screens/GameScreen';
+import PaintingsScreen from './src/screens/PaintingsScreen';
 import LeaderboardScreen from './src/screens/LeaderboardScreen';
 import SettingsScreen from './src/screens/SettingsScreen';
 import CrashScreen from './src/components/CrashScreen';
@@ -104,6 +105,7 @@ export default function App() {
           >
             <Stack.Screen name="Menu" component={MenuScreen} />
             <Stack.Screen name="Game" component={GameScreen} />
+            <Stack.Screen name="Paintings" component={PaintingsScreen} />
             <Stack.Screen name="Leaderboard" component={LeaderboardScreen} />
             <Stack.Screen name="Settings" component={SettingsScreen} />
           </Stack.Navigator>

@@ -38,12 +38,12 @@ export const LESSONS = [
     games: [{ luck: 'combo648', moves: 4 }],
   },
   {
-    title: 'Burst the board', text: 'Every 8th match of a combo clears the whole board and pays the extra at once. In Timed and Daily it leaves a wild marble. In Timed it also gives 10 seconds.',
+    title: 'Burst the board', text: 'Every 8th match of a combo clears the whole board and pays the extra at once. In every mode but Relax it leaves a wild marble. In Timed it also gives 10 seconds.',
     bar: true,
     games: [{ luck: 'burst8', combo: 5, moves: 3 }],
   },
   {
-    title: 'Match 4 or 5', text: 'In Timed and Daily, four leave a bomb or lightning. Five leave a colour bomb. Clear them to set them off.',
+    title: 'Match 4 or 5', text: 'In every mode but Relax, four leave a bomb or lightning. Five leave a colour bomb. Clear them to set them off.',
     games: [
       { luck: 'd', board: boardWith(['red', 'red', 'green', 'red', 'amber'], 'red'), moves: 1 },
       { luck: 'e', board: boardWith(['blue', 'blue', 'green', 'blue', 'blue'], 'blue'), moves: 1 },
@@ -71,6 +71,7 @@ export const POWER_UP_HEADS = {
 export const MODES = [
   ['Timed', 'You start with 1 minute, and bursts give more. A new power-up or timed bomb turns up every 12 seconds. A combo waits 2 seconds for the next match.'],
   ['Relax', 'No clock and no power-ups. The marbles you clear fill the level bar, and each burst of a combo pays more than the last. From level 10 there is a sixth colour. A combo waits 4 seconds. Your game is saved, and from level 5 your level can go on the leaderboard.'],
+  ['Paintings', 'No clock and no way to lose. The marbles you clear pour their paint into a picture, and there is always another picture. Matches of 4 and 5 leave power-ups, and paint that is left over fills a jar that makes a colour bomb. Everything is saved.'],
   ['Daily', '20 moves, and the same marbles for everybody. Every swipe is a move, and one without a match ends the combo. Play again as often as you like: your best of the day counts.'],
 ];
 export const KEYS = ['Keyboard', 'Left and right choose a column, up and down move it. Space slides the middle row. P pauses.'];

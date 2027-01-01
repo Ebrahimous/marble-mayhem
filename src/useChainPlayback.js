@@ -71,6 +71,7 @@ export function useChainPlayback(playback, liveBoard) {
     pendingBursts: waiting.filter(step => step.burst).length,
     waitingFor: type => waiting.some(step => step.effects.some(effect => effect.type === type)),
     powerUps: shown > 0 ? steps.slice(0, shown).at(-1)?.powerUps : playback?.powerUps, // while playing
+    step: steps.slice(0, shown).at(-1), // the last one to have popped
     event: newest.current,
     combo: shown > 0 ? steps.slice(0, shown).at(-1)?.combo : playback?.combo, // while playing
     playing,

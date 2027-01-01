@@ -46,6 +46,27 @@ export function grid(W, H, top = 0, bottom = 0) {
   };
 }
 
+/**
+ * The layout of Paintings: the picture as a strip, a thin row of counters, then the board.
+ * The marbles come first: as large as in the other modes, or nearly.
+ */
+export function easelGrid(W, H, top = 0, bottom = 0) {
+  const bar   = Math.max(4, bottom - 16);
+  const wide  = Math.min(W - 24, 420);
+  const room  = H - top - bar;
+  const p     = Math.max(20, Math.floor(Math.min(76, (Math.min(W, 480) - 35) / COLS, (room - 152) / ROWS)));
+  const over  = 10 + 44 + 4 + 44;                         // above the strip, the counters, and the buttons
+  const strip = Math.round(Math.max(40, Math.min(wide / 1.7, room - over - ROWS * p)));
+  const easel = top + 10 + Math.max(0, Math.floor((room - over - strip - ROWS * p) / 3));
+  const y     = easel + strip + 44;
+  return {
+    W, H, p, top, y, wide, strip, easel,
+    x: (W - COLS * p) / 2, mid: y + (ROWS / 2) * p, head: y - 14,
+    left: (W - wide) / 2,
+    buttons: Math.min(H - bar - 44, y + ROWS * p + 16),
+  };
+}
+
 export const FROZEN = '#0B5F8F'; // the clock while Freeze holds it
 
 /** Blend two '#rrggbb' colours: k = 0 gives a, 1 gives b. */

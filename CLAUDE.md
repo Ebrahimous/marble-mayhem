@@ -32,6 +32,8 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 - `src/engine.js`: board rules (slides, matches, refills, AI). No React. `resolveMatchesRelax` plays the full-board modes round by round, with the power-ups inside it: each goes off with its own match.
 - `src/game.js`: game state (`gameReducer`, `applySlide`). No React. Every game has five colours; RELAX adds a sixth from `SIXTH_COLOUR_LEVEL`. The `_5` and `-5` in saved keys and the leaderboard name are left from the old Easy and Hard.
 - `src/daily.js`, `src/random.js`: the Daily Challenge: its seeded marbles, saving and the text to share. Its moves are in `game.js`; everything random in the rules must use `rand()`, or players get different boards.
+- `src/paintings.js`: the rules of Paintings (cleared marbles become paint), its saving, and the rooms of six pictures. Its moves are in `game.js`.
+- `src/pictures.js`: composes every picture from its number, without end. Painted pictures must never change: `tests/pictures.test.js` guards them, and a new family of pictures may begin only in a room nobody has reached.
 - `src/combo.js`: the timed combo: what it pays, when it bursts, how long it waits. Tune its numbers there.
 - `src/clock.js`: the seconds of the timed modes; a pause keeps the part of the second that was left.
 - `src/backButton.js`: the phone's Back button. Everything that Back should close uses `useBackButton`; nothing else may touch the browser history.
@@ -42,9 +44,10 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 - `src/settings.js`: the saved choices: board look (Spill or The big one), stronger shapes.
 - `src/board/spill.js`: the paint puddles of the menu, and the flood when a mode opens (timed in `MenuScreen.js`).
 - `src/board/title.js`: the name of the game on the menu, drawn as paths with a real marble for the "o", and the timing of its opening (played by `playOpening` in `MenuScreen.js`).
-- `src/board/`: the marbles of RELAX, TIME BLAST, Daily and TIME ATTACK, on one WebGL canvas. `scene.js` knows where every marble is, `looks.js` draws the two looks, `effects.js` draws what each power-up does, `painter.js` and `marbleShader.js` put them on the canvas.
+- `src/board/`: the marbles of RELAX, TIME BLAST, Daily, Paintings and TIME ATTACK, on one WebGL canvas. `scene.js` knows where every marble is, `looks.js` draws the two looks, `effects.js` draws what each power-up does, `painter.js` and `marbleShader.js` put them on the canvas.
 - `src/components/PlayBoard.js`: that canvas with the score, buttons and touch controls.
 - `src/screens/GameScreen.js`: the game screen, timers, keyboard and saving. `src/useChainPlayback.js` plays a move step by step; `src/components/GameScreens.js` is pause, leave and game over. The old board (`BoardWithControls`, `useBallAnimations`) is only for the hidden modes.
+- `src/screens/PaintingsScreen.js`: Paintings: gallery, easel and finished picture. `src/components/Easel.js` is the picture strip and its counters above the marbles, `Picture.js` draws one picture. Always in Spill.
 - `src/screens/MenuScreen.js`, `SettingsScreen.js`, `LeaderboardScreen.js`: the other screens, made of the parts in `src/components/ui.js`. `src/board/still.js` draws their marbles.
 - `src/components/TutorialModal.js`, `src/lessons.js`: "How to play"; a board plays each lesson with the real rules.
 - `src/components/Practice.js`: the guided first game, shown once before a player's first game and from "How to play". Its steps are `PRACTICE` in `src/lessons.js`; `tests/practice.test.js` checks that each does what its words say. It draws through the `guide` of `PlayBoard`, always in Spill, and saves nothing.
@@ -57,7 +60,7 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 - `firestore.rules`: a copy of the database rules. The real ones live in the Firebase console: the owner must paste changes there.
 - `public/sw.js`: service worker. It caches the manifest and game code but never the HTML page, so the game does not open offline yet.
 
-Mode names in code: TIME BLAST = `mayhem` (players see "Timed"), RELAX = `relax`, TIME ATTACK = `solo-time` (not in the menu at the moment), Daily = `daily`.
+Mode names in code: TIME BLAST = `mayhem` (players see "Timed"), RELAX = `relax`, TIME ATTACK = `solo-time` (not in the menu at the moment), Daily = `daily`, Paintings = `paint`.
 VS Computer and 2 Players are hidden by `SHOW_MULTIPLAYER_MODES` in `MenuScreen.js`.
 
 In `scene.js` a marble has a cell and one offset from it. Swipes, falls and fingers must all go through that offset, or marbles visibly jump; `tests/scene.test.js` checks this.

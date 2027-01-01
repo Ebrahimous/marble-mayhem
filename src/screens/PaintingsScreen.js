@@ -1,0 +1,298 @@
+/**
+ * PaintingsScreen.js: the mode Paintings: the gallery, the picture on the easel, and the
+ * moment it is finished. The rules are in paintings.js and game.js, the pictures in
+ * pictures.js. It is saved after every move; there is no clock and nothing to lose.
+ */
+import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+import { useBackButton } from '../backButton';
+import { random } from '../board/roll';
+import { comboWindow } from '../combo';
+import { createInitialState, gameReducer } from '../game';
+import * as haptics from '../haptics';
+import { DISPLAY, FLAT, INK, PAPER, easelGrid } from '../look';
+import {
+  PAINTINGS_KEY, filledOf, inRoom, isFinished, isLessPainted, isPainted, nextOf, paintingsSave, partOf, percentOf, readPaintings, roomOf, totalPainted,
+} from '../paintings';
+import { ROOM, pictureAt } from '../pictures';
+import { useChoices } from '../settings';
+import * as sfx from '../sounds';
+import { useChainPlayback } from '../useChainPlayback';
+import { useComboTimer } from '../useComboTimer';
+import { useStepSounds } from '../useStepSounds';
+
+import Easel from '../components/Easel';
+import { PauseScreen } from '../components/GameScreens';
+import Icon from '../components/Icon';
+import Picture from '../components/Picture';
+import PlayBoard from '../components/PlayBoard';
+import Practice from '../components/Practice';
+import { Button, IconButton, Painting, click, lessMotion, words } from '../components/ui';
+
+const number = n => n.toLocaleString('en-US');
+const SAY_MS = 1700;
+const GOLD_FRAME = '#C79A2B';
+
+/** Something that is hung on the wall: it drops into its place. */
+function useHang(yes) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (yes && !lessMotion()) ref.current?.animate([{ transform: 'translateY(-60px) scale(1.4) rotate(-5deg)' }, { transform: 'none' }], { duration: 650, easing: 'cubic-bezier(0.3, 1.5, 0.5, 1)' });
+  }, []);
+  return ref;
+}
+
+function Frame({ painting, n, gold, hung, onOpen }) {
+  const ref = useHang(hung);
+  const { name, grand } = pictureAt(n);
+  const ready = isPainted(painting, n);
+  const started = partOf(painting, n) > 0;
+  const title = ready || started ? name : grand ? 'Masterpiece' : `Number ${number(n)}`;
+  const note = ready ? `Number ${number(n)}` : started ? `${percentOf(painting, n)} painted` : 'Not started';
+  return (
+    <TouchableOpacity
+      ref={ref} style={[styles.frame, hung && { zIndex: 2 }]} disabled={ready} onPress={click(() => onOpen(n))}
+      accessibilityRole={ready ? 'image' : 'button'} accessibilityLabel={`${title}. ${note}`}
+    >
+      <View style={[styles.canvas, { borderColor: ready ? (gold ? GOLD_FRAME : INK) : 'rgba(30,26,28,0.35)' }]}>
+        <Picture n={n} filled={ready ? null : filledOf(painting, n)} />
+      </View>
+      <Text style={styles.frameName} numberOfLines={1}>{title}</Text>
+      <Text style={words.note}>{note}</Text>
+    </TouchableOpacity>
+  );
+}
+
+function Gallery({ painting, hung, onOpen, onBack }) {
+  const insets = useSafeAreaInsets();
+  const [room, setRoom] = useState(hung ? roomOf(hung) : painting.room);
+  const list = inRoom(room);
+  const ready = list.filter(n => isPainted(painting, n)).length;
+  const gold = ready === ROOM;
+  const total = totalPainted(painting);
+  const next = nextOf(painting);
+  const Turn = ({ by, label, off }) => (
+    <TouchableOpacity style={[styles.turn, off && { opacity: 0.25 }]} disabled={off} onPress={click(() => setRoom(room + by))} accessibilityRole="button" accessibilityLabel={label}>
+      <View style={by > 0 && { transform: [{ rotate: '180deg' }] }}><Icon name="back" /></View>
+    </TouchableOpacity>
+  );
+  return (
+    <View style={[styles.column, { paddingTop: insets.top + 4, paddingBottom: insets.bottom + 14 }]}>
+      <View style={styles.head}>
+        <IconButton icon="back" label="Back to menu" onPress={onBack} />
+        <Text style={styles.title} accessibilityRole="header">Paintings</Text>
+        <Text style={[words.strong, { marginLeft: 'auto' }]}>{number(total)} painted</Text>
+      </View>
+      <View style={styles.rooms}>
+        <Turn by={-1} label="The room before" off={room === 1} />
+        <View style={{ alignItems: 'center' }} aria-live="polite">
+          <Text style={styles.room}>Room {number(room)}</Text>
+          <Text style={words.body}>{gold ? 'All painted' : `${ready} of ${ROOM} painted`}</Text>
+        </View>
+        <Turn by={1} label="The next room" off={room >= painting.room} />
+      </View>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 6 }}>
+        <View key={room} style={styles.wall}>
+          {list.map(n => <Frame key={n} painting={painting} n={n} gold={gold} hung={n === hung} onOpen={onOpen} />)}
+        </View>
+        <Text style={[words.body, { marginVertical: 14 }]}>
+          {gold ? 'This room is finished, so its frames are gold.'
+            : total === 0 ? 'Match marbles, and their paint fills the picture. Take all the time you want: everything is saved.'
+              : 'Finish the room to turn its frames gold.'}
+        </Text>
+      </ScrollView>
+      <Button
+        label={`${partOf(painting, next) ? 'Go on with' : 'Start'} number ${number(next)}`} wide style={{ alignSelf: 'center', width: 280, marginTop: 8 }}
+        onPress={() => onOpen(next)}
+      />
+    </View>
+  );
+}
+
+function Finished({ painting, onNext, onHang }) {
+  const { width: W, height: H } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const { n } = painting;
+  const { name, areas } = pictureAt(n);
+  const work = useHang(true);
+  const room = roomOf(n);
+  const ready = inRoom(room).filter(one => isPainted(painting, one)).length;
+  const next = nextOf(painting);
+  const size = Math.min(W - 52, 480, (H - insets.top - insets.bottom - 270) * 1.7);
+  useEffect(() => { sfx.playHonour(ready === ROOM ? 2 : 1); haptics.vibrateHonour(1); }, []);
+  const rain = useMemo(() => (
+    <Painting
+      width={W} height={H}
+      paint={(g) => {
+        const rand = random(n);
+        const r = Math.min(W * 0.56, H * 0.42);
+        g.paint(W / 2, H * 0.36, r, FLAT[areas[0].c % 5], 4.1);
+        for (let i = 0; i < 46; i++) {
+          const a = rand() * 2 * Math.PI;
+          const far = r * (1.1 + rand());
+          g.paint(W / 2 + Math.cos(a) * far * 0.8, H * 0.36 + Math.sin(a) * far, 4 + 13 * rand() ** 2, FLAT[Math.floor(rand() * 5)], i);
+        }
+      }}
+    />
+  ), [W, H, n]);
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">{rain}</View>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.finished, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
+        <View ref={work} style={[styles.work, { width: Math.max(160, size) }]}><Picture n={n} /></View>
+        <Text style={[words.big, { textAlign: 'center', marginTop: 20 }]} accessibilityRole="header">{name}</Text>
+        <Text style={[words.body, { marginTop: 4 }]}>{ready === ROOM ? `Room ${number(room)} is finished!` : `Number ${number(n)}. ${ready} of ${ROOM} in Room ${number(room)}`}</Text>
+        <View style={{ gap: 12, marginTop: 28 }}>
+          <Button label={`${partOf(painting, next) ? 'Go on with' : 'Start'} number ${number(next)}`} wide onPress={() => onNext(next)} />
+          <Button label="Hang it up" wide outline style={{ backgroundColor: PAPER }} onPress={onHang} />
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+function Studio({ state, dispatch, onBack, onMenu, onDone }) {
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const choices = useChoices();
+  const L = useMemo(() => easelGrid(width, height, insets.top, insets.bottom), [width, height, insets.top, insets.bottom]);
+  const { painting, paused } = state;
+  const { n } = painting;
+  const chain = useChainPlayback(state.playback, state.boards[0]);
+  const finished = isFinished(painting);
+  const now = useRef({});
+  now.current = { state, finished };
+  useEffect(() => { if (paused) chain.finish(); }, [paused]);
+
+  // The guided first game, as in the other modes.
+  const [practice, setPractice] = useState(null); // null until it is known
+  useEffect(() => { AsyncStorage.getItem('tutorialDismissed').catch(() => 'true').then(v => setPractice(v !== 'true')); }, []);
+
+  useEffect(() => {
+    const onHide = () => { if (document.hidden && !now.current.finished) dispatch({ type: 'SET_PAUSED', value: true }); };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, []);
+
+  const [say, setSay] = useState('');
+  useEffect(() => {
+    if (!say) return undefined;
+    const timer = setTimeout(() => setSay(''), SAY_MS);
+    return () => clearTimeout(timer);
+  }, [say]);
+
+  // ── Moves ──────────────────────────────────────────────────────────────────
+  const closer = useRef(() => {});
+  const off = paused || finished || practice !== false;
+  const play = (move, toGo) => {
+    if (off) return;
+    sfx.playMove();
+    chain.finish(toGo);
+    dispatch({ player: 0, ...move });
+  };
+  const colSlide = (col, dir, toGo) => play({ type: 'COL_SLIDE', col, dir }, toGo);
+  const rowSlide = (dir, toGo) => play({ type: 'ROW_SLIDE', dir }, toGo);
+  const [column, setColumn] = useState(null); // chosen with the keyboard
+  const keys = useRef(null);
+  keys.current = (e) => {
+    if (e.ctrlKey || e.metaKey || e.altKey || practice !== false || finished) return;
+    if (/^(p|Escape)$/i.test(e.key)) { dispatch({ type: 'TOGGLE_PAUSE' }); e.preventDefault(); return; }
+    if (paused || (e.key === ' ' && e.target?.getAttribute?.('role') === 'button')) return;
+    const at = column ?? 2;
+    const left = () => setColumn(Math.max(0, at - 1));
+    const right = () => setColumn(Math.min(4, at + 1));
+    const up = () => colSlide(at, 'up');
+    const down = () => colSlide(at, 'down');
+    const go = {
+      arrowleft: left, a: left, arrowright: right, d: right, arrowup: up, w: up, arrowdown: down, s: down, ' ': () => rowSlide('right'),
+    }[e.key.toLowerCase()];
+    if (!go) return;
+    e.preventDefault();
+    closer.current();
+    if (column === null) setColumn(at);
+    go();
+  };
+  useEffect(() => {
+    const onKey = e => keys.current(e);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useStepSounds(chain.event);
+  const comboBar = useComboTimer({
+    match: state.lastMatch?.id, active: state.combos[0] > 0 && !chain.playing, stopped: off,
+    windowMs: comboWindow('paint'), onEnd: match => dispatch({ type: 'COMBO_END', match }),
+  });
+  const comboOver = useRef(null);
+  if (!chain.playing) comboOver.current = state.comboOver;
+
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <PlayBoard
+        width={width} height={height} insets={insets} choices={{ ...choices, boardLook: 'spill' }} mode="paint"
+        board={chain.board} move={state.playback} kind={chain.kind} moveMs={chain.moveMs} event={chain.event}
+        powerUps={chain.playing ? chain.powerUps : state.powerUps} comboOver={comboOver.current}
+        score={0} combo={(chain.playing ? chain.combo : state.combos[0]) ?? 0} comboBar={comboBar} playing={chain.playing}
+        disabled={off} paused={paused} gameOver={false} column={column}
+        onColSlide={colSlide} onRowSlide={rowSlide} onDragStart={() => { closer.current(); chain.finish(); }}
+        onBack={click(onBack)} onPause={click(() => dispatch({ type: 'TOGGLE_PAUSE' }))}
+        studio={{
+          L, say, words: `${number(n)}. ${pictureAt(n).name}`,
+          head: <Easel key={n} L={L} painting={painting} filled={filledOf(painting, n)} step={chain.step} playing={chain.playing} closer={closer} onSay={setSay} onDone={onDone} />,
+        }}
+      />
+      {paused && <PauseScreen onResume={() => dispatch({ type: 'TOGGLE_PAUSE' })} onMenu={onMenu} />}
+      {practice && (
+        <Practice onClose={() => { AsyncStorage.setItem('tutorialDismissed', 'true').catch(() => {}); setPractice(false); }} />
+      )}
+    </View>
+  );
+}
+
+/** route.params.save: what is stored, as text (see paintings.js). */
+export default function PaintingsScreen({ navigation, route }) {
+  const [state, dispatch] = useReducer(gameReducer, undefined, () => createInitialState('paint', 5, readPaintings(route?.params?.save)));
+  const [view, setView] = useState('gallery'); // or 'easel' or 'finished'
+  const [hung, setHung] = useState(null);      // the picture that was just hung up
+  const { painting } = state;
+
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; } // only looking changes nothing
+    const save = paintingsSave(state);
+    AsyncStorage.getItem(PAINTINGS_KEY)
+      .then(stored => (isLessPainted(save, stored) ? null : AsyncStorage.setItem(PAINTINGS_KEY, JSON.stringify(save)))).catch(() => {});
+  }, [painting, state.boards[0], state.powerUps]);
+
+  const menu = () => navigation.navigate('Menu');
+  const open = (n) => { dispatch({ type: 'PAINT', n }); setHung(null); setView('easel'); };
+  const back = () => { if (view === 'gallery') menu(); else { setHung(view === 'finished' ? painting.n : null); setView('gallery'); } };
+  const done = useCallback(() => setView('finished'), []);
+  useBackButton(back);
+
+  return (
+    <View style={{ flex: 1, backgroundColor: PAPER }}>
+      {view === 'gallery' && <Gallery painting={painting} hung={hung} onOpen={open} onBack={menu} />}
+      {view === 'easel' && <Studio state={state} dispatch={dispatch} onBack={back} onMenu={menu} onDone={done} />}
+      {view === 'finished' && <Finished painting={painting} onNext={open} onHang={back} />}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  column: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 8, paddingRight: 16 },
+  title: { fontFamily: DISPLAY, fontSize: 26, lineHeight: 34, color: INK },
+  rooms: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 8 },
+  room: { fontFamily: DISPLAY, fontSize: 20, lineHeight: 26, color: INK },
+  turn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  wall: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+  frame: { width: '48.2%' },
+  canvas: { borderWidth: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 4 },
+  frameName: { fontFamily: DISPLAY, fontSize: 14, lineHeight: 18, color: INK },
+  finished: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
+  work: { borderRadius: 12, overflow: 'hidden', boxShadow: `0 0 0 5px ${INK}` },
+});

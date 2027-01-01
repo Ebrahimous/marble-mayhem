@@ -12,6 +12,9 @@ import Icon from './Icon';
 /** Is there a mouse? Then there is most likely a keyboard too. */
 export const hasMouse = () => !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches;
 
+/** Did the player ask their device for less motion? */
+export const lessMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
 /** Does `fn` with the sound of a button. */
 export const click = fn => () => { sfx.playClick(); fn(); };
 
