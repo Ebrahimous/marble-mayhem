@@ -20,7 +20,6 @@ import {
   themeAt, totalPainted,
 } from '../paintings';
 import { ROOM } from '../pictures';
-import { useChoices } from '../settings';
 import * as sfx from '../sounds';
 import { useChainPlayback } from '../useChainPlayback';
 import { useLeaderboard } from '../useLeaderboard';
@@ -231,7 +230,6 @@ function Finished({ painting, onNext, onHang }) {
 function Studio({ state, dispatch, onBack, onMenu, onDone }) {
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const choices = useChoices();
   const L = useMemo(() => easelGrid(width, height, insets.top, insets.bottom), [width, height, insets.top, insets.bottom]);
   const { painting, paused } = state;
   const { n } = painting;
@@ -306,7 +304,7 @@ function Studio({ state, dispatch, onBack, onMenu, onDone }) {
   return (
     <View style={StyleSheet.absoluteFill}>
       <PlayBoard
-        width={width} height={height} insets={insets} choices={{ ...choices, boardLook: 'spill' }} mode="paint"
+        width={width} height={height} insets={insets} mode="paint"
         board={chain.board} move={state.playback} kind={chain.kind} moveMs={chain.moveMs} event={chain.event}
         powerUps={chain.playing ? chain.powerUps : state.powerUps} comboOver={comboOver.current}
         score={0} combo={(chain.playing ? chain.combo : state.combos[0]) ?? 0} comboBar={comboBar} playing={chain.playing}

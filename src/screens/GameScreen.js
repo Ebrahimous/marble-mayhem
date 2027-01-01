@@ -31,7 +31,6 @@ import { useBackButton } from '../backButton';
 import { useBestCombo } from '../bestCombo';
 import { newClock, runClock } from '../clock';
 import { DAILY_KEY, dailySave, dayOf, isBehind } from '../daily';
-import { useChoices } from '../settings';
 import { SLIDE_MS } from '../playback';
 import { useChainPlayback } from '../useChainPlayback';
 import { useComboTimer } from '../useComboTimer';
@@ -1120,7 +1119,6 @@ export default function GameScreen({ navigation, route }) {
   const aiDifficulty = route?.params?.aiDifficulty ?? DEFAULT_AI_DIFFICULTY;
   const resumeData   = route?.params?.resumeData ?? null; // see createInitialState
   const insets = useSafeAreaInsets();
-  const choices = useChoices();
   const timedCombo = usesRelaxMechanics(mode); // the full-board modes, drawn by PlayBoard
   const isSolo  = mode === 'solo-normal' || timedCombo;
 
@@ -1590,7 +1588,6 @@ export default function GameScreen({ navigation, route }) {
           width={winWidth}
           height={winHeight}
           insets={insets}
-          choices={choices}
           mode={mode}
           board={chain.board}
           move={state.playback}

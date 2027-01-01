@@ -5,7 +5,7 @@
  *
  *   begin(W, H, scale, ground) ... rect circle paint arc line shadow marbles ... end()
  */
-import { MAIN, SHAPE, STRONG } from '../look';
+import { MAIN, SHAPE } from '../look';
 import { REST } from './roll';
 import { VERTEX, fragment, drawSymbols } from './marbleShader';
 
@@ -94,12 +94,7 @@ function checked(gl, p) {
 // The two tones of each colour as light, ready to send.
 const A = MAIN.map(lin);
 const B = SHAPE.map(lin);
-const HELP = STRONG.map(lin);
 const GLOW = B.map((b, i) => b.map((v, j) => Math.min(1, v * 0.75 + A[i][j] * 0.45))); // what a marble throws on its neighbours
-// The big marble has text on it: a calmer shape, and a deeper green so that white reads on it.
-const DEEP = 0.68;
-const BIG_A = A.map((a, i) => (i === 2 ? a.map(v => v * DEEP) : a));
-const BIG_B = B.map((b, i) => b.map((v, j) => BIG_A[i][j] + (v * (i === 2 ? DEEP : 1) - BIG_A[i][j]) * 0.35));
 
 class GLPainter {
   constructor(canvas, gl) {
@@ -279,10 +274,10 @@ class GLPainter {
   }
 
   /**
-   * list: { x, y, r, c, m, u, n (timer), dim, big, alpha (not for power-ups) }.
-   * near: cells this far apart light each other, 0 for none. help: Stronger shapes.
+   * list: { x, y, r, c, m, u, n (timer), dim, alpha (not for power-ups) }.
+   * near: cells this far apart light each other, 0 for none.
    */
-  marbles(list, ground, near = 0, help = false) {
+  marbles(list, ground, near = 0) {
     if (!list.length) return;
     this.flush();
     const { gl, scale } = this;
@@ -305,10 +300,9 @@ class GLPainter {
         gl.uniform3fv(at.T, this.near);
         gl.uniform4fv(at.D, this.where);
         const u = q.u || 0;
-        const strong = help && !q.big;
         gl.uniform1i(at.K, q.c);
-        gl.uniform3fv(at.A, (q.big ? BIG_A : A)[q.c]);
-        gl.uniform3fv(at.B, (q.big ? BIG_B : strong ? HELP : B)[q.c]);
+        gl.uniform3fv(at.A, A[q.c]);
+        gl.uniform3fv(at.B, B[q.c]);
         if (u) {
           gl.uniform1f(at.cnt, Math.max(1, q.n ?? 8)); // there is no picture for 0
         }

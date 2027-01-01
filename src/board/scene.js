@@ -54,9 +54,7 @@ export class Scene {
     this.splashes = [];                  // bombs
     this.shake = null;
     this.until = 0;                      // something moves until this moment
-    this.turns = 0;                      // matches so far, to turn the big marble
     this.colour = 1;                     // of the last match
-    this.before = 1;                     // and of the one before it
     this.clearCombo();
   }
 
@@ -166,8 +164,6 @@ export class Scene {
         ...b, m: roll(b.m, x, y), px: b.col + x + 0.5, py: b.row + y + 0.5, at: now,
         wait: blown != null ? blown * k : five ? 25 * k * Math.abs(b.col - 2) : 0,
         len: (five && blown == null ? 40 : POP_MS) * k,
-        match: b.row === MAIN_ROW && !!event?.matches.length && blown == null, // not hit by a power-up
-        bead: this.beadColour(b, event),
       });
       this.stir(now + 320 + (blown ?? 0));
     });
@@ -200,14 +196,7 @@ export class Scene {
         if (dx || dy) this.send(b, row, col, dx, dy, now, ms, kind);
       }
       if (ball.type !== 'wild') { b.type = ball.type; b.c = colourOf(ball.type); }
-      b.wild = ball.type === 'wild';
     }));
-  }
-
-  /** A wild marble goes into the big one in the colour it was matched as. */
-  beadColour(b, event) {
-    const m = b.wild && event?.matches.find(e => Math.abs(b.col + 0.5 - e.middle) < e.size / 2);
-    return m ? colourOf(m.type) : b.c;
   }
 
   /** Which marbles are power-ups: { id: { type, timer } }. */
@@ -235,8 +224,6 @@ export class Scene {
     event.matches.forEach((m) => {
       const match = { ...m, c: colourOf(m.type), t: now, k: event.k, only: event.matches.length === 1 };
       this.run.push(match);
-      this.turns++;
-      this.before = this.colour;
       this.colour = match.c;
       if (m.burst) {
         this.burst = { ...match, run: this.run };

@@ -7,7 +7,7 @@ See it live: `docs/art/style-guide.html`. Code to port: `tools/art/marble.js` (m
 | Owner's choices | |
 |---|---|
 | Marble | New rolling Wet enamel. Rolls exactly with the finger. One swipe = one step. |
-| Board looks | Spill and The big one, separate, picked in Settings. |
+| Board look | Spill only, for everybody (2027-01-02). The big one and the choice in Settings are gone; what this guide still says about The big one is history. |
 | Shared screens | Spill's menu for both. All other screens follow it. |
 | Power-ups | Symbol. The owner dropped Shape and Surface on 2026-12-29. |
 
@@ -15,7 +15,7 @@ See it live: `docs/art/style-guide.html`. Code to port: `tools/art/marble.js` (m
 |---|---|
 | First board look: **Spill** | It matches the menu, so the first tap feels like one game. |
 | Power-ups: **Symbol** | Known symbols need no learning. |
-| Stronger shapes: **off** | The normal marble is calmer. |
+| No "Stronger shapes" (2027-01-02) | All testers preferred the normal marble. Its colours in section 2 are history. |
 | App icon: **marble in a blot** | It shows the name, in the menu's paint. |
 | One display font: **Dela Gothic One**, also in The big one and in the numbers inside marbles | One voice in every screen. 0 KB extra; keeping Bagel Fat One would add 17 KB. |
 | Sixth colour: **ice** | The owner was told and has not objected. |
@@ -277,18 +277,17 @@ Bombs, lightning and colour bombs do not add to the combo, so they never change 
 
 ## 9. Settings
 
-Full screen on paper, Back at the top left. 16 px side margins, 14 px between groups. It scrolls below about 760 high. Changes apply at once and are saved on the device.
+Full screen on paper, Back at the top left, 16 px side margins. Few rows, the most used first, no headings. Changes apply at once and are saved on the device.
 
-| Row | Words | Control | Suggested key: values |
-|---|---|---|---|
-| Board look | "Spill", "The big one" | 2 cards, preview 96 high, name bar 34 high, 10 px gap | `boardLook`: `spill`, `big` |
-| Stronger shapes | "Makes the shape in each colour easier to see. Helps with colour blindness." | Switch 52 x 32, with the six marbles at 28 px showing the result | `strongShapes`: `true`, `false` |
-| Sound, Vibration | As on the page | Switch | keep today's keys |
+| Row | Words | Control |
+|---|---|---|
+| Sound | none | Switch 52 x 32 |
+| Vibration, only where the device can | none | Switch |
+| Account | "Keep your progress safe", or the email | Arrow, opens the account |
+| Add to Home Screen, only where it can be added | "Opens the game like an app" | Arrow |
+| Reset Relax, last, only when there is something to reset | "Start again from level 1" | Arrow, asks first |
 
-- Card: 16 px corners, 1.5 px grey edge. Chosen: 3 px ink edge, ink name bar, white name and a tick, so it does not depend on colour.
-- Previews are drawn once by the marble code, not images. Rows are at least 56 high, and the whole row is the button.
-- An unknown saved value means the default.
-- "Stronger shapes" makes each shape stand out more. The marbles' average colours come slightly closer together, so it stays an option.
+Rows are at least 56 high, and the whole row is the button. At the foot of the page: one blue pool with a large blue marble, and a small amber and red one.
 
 ## 10. Other shared screens
 

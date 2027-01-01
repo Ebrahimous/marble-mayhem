@@ -1,6 +1,6 @@
 /**
  * TutorialModal.js: "How to play". A small board plays each lesson by itself,
- * with the real rules and in the player's own look (lessons are in lessons.js).
+ * with the real rules (lessons are in lessons.js).
  * The first page also opens the guided first game (Practice.js).
  */
 import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -12,9 +12,8 @@ import { COLS, ROWS, MAIN_ROW } from '../constants';
 import { createInitialState, gameReducer } from '../game';
 import { KEYS, LESSONS, MODES, POWER_UPS, POWER_UP_HEADS, lessonMove, lessonState } from '../lessons';
 import { INK, PAPER, TRACK, DISPLAY, mix } from '../look';
-import { useChoices } from '../settings';
 import { useChainPlayback } from '../useChainPlayback';
-import { GROUND, drawLook, rowLabel } from '../board/looks';
+import { drawLook, rowLabel } from '../board/looks';
 import { createPainter } from '../board/painter';
 import { shell } from '../board/effects';
 import { REST } from '../board/roll';
@@ -27,17 +26,16 @@ const SWIPE_MS = 460;
 const lessMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const load = (state, action) => (action.type === 'LOAD' ? action.state : gameReducer(state, action));
 
-function Demo({ width, height, games, bar, choices }) {
-  const look = choices.boardLook;
+function Demo({ width, height, games, bar }) {
   const L = useMemo(() => {
-    const y = look === 'big' ? 72 : 6;
+    const y = 6;
     const p = Math.floor(Math.min((width - 24) / COLS, (height - y - 6) / ROWS));
     return { W: width, H: height, p, top: 0, y, x: (width - COLS * p) / 2, mid: y + ROWS / 2 * p, head: y - 14, buttons: height };
-  }, [width, height, look]);
+  }, [width, height]);
   const [state, dispatch] = useReducer(load, games[0], game => lessonState(game, createInitialState));
   const chain = useChainPlayback(state.playback, state.boards[0]);
   const live = useRef({});
-  live.current = { state, chain, L, look, help: choices.strongShapes === 'true' };
+  live.current = { state, chain, L };
 
   const host = useRef(null);
   const label = useRef(null);
@@ -64,8 +62,8 @@ function Demo({ width, height, games, bar, choices }) {
       const row = f?.move.type === 'ROW_SLIDE';
       if (f) S.dragTo(row ? 'row' : 'col', row ? MAIN_ROW : f.move.col, by);
       if (!g.lost) {
-        g.begin(v.L.W, v.L.H, Math.min(window.devicePixelRatio || 1, 3), GROUND[v.look]);
-        drawLook(v.look, g, v.L, S, now, { help: v.help, ring: 1, scoreHalf: 0, column: null, clock: null });
+        g.begin(v.L.W, v.L.H, Math.min(window.devicePixelRatio || 1, 3), PAPER);
+        drawLook(g, v.L, S, now, { column: null, clock: null });
         if (f) {
           const x = v.L.x + (row ? 2.5 + by : f.move.col + 0.5) * v.L.p;
           const y = v.L.y + (row ? MAIN_ROW + 0.5 : MAIN_ROW + 1.5 + by) * v.L.p;
@@ -131,7 +129,7 @@ function Demo({ width, height, games, bar, choices }) {
 
   return (
     <>
-    <View style={{ width, height, borderRadius: 20, overflow: 'hidden', backgroundColor: GROUND[look] }} accessibilityLabel="A board that shows the move">
+    <View style={{ width, height, borderRadius: 20, overflow: 'hidden', backgroundColor: PAPER }} accessibilityLabel="A board that shows the move">
       <View ref={host} style={StyleSheet.absoluteFill} />
       <Text ref={label} style={styles.rowLabel} accessible={false} />
     </View>
@@ -141,7 +139,7 @@ function Demo({ width, height, games, bar, choices }) {
 }
 
 /** One marble of each power-up. */
-function PowerUps({ help }) {
+function PowerUps() {
   return POWER_UPS.map(([type, text], i) => (
     <React.Fragment key={type}>
     {POWER_UP_HEADS[type] && <Text style={[words.strong, { marginTop: 8 }]}>{POWER_UP_HEADS[type]}</Text>}
@@ -152,7 +150,7 @@ function PowerUps({ help }) {
           const bomb = type === 'tbomb';
           const q = { x: 24, y: 23, r: bomb ? 18 : 20, c: [0, 1, 2, 0, 1, 4, 3][i], u: MARK[type], n: 9, m: REST };
           g.shadow(q.x, q.y, q.r);
-          g.marbles([q], PAPER, 0, help);
+          g.marbles([q], PAPER);
           if (bomb) shell(g, q);
         }}
       />
@@ -175,7 +173,6 @@ export default function TutorialModal({ onClose }) {
   const alone = useAlone();
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const choices = useChoices();
   const [step, setStep] = useState(0);
   const [practising, setPractising] = useState(false);
   const lesson = LESSONS[step];
@@ -195,7 +192,7 @@ export default function TutorialModal({ onClose }) {
         </View>
         {lesson ? (
           <View style={{ flex: 1, justifyContent: 'center' }}>
-            <Demo key={`${step}${choices.boardLook}`} width={width} height={height - (lesson.bar ? 30 : 0)} games={lesson.games} bar={lesson.bar} choices={choices} />
+            <Demo key={step} width={width} height={height - (lesson.bar ? 30 : 0)} games={lesson.games} bar={lesson.bar} />
             <Text style={[words.strong, { marginTop: 12, fontSize: 19, lineHeight: 24 }]}>{lesson.title}</Text>
             <Text style={[words.body, { minHeight: 92 }]}>{lesson.text}</Text>
           </View>
@@ -205,7 +202,7 @@ export default function TutorialModal({ onClose }) {
             {step === LESSONS.length ? (
               <>
                 <Text style={words.body}>Clear one to set it off. One can set off another.</Text>
-                <PowerUps help={choices.strongShapes === 'true'} />
+                <PowerUps />
               </>
             ) : <Modes />}
           </ScrollView>

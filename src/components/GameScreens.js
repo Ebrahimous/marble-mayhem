@@ -40,7 +40,7 @@ export const PauseScreen = ({ onResume, onMenu }) => (
       <Button label="Main menu" wide outline style={styles.onPool} onPress={onMenu} />
     </View>
     <View style={styles.switches}>
-      <SoundSwitches short style={styles.switch} />
+      <SoundSwitches style={styles.switch} />
     </View>
   </Cover>
 );

@@ -13,7 +13,6 @@ import { createInitialState, gameReducer } from '../game';
 import * as haptics from '../haptics';
 import { PRACTICE, freeWords, hintMove, practiceState, sameMove } from '../lessons';
 import { BODY, INK, PAPER, mix } from '../look';
-import { useChoices } from '../settings';
 import * as sfx from '../sounds';
 import { useChainPlayback } from '../useChainPlayback';
 import PlayBoard from './PlayBoard';
@@ -96,7 +95,6 @@ export default function Practice({ onClose, last = 'Play' }) {
   const alone = useAlone();
   const { width, height } = useWindowDimensions();
   const insets = useSafeAreaInsets();
-  const choices = useChoices();
   const [s, dispatch] = useReducer(reducer, 0, start);
   const { game, used, made } = s;
   const step = PRACTICE[s.at];
@@ -177,7 +175,7 @@ export default function Practice({ onClose, last = 'Play' }) {
   return (
     <View ref={alone} style={StyleSheet.absoluteFill} accessibilityViewIsModal>
       <PlayBoard
-        width={width} height={height} insets={insets} choices={{ ...choices, boardLook: 'spill' }} mode="daily"
+        width={width} height={height} insets={insets} mode="daily"
         board={chain.board} move={game.playback} kind={chain.kind} moveMs={chain.moveMs} event={chain.event} powerUps={NONE}
         score={0} movesLeft={0} combo={0} playing={chain.playing} disabled={complete}
         column={hasMouse() && step.free && !done ? column : null}

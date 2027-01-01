@@ -1,21 +1,18 @@
 /**
  * look.js: the numbers of the design (docs/art/style-guide.md): colours, fonts,
- * the layout both board looks share, and the choices in Settings. No React.
+ * and the layout of the board. No React.
  */
 import { BALL_TYPES_6, COLS, ROWS } from './constants';
 
 export const INK   = '#1E1A1C';
 export const NOTE  = '#5C5659';
 export const PAPER = '#F6F1E8';
-export const BLUSH = '#F1D8CD';
-export const STRIP = '#FFF9F4';
 export const TRACK = 'rgba(30,26,28,0.16)';
 export const WARN  = '#BE0F06';
 
 // In the order of BALL_TYPES_6. FLAT is for pools and flashes.
 export const MAIN   = ['#BE0F06', '#0F6BF0', '#0AA150', '#FFB31F', '#3C0A86', '#F6FFFF'];
 export const SHAPE  = ['#E43E26', '#54A2FF', '#44D183', '#FFD84A', '#6529BE', '#A3E4EF'];
-export const STRONG = ['#FF8570', '#7CBBFF', '#80E3AC', '#FFEFA6', '#8650D8', '#4FB3C8'];
 export const FLAT   = ['#FF8B74', '#8FC3FF', '#8ADFA9', '#FFD361', '#B99CF2', '#BDEDF3'];
 
 export const DISPLAY = 'Dela, system-ui, sans-serif';
@@ -24,13 +21,7 @@ export const BODY    = 'Familjen, system-ui, sans-serif';
 /** Place of a marble type in the colour lists. A wild marble has no colour of its own. */
 export const colourOf = type => Math.max(0, BALL_TYPES_6.indexOf(type));
 
-// The choices in Settings; the first value is the one a new player gets.
-export const CHOICES = {
-  boardLook:    ['spill', 'big'],
-  strongShapes: ['false', 'true'],
-};
-
-/** One layout for both looks, in CSS px. `p` is the size of a cell. */
+/** The layout of the board, in CSS px. `p` is the size of a cell. */
 export function grid(W, H, top = 0, bottom = 0) {
   const bar   = Math.max(4, bottom - 16);
   const over  = top + 76 + 3 + 44 + bar;

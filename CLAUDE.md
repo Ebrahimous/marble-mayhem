@@ -53,16 +53,15 @@ $env:EMULATORS='true'; node tools/playtest-server.js dist 8775     # PowerShell
 - `src/playback.js`: timing for playing a chain back step by step. The reducer's result is already final; this only affects drawing.
 - `src/look.js`: colours, fonts and the layout of the new design; `docs/art/style-guide.md` explains them.
 - `src/install.js`: who sees the steps for adding the game to the Home Screen (iPhone and iPad, where no website can install itself).
-- `src/settings.js`: the saved choices: board look (Spill or The big one), stronger shapes.
 - `src/board/spill.js`: the paint puddles of the menu, and the flood when a mode opens (timed in `MenuScreen.js`).
 - `src/board/title.js`: the name of the game on the menu, drawn as paths with a real marble for the "o", and the timing of its opening (played by `playOpening` in `MenuScreen.js`).
-- `src/board/`: the marbles of RELAX, TIME BLAST, Daily, Paintings and TIME ATTACK, on one WebGL canvas. `scene.js` knows where every marble is, `looks.js` draws the two looks, `effects.js` draws what each power-up does, `painter.js` and `marbleShader.js` put them on the canvas.
+- `src/board/`: the marbles of RELAX, TIME BLAST, Daily, Paintings and TIME ATTACK, on one WebGL canvas. `scene.js` knows where every marble is, `looks.js` draws the board and the paint behind it (the look called Spill, the only one since 2027-01-02), `effects.js` draws what each power-up does, `painter.js` and `marbleShader.js` put them on the canvas.
 - `src/components/PlayBoard.js`: that canvas with the score, buttons and touch controls.
 - `src/screens/GameScreen.js`: the game screen, timers, keyboard and saving. `src/useChainPlayback.js` plays a move step by step; `src/components/GameScreens.js` is pause, leave and game over. The old board (`BoardWithControls`, `useBallAnimations`) is only for the hidden modes.
-- `src/screens/PaintingsScreen.js`: Paintings: gallery, easel and finished picture. `src/components/Easel.js` is the picture above the marbles, with its counters beside it, `Jar.js` the paint jar, `Picture.js` draws one picture, `Framed.js` its ink, silver or gold frame (`moulding.js` shapes and lights the metal), `Collection.js` is the page with every finished picture. Always in Spill.
+- `src/screens/PaintingsScreen.js`: Paintings: gallery, easel and finished picture. `src/components/Easel.js` is the picture above the marbles, with its counters beside it, `Jar.js` the paint jar, `Picture.js` draws one picture, `Framed.js` its ink, silver or gold frame (`moulding.js` shapes and lights the metal), `Collection.js` is the page with every finished picture.
 - `src/screens/MenuScreen.js`, `SettingsScreen.js`, `LeaderboardScreen.js`: the other screens, made of the parts in `src/components/ui.js`. `src/board/still.js` draws their marbles.
 - `src/components/TutorialModal.js`, `src/lessons.js`: "How to play"; a board plays each lesson with the real rules.
-- `src/components/Practice.js`: the guided first game, shown once before a player's first game and from "How to play". Its steps are `PRACTICE` in `src/lessons.js`; `tests/practice.test.js` checks that each does what its words say. It draws through the `guide` of `PlayBoard`, always in Spill, and saves nothing.
+- `src/components/Practice.js`: the guided first game, shown once before a player's first game and from "How to play". Its steps are `PRACTICE` in `src/lessons.js`; `tests/practice.test.js` checks that each does what its words say. It draws through the `guide` of `PlayBoard`, and saves nothing.
 - `src/components/CrashScreen.js`: what players see instead of an empty page when the game breaks.
 - `src/sounds.js`: every sound, all through one volume and limiter.
 - `tools/icon/make.js`: draws the app icons and the picture of a shared link (`public/share.png`).

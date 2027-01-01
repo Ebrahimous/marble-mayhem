@@ -69,13 +69,12 @@ export function IconButton({ icon, label, onPress }) {
 }
 
 /** The whole row is the switch. */
-export function Switch({ label, text, on, onChange, style, children }) {
+export function Switch({ label, text, on, onChange, style }) {
   return (
     <TouchableOpacity style={[styles.row, style]} onPress={onChange} accessibilityRole="switch" aria-checked={on} accessibilityLabel={label}>
       <View style={{ flex: 1 }}>
         <Text style={words.strong}>{label}</Text>
         {!!text && <Text style={words.note}>{text}</Text>}
-        {children}
       </View>
       <View style={[styles.track, on && { backgroundColor: INK }]}>
         <View style={[styles.knob, on && { left: 24, backgroundColor: '#FFFFFF' }]} />
@@ -84,24 +83,37 @@ export function Switch({ label, text, on, onChange, style, children }) {
   );
 }
 
+/** The whole row is the button; the arrow says that it opens something. */
+export function Row({ label, text, onPress, style }) {
+  return (
+    <TouchableOpacity style={[styles.row, style]} onPress={click(onPress)} accessibilityRole="button" accessibilityLabel={text ? `${label}. ${text}` : label}>
+      <View style={{ flex: 1 }}>
+        <Text style={words.strong}>{label}</Text>
+        {!!text && <Text style={[words.note, { overflowWrap: 'anywhere' }]}>{text}</Text>}
+      </View>
+      <Icon name="go" size={20} />
+    </TouchableOpacity>
+  );
+}
+
 /**
  * Sound and vibration, in Settings and on the pause screen. Both are read when the game loads.
- * short: only the names, but a phone that cannot vibrate still says why nothing happens.
+ * A device that cannot vibrate (an iPhone) does not show that switch.
  */
-export function SoundSwitches({ short, style }) {
+export function SoundSwitches({ style }) {
   const canVibrate = typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function';
   const [sound, setSound] = useState(() => !sfx.isMuted());
   const [vibration, setVibration] = useState(haptics.isHapticsEnabled);
   return (
     <>
       <Switch
-        label="Sound" text={short ? '' : 'Marbles, matches and power-ups'} on={sound} style={style}
+        label="Sound" on={sound} style={style}
         onChange={() => { setSound(!sfx.toggleMuted()); sfx.playClick(); }}
       />
-      <Switch
-        label="Vibration" text={short && canVibrate ? '' : 'On Android phones only'} on={vibration} style={style}
+      {canVibrate && <Switch
+        label="Vibration" on={vibration} style={style}
         onChange={click(() => { haptics.setHapticsEnabled(!vibration); setVibration(!vibration); haptics.vibrateClick(); })}
-      />
+      />}
     </>
   );
 }

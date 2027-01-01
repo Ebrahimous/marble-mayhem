@@ -1,6 +1,6 @@
 // Measures how smoothly the board draws, with the processor slowed down 4 times.
 // Needs a running play-test copy (tools/playtest-server.js) and Google Chrome or Edge.
-//   node tools/perf.js [address] [slowdown] [mode: RELAX or "TIME BLAST"] [look: spill or big]
+//   node tools/perf.js [address] [slowdown] [mode: RELAX or "TIME BLAST"]
 // It plays real matches with real swipes, in a throwaway browser profile.
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -10,7 +10,6 @@ const path = require('path');
 const url = process.argv[2] || 'http://localhost:8770';
 const slow = Number(process.argv[3] || 4);
 const mode = process.argv[4] || 'RELAX';
-const look = process.argv[5] || 'spill';
 if (!/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(url)) throw new Error('Only a local copy may be measured: the live leaderboard is real.');
 const exe = [
   'C:/Program Files/Google/Chrome/Application/chrome.exe',
@@ -54,8 +53,7 @@ const wsUrl = () => new Promise((resolve, reject) => {
   await send('Page.addScriptToEvaluateOnNewDocument', { source: `
     let s = 12345; Math.random = () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s);
       t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-    localStorage.setItem('tutorialDismissed', 'true'); localStorage.setItem('soundMuted', 'true');
-    localStorage.setItem('boardLook', '${look === 'big' ? 'big' : 'spill'}');` });
+    localStorage.setItem('tutorialDismissed', 'true'); localStorage.setItem('soundMuted', 'true');` });
   await send('Page.navigate', { url }); await wait(2500);
   const start = mode === 'RELAX' ? 'Relax' : 'Timed'; // the names the buttons have for screen readers
   await run(`[...document.querySelectorAll('[aria-label]')].find(e => e.getAttribute('aria-label').startsWith('${start}')).click()`); await wait(1500);
@@ -97,7 +95,7 @@ const wsUrl = () => new Promise((resolve, reject) => {
   const at = q => +f[Math.floor(q * (f.length - 1))].toFixed(1);
   const score = await run('__game().state.scores[0] + __game().state.comboBank');
   console.log(JSON.stringify({
-    look, mode, slow, gpu, swipes: `${moved}/${swipes}`, score, fps: +(f.length / seconds).toFixed(1), frameMs: { half: at(0.5), p95: at(0.95), p99: at(0.99), worst: at(1) },
+    mode, slow, gpu, swipes: `${moved}/${swipes}`, score, fps: +(f.length / seconds).toFixed(1), frameMs: { half: at(0.5), p95: at(0.95), p99: at(0.99), worst: at(1) },
     lateFrames: `${(100 * f.filter(x => x > 25).length / f.length).toFixed(1)}%`,
     busyMsPerFrame: +(1000 * (after.TaskDuration - before.TaskDuration) / f.length).toFixed(1), errors,
   }));

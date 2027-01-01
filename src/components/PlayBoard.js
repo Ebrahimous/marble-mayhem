@@ -16,11 +16,10 @@ import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from
 import { COLS, ROWS, MAIN_ROW } from '../constants';
 import { BURST_EVERY, BURST_SECONDS } from '../combo';
 import { BOOM_COST, SIXTH_COLOUR_LEVEL } from '../game';
-import { DAILY_MOVES } from '../daily';
 import { INK, PAPER, WARN, FROZEN, TRACK, DISPLAY, BODY, grid } from '../look';
 import { createPainter } from '../board/painter';
 import { Scene } from '../board/scene';
-import { drawLook, rowLabel, costLabel, honourLabel, bigText, GROUND } from '../board/looks';
+import { drawLook, rowLabel, costLabel, honourLabel } from '../board/looks';
 import * as sfx from '../sounds';
 import * as haptics from '../haptics';
 import Icon from './Icon';
@@ -77,7 +76,7 @@ const RoundButton = ({ icon, label, onPress, disabled }) => (
 );
 
 export default function PlayBoard({
-  width, height, insets, choices, mode,
+  width, height, insets, mode,
   board, move, kind, moveMs, event, powerUps, comboOver, record,
   score, timeLeft, movesLeft, frozen, double, level, levelPart,
   combo, comboBar, playing,
@@ -85,7 +84,6 @@ export default function PlayBoard({
   onColSlide, onRowSlide, onDragStart, onBack, onRestart, onPause, guide, studio,
 }) {
   const L = useMemo(() => studio?.L ?? grid(width, height, insets.top, insets.bottom), [studio?.L, width, height, insets.top, insets.bottom]);
-  const look = choices.boardLook;
   const relax = mode === 'relax';
   const daily = mode === 'daily';
   const still = useMemo(lessMotion, []);
@@ -97,13 +95,11 @@ export default function PlayBoard({
   const label = useRef(null);
   const cost = useRef(null);       // what a timed bomb took
   const honour = useRef(null);     // the number of a combo of 25, 50 or 100
-  const headline = useRef(null);   // the words on the big marble
   const view = useRef({});
   const icy = frozen > 0;
   const warn = !relax && !daily && !icy && timeLeft <= 10;
   view.current = {
-    L, look, frozen, column, warn, tint: guide || studio ? null : { mayhem: 3, relax: 2, daily: 1 }[mode], ring: studio ? 0 : relax ? levelPart : daily ? movesLeft / DAILY_MOVES : Math.min(1, timeLeft / 60),
-    help: choices.strongShapes === 'true', score: number(score),
+    L, column, tint: guide || studio ? null : { mayhem: 3, relax: 2, daily: 1 }[mode],
     time: relax || studio ? '' : clock(timeLeft), marbles: !!studio,
   };
 
@@ -115,8 +111,6 @@ export default function PlayBoard({
     const g = createPainter(canvas, mode === 'mayhem' || mode === 'paint' || daily);
     let frame = 0;
     let last = 0;
-    let ring = view.current.ring;
-    let halo = '';
     // Sharp enough for a 3x screen; softer only if this device cannot keep up.
     let scale = Math.min(window.devicePixelRatio || 1, 3);
     let gaps = [];
@@ -143,16 +137,12 @@ export default function PlayBoard({
         }
       }
       S.tidy(now);
-      const step = still ? 1 : 0.16;
-      ring = Math.abs(v.ring - ring) < 0.003 ? v.ring : ring + (v.ring - ring) * step;
-      const busy = S.busy(now) || ring !== v.ring;
+      const busy = S.busy(now);
       if (!g.lost) {
-        g.begin(v.L.W, v.L.H, scale, GROUND[v.look]);
-        drawLook(v.look, g, v.L, S, now, {
-          tint: v.tint, help: v.help, ring, warn: v.warn, column: v.column, light: scale < 2 && window.devicePixelRatio >= 2,
-          scoreHalf: v.look === 'big' ? widthOf(v.score, Math.min(40, (v.L.head - v.L.top) / 2)) / 2 : 0,
-          clock: mode !== 'mayhem' || (!S.frozen && now - S.frozeAt > 500) ? null : v.look === 'big'
-            ? { x: v.L.W / 2, y: v.L.head - (v.L.H < 700 ? 15 : 16), w: 122, h: v.L.H < 700 ? 18 : 24, room: 0, deep: v.L.H < 700 ? 0.15 : 0.75 } // thin snow: the score is close
+        g.begin(v.L.W, v.L.H, scale, PAPER);
+        drawLook(g, v.L, S, now, {
+          tint: v.tint, column: v.column, light: scale < 2 && window.devicePixelRatio >= 2,
+          clock: mode !== 'mayhem' || (!S.frozen && now - S.frozeAt > 500) ? null
             : { x: (v.L.W + Math.min(v.L.W, 450)) / 2 - 16 - widthOf(v.time, 35) / 2, y: v.L.top + 24, w: widthOf(v.time, 35) + 16, h: 34, room: 22 },
         });
         g.end();
@@ -173,15 +163,6 @@ export default function PlayBoard({
           style.transform = `translate(${c.x}px, ${c.y}px) translate(-50%, -50%) scale(${c.scale})`;
         }
       }
-      if (headline.current) {
-        const t = bigText(v.L, S, now);
-        const next = `${t.dark}${t.bare}${t.ground}`;
-        if (next !== halo) {
-          halo = next;
-          headline.current.style.setProperty('--words', t.dark ? INK : '#FFFFFF');
-          headline.current.style.textShadow = t.bare ? outline(t.ground, 3) : 'none';
-        }
-      } else halo = '';
       last = busy ? now : 0;
       if (busy) frame = requestAnimationFrame(draw);
     };
@@ -207,12 +188,11 @@ export default function PlayBoard({
   }, []);
 
   // Some phones show a strip of the page itself under the game: same colour.
-  const covered = paused || gameOver;
   useEffect(() => {
     if (guide) return undefined; // the screen behind it has its own colour
-    document.body.style.background = covered ? PAPER : GROUND[look];
-    return () => { document.body.style.background = PAPER; };
-  }, [look, covered]);
+    document.body.style.background = PAPER;
+    return undefined;
+  }, []);
 
   // ── Telling the scene what happened ────────────────────────────────────────
   useLayoutEffect(() => {
@@ -353,16 +333,15 @@ export default function PlayBoard({
 
   // ── Score and time ─────────────────────────────────────────────────────────
   const side = Math.max(0, (width - 450) / 2);
-  const headSize = Math.min(40, (L.head - L.top) / 2);
   const timeWords = frozen > 0 ? `Frozen ${frozen}` : daily ? (movesLeft === 1 ? 'Move left' : 'Moves left') : note === MORE_TIME ? `+${BURST_SECONDS} seconds` : 'Time left';
 
   return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: GROUND[look], overflow: 'hidden' }]}>
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: PAPER, overflow: 'hidden' }]}>
       <View ref={host} style={StyleSheet.absoluteFill} pointerEvents="none" accessible={false} />
 
       {guide ? (
         <View style={[styles.guideHead, { top: L.top, height: L.head - L.top, left: side + 16, right: side + 16 }]} pointerEvents="none">{guide.head}</View>
-      ) : studio ? studio.head : look === 'spill' ? (
+      ) : studio ? studio.head : (
         <View style={[styles.top, { top: L.top + 3, left: side + 16, right: side + 16 }]} pointerEvents="none">
           <View>
             <Score value={score} pay={pay} still={still} style={[styles.figures, styles.fromLeft]} />
@@ -381,15 +360,6 @@ export default function PlayBoard({
               </>
             )}
           </View>
-        </View>
-      ) : (
-        <View ref={headline} style={[styles.headline, { height: L.head }]} pointerEvents="none">
-          <View style={{ position: 'absolute', top: L.top + (L.head - L.top) * 0.37 - headSize * 0.7 }}>
-            <Score value={score} pay={pay} still={still} style={[styles.onMarble, { fontSize: headSize, lineHeight: headSize * 1.4 }]} />
-          </View>
-          <Text style={[styles.onMarble, styles.underScore, warn && [styles.lastSeconds, L.H < 700 && { fontSize: 18, lineHeight: 20 }], icy && { color: FROZEN }]}>
-            {relax ? `Level ${level}` : daily ? `${movesLeft} ${movesLeft === 1 ? 'move' : 'moves'} left` : `${clock(timeLeft)} ${frozen > 0 ? 'frozen' : 'left'}`}
-          </Text>
         </View>
       )}
 
@@ -444,11 +414,6 @@ const styles = StyleSheet.create({
   levelTrack: { width: 120, height: 10, borderRadius: 5, marginTop: 6, backgroundColor: TRACK, overflow: 'hidden' },
   levelFill: { height: 10, borderRadius: 5, backgroundColor: INK },
 
-  headline: { position: 'absolute', left: 0, right: 0, top: 0, alignItems: 'center' },
-  onMarble: { fontFamily: DISPLAY, color: 'var(--words, #FFFFFF)', textAlign: 'center' },
-  underScore: { position: 'absolute', bottom: 6, fontFamily: BODY, fontWeight: '700', fontSize: 16, lineHeight: 20 },
-
-  lastSeconds: { fontSize: 22, lineHeight: 26, bottom: 5 },
   cost: { color: WARN, textShadow: outline('#FFFFFF', 3), visibility: 'hidden' },
   rowLabel: { position: 'absolute', left: 0, top: 0, fontFamily: DISPLAY, color: INK, whiteSpace: 'nowrap', lineHeight: '1', willChange: 'transform' },
 

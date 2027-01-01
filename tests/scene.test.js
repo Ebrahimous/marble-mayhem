@@ -72,7 +72,7 @@ for (const mode of ['relax', 'mayhem']) {
         let state = game.createInitialState(mode, seed % 2 ? 5 : 6);
         let now = 1000;
         let late = null;
-        const draw = () => { scene.tidy(now); drawLook(seed % 2 ? 'spill' : 'big', g, L, scene, now, { style: 'shape', help: false, ring: 0.5 }); if (rowLabel(L, scene, now)) labels++;
+        const draw = () => { scene.tidy(now); drawLook(g, L, scene, now, {}); if (rowLabel(L, scene, now)) labels++;
           const drawn = scene.marbles(now); // a marble on its way in is never drawn twice
           assert.ok(drawn.every((q, i) => !(scene.balls.get(q.id).enters > now) || drawn.findIndex(o => o.id === q.id) === i), 'ghost marble'); };
         const show = (view) => {
