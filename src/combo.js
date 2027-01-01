@@ -29,7 +29,7 @@ const STEP_BONUS = 0.25;        // extra score per combo step...
 const MAX_BONUS  = 1;           // ...up to double
 
 /** How long a combo waits for the next match, in ms. */
-export const comboWindow = mode => (mode === 'relax' ? 4000 : 2000);
+export const comboWindow = mode => (mode === 'relax' || mode === 'paint' ? 4000 : 2000);
 
 /** How big the moment is at this combo: 1 at 25, 2 at 50, 3 at every 100, otherwise 0. */
 export const honourOf = combo => (combo > 0 && combo % 100 === 0 ? 3 : combo === 50 ? 2 : combo === 25 ? 1 : 0);

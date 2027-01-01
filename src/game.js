@@ -32,6 +32,8 @@ import {
 
 import { BURST_EVERY, BURST_MARBLES, scoreCombo, BURST_SECONDS } from './combo';
 import { DAILY_MOVES, luckOf } from './daily';
+import { JAR, choose, isFinished, leftOf, newPaintings, pour } from './paintings';
+import { colourOf } from './look';
 import { rand, withRandom } from './random';
 
 // ── Power-ups of TIME BLAST ───────────────────────────────────────────────────
@@ -59,11 +61,11 @@ function pickArrival(allowTimedBomb) {
 // refilled in place from the top of the column (resolveMatchesRelax)
 // instead of the usual gravity + main-row top-up / auto ball-add timer.
 export function usesRelaxMechanics(mode) {
-  return mode === 'relax' || mode === 'solo-time' || mode === 'mayhem' || mode === 'daily';
+  return mode === 'relax' || mode === 'solo-time' || mode === 'mayhem' || mode === 'daily' || mode === 'paint';
 }
 
 /** Modes in which matches of 4 and 5 leave a power-up, and a burst a wild marble. */
-const earnsPowerUps = mode => mode === 'mayhem' || mode === 'daily';
+const earnsPowerUps = mode => mode === 'mayhem' || mode === 'daily' || mode === 'paint';
 
 /** From this level on, the new marbles of RELAX come in six colours. */
 export const SIXTH_COLOUR_LEVEL = 10;
@@ -73,12 +75,18 @@ export function zenXPForLevel(level) {
   return Math.floor(20 * Math.pow(1.4, level - 1));
 }
 
+/** The marbles and power-ups of a save (see keepBoard in daily.js). */
+function restoreBoard(save) {
+  const board = withFreshIds(save.board);
+  const powerUps = {};
+  save.powerUps.forEach(({ row, col, ...powerUp }) => { powerUps[board[row][col].id] = powerUp; });
+  return { board, powerUps };
+}
+
 /** A Daily Challenge from its first move, or from a save (see dailySave). earlier: the game before, when it is played again. */
 function createDaily(day, save, earlier) {
   setBallTypes(BALL_TYPES_5);
-  const board = save ? withFreshIds(save.board) : withRandom(luckOf(day, 0), createFullBoard);
-  const powerUps = {};
-  save?.powerUps.forEach(({ row, col, ...powerUp }) => { powerUps[board[row][col].id] = powerUp; });
+  const { board, powerUps } = save ? restoreBoard(save) : { board: withRandom(luckOf(day, 0), createFullBoard), powerUps: {} };
   const attempt = save?.attempt ?? (earlier?.attempt ?? 0) + 1;
   const best = save?.best ?? earlier?.best // the best finished game of the day: { score, trail, attempt }
     ?? (save?.movesLeft === 0 ? { score: save.score, trail: save.trail, attempt } : null);
@@ -94,11 +102,11 @@ function createDaily(day, save, earlier) {
   };
 }
 
-/** resumeData: a saved RELAX game, or { day, save } for the Daily Challenge. */
+/** resumeData: a saved RELAX game, { day, save } for the Daily Challenge, or what readPaintings gives. */
 export function createInitialState(mode, ballCount = 5, resumeData = null) {
   if (mode === 'daily') return createDaily(resumeData.day, resumeData.save);
   setBallTypes(ballCount === 6 ? BALL_TYPES_6 : BALL_TYPES_5);
-  const isSolo = mode === 'solo-time' || mode === 'solo-normal' || mode === 'relax' || mode === 'mayhem';
+  const isSolo = mode === 'solo-time' || mode === 'solo-normal' || mode === 'relax' || mode === 'mayhem' || mode === 'paint';
 
   // Build the board(s) first so we can read the actual ball IDs for Mayhem seeding.
   const boards = usesRelaxMechanics(mode)
@@ -143,6 +151,16 @@ export function createInitialState(mode, ballCount = 5, resumeData = null) {
     base.arrivesIn = ARRIVAL_SECONDS; // counted in ticks, so a pause does not start it again
     base.multiplierLeft = 0;    // seconds remaining on the 2× score power-up
     base.boom = null;           // { id, ball, row, col }: the last timed bomb that went off
+  }
+
+  if (mode === 'paint') {
+    const { board, powerUps, ...painting } = resumeData ?? newPaintings();
+    Object.assign(base, { painting, powerUps: {}, freezeLeft: 0, multiplierLeft: 0 });
+    if (board) {
+      const kept = restoreBoard({ board, powerUps });
+      base.boards = [kept.board];
+      base.powerUps = kept.powerUps;
+    }
   }
 
   if (mode === 'relax') {
@@ -196,6 +214,21 @@ function addWild(board, powerUps) {
   return {
     board: board.map(cells => cells.map(ball => (ball?.id === id ? { ...ball, type: 'wild' } : ball))),
     powerUps: { ...powerUps, [id]: { type: 'wild', timer: null } },
+  };
+}
+
+/** A full paint jar makes one marble a colour bomb, of the colour the picture needs most. Not in the match row. */
+function addFromJar(board, powerUps, painting) {
+  const free = board.flatMap((cells, row) => (row === MAIN_ROW ? [] : cells))
+    .filter(ball => ball && ball.type !== 'wild' && !powerUps[ball.id]);
+  const need = ball => leftOf(painting, colourOf(ball.type));
+  const most = Math.max(...free.map(need));
+  const best = free.filter(ball => need(ball) === most);
+  if (best.length === 0) return { powerUps, painting };
+  const { id, type } = best[Math.floor(rand() * best.length)];
+  return {
+    powerUps: { ...powerUps, [id]: { type: 'colorbomb', timer: null, targetColor: type } },
+    painting: { ...painting, jar: painting.jar - JAR },
   };
 }
 
@@ -315,6 +348,13 @@ function applySlide(state, playerIdx, slidedBoard) {
     }
   }
 
+  // Paintings: what was cleared becomes paint.
+  let { painting } = state;
+  if (state.mode === 'paint' && steps.length) {
+    ({ painting, steps } = pour(painting, steps));
+    if (painting.jar >= JAR && !isFinished(painting)) ({ powerUps, painting } = addFromJar(boards[playerIdx], powerUps, painting));
+  }
+
   // Zen Mode: accumulate XP from cleared balls; level up when bar fills.
   let zenXP         = state.zenXP         ?? 0;
   let zenLevel      = state.zenLevel      ?? 1;
@@ -354,6 +394,7 @@ function applySlide(state, playerIdx, slidedBoard) {
     ...(timedCombo && { comboBank, timeLeft }),
     aiTick: playerIdx === 1 ? state.aiTick + 1 : state.aiTick,
     ...(earns && { powerUps, freezeLeft, multiplierLeft }),
+    ...(state.mode === 'paint' && { painting }),
     ...(state.mode === 'relax'  && { zenXP, zenLevel, zenXPRequired, ballCount: zenLevel >= SIXTH_COLOUR_LEVEL ? 6 : state.ballCount }),
   };
   if (state.mode !== 'daily') return next;
@@ -383,6 +424,7 @@ function reduce(state, action) {
   if (state.gameOver && action.type !== 'RESET' && action.type !== 'CLEAR_MESSAGE') {
     return state;
   }
+  if (state.mode === 'paint' && isFinished(state.painting) && /_SLIDE$/.test(action.type)) return state;
 
   switch (action.type) {
 
@@ -542,6 +584,12 @@ function reduce(state, action) {
           [id]: { type, timer: type === 'tbomb' ? BOMB_SECONDS : null },
         },
       };
+    }
+
+    // Paintings: go on with picture n. The marbles stay as they are.
+    case 'PAINT': {
+      const painting = choose(state.painting, action.n);
+      return { ...endCombo(state), painting, paused: false, playback: null, lastMatch: null, comboOver: null };
     }
 
     case 'CLEAR_MESSAGE':

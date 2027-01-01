@@ -24,16 +24,22 @@ export function luckOf(day, move) {
   return next;
 }
 
-/** What to keep of a game, after every move. */
-export function dailySave(s) {
+/** What to keep of the marbles; restoreBoard in game.js reads it. */
+export function keepBoard(s) {
   const powerUps = [];
   s.boards[0].forEach((cells, row) => cells.forEach((ball, col) => {
     if (s.powerUps[ball.id]) powerUps.push({ ...s.powerUps[ball.id], row, col });
   }));
+  return { board: s.boards[0].map(cells => cells.map(({ type }) => ({ type }))), powerUps };
+}
+export const isBoard = board => board?.length === 9 && board.every(r => r.length === 5 && r.every(b => b?.type));
+
+/** What to keep of a game, after every move. */
+export function dailySave(s) {
   return {
     day: s.day, movesLeft: s.movesLeft, trail: s.trail, score: s.scores[0], combo: s.combos[0], bank: s.comboBank,
     attempt: s.attempt, best: s.best,
-    board: s.boards[0].map(cells => cells.map(({ type }) => ({ type }))), powerUps,
+    ...keepBoard(s),
   };
 }
 
@@ -41,8 +47,7 @@ export function dailySave(s) {
 export function readDaily(text, day) {
   try {
     const save = JSON.parse(text);
-    const whole = save.board.length === 9 && save.board.every(r => r.length === 5 && r.every(b => b?.type));
-    return save.day === day && whole && save.movesLeft >= 0 && Array.isArray(save.trail) ? save : null;
+    return save.day === day && isBoard(save.board) && save.movesLeft >= 0 && Array.isArray(save.trail) ? save : null;
   } catch { return null; }
 }
 
