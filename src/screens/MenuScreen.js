@@ -1,5 +1,5 @@
 /**
- * MenuScreen.js: the first screen. Every mode is on it, one tap away.
+ * MenuScreen.js: the first screen. Every mode of MODES is on it, one tap away.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
@@ -22,13 +22,16 @@ import { Button, Painting, click, lessMotion } from '../components/ui';
 // VS Computer and 2 Players are hidden for now. True brings them back.
 const SHOW_MULTIPLAYER_MODES = false;
 
+// The modes on the menu, from the top. The Daily is away for now: 'daily' at the end brings it back.
+const MODES = ['paint', 'mayhem', 'relax'];
+
 const SOLO_MODES = ['relax', 'mayhem']; // each keeps its own best: highScore_<mode>_5
 const number = n => n.toLocaleString('en-US');
 
 const LOWEST = 520; // below this height everything shrinks together
 
 /**
- * Where everything is, for any screen. The four modes are rows that share the
+ * Where everything is, for any screen. The modes are rows that share the
  * height between the title and the links, each in its own puddle of
  * paint, with the marble left and right in turn. The puddles run off a phone's
  * screen on the other side. On a low screen the title is smaller.
@@ -42,17 +45,17 @@ function layout(W, H, insets) {
   const w = Math.min(W / k, line ? 440 : big ? 400 : 360);
   const from = line ? 64 : big ? 134 : 112;
   const to = h - 84;                           // above the links, with room for a drip of paint
-  const pitch = Math.min(big ? 172 : 148, (to - from) / 4);
-  const r = pitch * 0.33;
-  const first = from + (to - from - 4 * pitch) / 2 + pitch / 2;
-  const left = (big ? 40 : 30) + r;            // the marbles of Timed and Paintings
+  const pitch = Math.min(big ? 190 : 165, (to - from) / MODES.length);
+  const r = Math.min(pitch * 0.33, big ? 56 : 48); // more leaves no room for the words
+  const first = from + (to - from - MODES.length * pitch) / 2 + pitch / 2;
+  const left = (big ? 40 : 30) + r;            // the marbles on the left
   const right = w - r - (big ? 38 : 28);
   const size = Math.min(line ? 46 : big ? 78 : 68, (w - 40) / WIDTH * 1000);
   const title = { x: 22, y: line ? 41 : big ? 80 : 66, size };
   return {
     big, line, tight: pitch < 125, w, h, k, r, title, row: pitch - 8, words: left + r + 18,
     x: (W - w * k) / 2, y: insets.top + (room - h * k) / 2,
-    rows: [0, 1, 2, 3].map((n) => {
+    rows: MODES.map((_, n) => {
       const mid = first + n * pitch;
       const [a, b] = n % 2 ? [-44, Math.max(w - 8, right + r + 12)] : [14, w + 44]; // the ends of the puddle
       return { mid, marble: n % 2 ? right : left, pool: { x: (a + b) / 2, y: mid, rx: (b - a) / 2, ry: pitch * 0.47 } };
@@ -60,7 +63,8 @@ function layout(W, H, insets) {
   };
 }
 
-const COLOURS = [3, 2, 4, 1]; // amber, green, purple and blue
+const COLOUR = { paint: 4, mayhem: 3, relax: 2, daily: 1 }; // purple, amber, green and blue
+const COLOURS = MODES.map(mode => COLOUR[mode]);
 // bulges: angle, length, width. runs: where, which way, length, bead. drops: where, how far, size.
 const PUDDLES = [{
   waves: 1,
@@ -301,20 +305,23 @@ export default function MenuScreen({ navigation }) {
     return { top: q.mid - L.row / 2, height: L.row, left: left ? 22 : L.words, right: left ? L.w * 0.3 : 0, ...hide(i) };
   };
   /** The whole puddle is the button. */
-  const Mode = (i, title, text, score, onPress, more) => (
-    <TouchableOpacity
-      style={[styles.row, { ...row(i), left: 8, right: 0, paddingLeft: row(i).left - 8 }]} onPress={click(() => enter(i, onPress))}
-      accessibilityRole="button" accessibilityLabel={[title, text, ...[score, more].map(one => one && `${one[0]} ${number(one[1])}`)].filter(Boolean).join('. ')}
-    >
-      <Text style={name}>{title}</Text>
-      <Text style={note}>{text}</Text>
-      <View style={styles.scores}>
-        {[score, more].filter(Boolean).map(([word, value]) => (
-          <Text key={word} style={[styles.score, { marginTop: L.big ? 5 : 2 }, L.tight && { fontSize: 15, lineHeight: 20 }]}>{word} <Text style={[styles.points, L.tight && { fontSize: 16 }]}>{number(value)}</Text></Text>
-        ))}
-      </View>
-    </TouchableOpacity>
-  );
+  const Mode = (mode, title, text, score, onPress, more) => {
+    const i = MODES.indexOf(mode);
+    return i >= 0 && (
+      <TouchableOpacity
+        style={[styles.row, { ...row(i), left: 8, right: 0, paddingLeft: row(i).left - 8 }]} onPress={click(() => enter(i, onPress))}
+        accessibilityRole="button" accessibilityLabel={[title, text, ...[score, more].map(one => one && `${one[0]} ${number(one[1])}`)].filter(Boolean).join('. ')}
+      >
+        <Text style={name}>{title}</Text>
+        <Text style={note}>{text}</Text>
+        <View style={styles.scores}>
+          {[score, more].filter(Boolean).map(([word, value]) => (
+            <Text key={word} style={[styles.score, { marginTop: L.big ? 5 : 2 }, L.tight && { fontSize: 15, lineHeight: 20 }]}>{word} <Text style={[styles.points, L.tight && { fontSize: 16 }]}>{number(value)}</Text></Text>
+          ))}
+        </View>
+      </TouchableOpacity>
+    );
+  };
   const dailyWords = daily?.movesLeft ? `${daily.movesLeft} ${daily.movesLeft === 1 ? 'move' : 'moves'} left` : `${DAILY_MOVES} moves, new every day`;
   const next = gallery && nextOf(gallery);
   const paintWords = next && partOf(gallery, next) ? `Picture ${number(next)}, ${percentOf(gallery, next)} painted` : 'No timer, endless pictures';
@@ -335,10 +342,10 @@ export default function MenuScreen({ navigation }) {
           style={{ position: 'absolute', left: 22, top: 0, width: WIDTH * L.title.size / 1000, height: L.title.y }}
           onPress={() => { if (!busy.current) playOpening(stage.current, parts.current); }}
         />
-        {Mode(0, 'Timed', '1 minute, power-ups', bestOf('mayhem'), () => play('mayhem'))}
-        {Mode(1, 'Relax', 'No timer', bestOf('relax'), playRelax, bestCombo > 1 && ['Best combo', bestCombo])}
-        {Mode(2, 'Paintings', paintWords, painted > 0 && ['Painted', painted], playPaintings)}
-        {Mode(3, 'Daily', dailyWords, today && ['Today', today.score], playDaily)}
+        {Mode('paint', 'Paintings', paintWords, painted > 0 && ['Painted', painted], playPaintings)}
+        {Mode('mayhem', 'Timed', '1 minute, power-ups', bestOf('mayhem'), () => play('mayhem'))}
+        {Mode('relax', 'Relax', 'No timer', bestOf('relax'), playRelax, bestCombo > 1 && ['Best combo', bestCombo])}
+        {Mode('daily', 'Daily', dailyWords, today && ['Today', today.score], playDaily)}
 
         <View style={[styles.foot, hide()]}>
           {[['board', 'Leaderboard', () => navigation.navigate('Leaderboard')], ['help', 'How to play', () => setHelp(true)],

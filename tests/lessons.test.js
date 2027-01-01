@@ -33,9 +33,10 @@ test('the lessons show a column, the row, a chain, a combo, a burst, and what a 
 });
 
 test('the numbers in the words are those of the rules', () => {
+  const { DAILY } = require(path.join(__dirname, '../src/lessons.js'));
   const { BURST_EVERY, BURST_SECONDS, comboWindow } = require(path.join(__dirname, '../src/combo.js'));
   const { DAILY_MOVES } = require(path.join(__dirname, '../src/daily.js'));
-  const text = Object.fromEntries([...MODES, ...POWER_UPS, ...LESSONS.map(l => [l.title, l.text])]);
+  const text = Object.fromEntries([...MODES, DAILY, ...POWER_UPS, ...LESSONS.map(l => [l.title, l.text])]);
   const says = (name, words) => assert.ok(text[name].includes(words), `${name}: ${words}`);
   says('Burst the board', `Every ${BURST_EVERY}th`);
   says('Burst the board', `${BURST_SECONDS} seconds`);

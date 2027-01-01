@@ -33,7 +33,7 @@ export const LESSONS = [
     games: [{ luck: 'chain0', board: boardWith(['blue', 'red', 'green', 'red', 'amber'], 'red', 'green'), moves: 1, only: 'COL_SLIDE' }],
   },
   {
-    title: 'Keep the combo going', text: 'Match again before the bar runs out. Matches earn up to double, and the extra is paid at the end. A swipe without a match is fine, except in Daily.',
+    title: 'Keep the combo going', text: 'Match again before the bar runs out. Matches earn up to double, and the extra is paid at the end. A swipe without a match is fine.',
     bar: true,
     games: [{ luck: 'combo648', moves: 4 }],
   },
@@ -69,11 +69,12 @@ export const POWER_UP_HEADS = {
 
 /** The last page: how the modes differ. */
 export const MODES = [
+  ['Paintings', 'No clock and no way to lose. The marbles you clear pour their paint into a picture, and there is always another picture. Matches of 4 and 5 leave power-ups, and paint that is left over fills a jar that makes a colour bomb. Everything is saved, and the rooms you finish can go on the leaderboard.'],
   ['Timed', 'You start with 1 minute, and bursts give more. A new power-up or timed bomb turns up every 12 seconds. A combo waits 2 seconds for the next match.'],
   ['Relax', 'No clock and no power-ups. The marbles you clear fill the level bar, and each burst of a combo pays more than the last. From level 10 there is a sixth colour. A combo waits 4 seconds. Your game is saved, and from level 5 your level can go on the leaderboard.'],
-  ['Paintings', 'No clock and no way to lose. The marbles you clear pour their paint into a picture, and there is always another picture. Matches of 4 and 5 leave power-ups, and paint that is left over fills a jar that makes a colour bomb. Everything is saved.'],
-  ['Daily', '20 moves, and the same marbles for everybody. Every swipe is a move, and one without a match ends the combo. Play again as often as you like: your best of the day counts.'],
 ];
+/** For the end of MODES when the Daily is back on the menu (MenuScreen.js). */
+export const DAILY = ['Daily', '20 moves, and the same marbles for everybody. Every swipe is a move, and one without a match ends the combo. Play again as often as you like: your best of the day counts.'];
 export const KEYS = ['Keyboard', 'Left and right choose a column, up and down move it. Space slides the middle row. P pauses.'];
 
 /**
