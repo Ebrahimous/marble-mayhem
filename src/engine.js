@@ -387,7 +387,8 @@ export function findMatch(row) {
  *
  * powerUps: { ballId: { type, timer, targetColor } }. A power-up goes off when
  * its marble is cleared, by a match or by another power-up.
- * earn: a run of 4 leaves a bomb or lightning behind, a run of 5 a colour bomb.
+ * earn: a run of 4 leaves a bomb or lightning behind, a run of 5 a colour bomb. It is the
+ *   same marble, in any colour but that of the match.
  * toBurst: how many matches from now the combo bursts. That match clears the
  *   whole board, except a reward it has just earned. Power-ups it did not reach
  *   do not go off: they pay instead. The new board never starts with a match.
@@ -459,19 +460,22 @@ export function resolveMatchesRelax(board, powerUps = {}, earn = false, toBurst 
       left = {};
     }
 
+    let reward = null;
     if (prize) {
+      const others = activeTypes.filter(one => one !== type);
+      reward = { ...prize, type: others[Math.floor(rand() * others.length)] };
       left[prize.id] = size > MATCH_MIN + 1
-        ? { type: 'colorbomb', timer: null, targetColor: type }
+        ? { type: 'colorbomb', timer: null, targetColor: reward.type }
         : { type: rand() < 0.5 ? 'bomb' : 'lightning', timer: null };
     }
 
     const hits = [...by.values()].filter(source => source >= 0).length;
     if (bursts) {
-      const fresh = ball => (ball === prize && ball ? ball : { ...makeBall(), spawnSide: 'top', drop: true });
+      const fresh = ball => (ball === prize && ball ? reward : { ...makeBall(), spawnSide: 'top', drop: true });
       current = before.map(cells => cells.map(fresh));
       while (findMatch(current[MAIN_ROW])) current[MAIN_ROW] = before[MAIN_ROW].map(fresh);
     } else {
-      current = applyGravity(before.map(cells => cells.map(ball => (by.has(ball.id) ? null : ball))));
+      current = applyGravity(before.map(cells => cells.map(ball => (by.has(ball.id) ? null : ball === prize ? reward : ball))));
       for (let c = 0; c < COLS; c++) {
         for (let r = 0; r < ROWS; r++) {
           if (!current[r][c]) current[r][c] = { ...makeBall(), spawnSide: r > MAIN_ROW ? 'bottom' : 'top' };

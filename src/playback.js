@@ -74,7 +74,8 @@ export function buildFrames({ slid, steps }, left = 1) {
   steps.forEach((step, n) => {
     const k = speed(n);
     const gone = new Set(step.cleared.map(ball => ball.id));
-    const gaps = board.map(row => row.map(ball => (ball && gone.has(ball.id) ? null : ball)));
+    const reward = step.made && step.board.flat().find(ball => ball.id === step.made); // already in its new colour
+    const gaps = board.map(row => row.map(ball => (ball && gone.has(ball.id) ? null : ball && ball.id === step.made ? reward : ball)));
     if (n > 0) at += PAUSE_MS * k;
     frames.push({ at, moveMs: FALL_MS * k, board: gaps, event: { ...step, n, k }, shown: n + 1 });
     at += ripple(step).length * k;

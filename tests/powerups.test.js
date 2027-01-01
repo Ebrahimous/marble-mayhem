@@ -43,16 +43,21 @@ test('without wild marbles, a match is simply 3 or more alike', () => {
 
 test('a match of 4 leaves a bomb or lightning in the row, a match of 5 a colour bomb', () => {
   const kinds = new Set();
-  for (let seed = 1; seed <= 20; seed++) {
+  const colours = new Set();
+  for (let seed = 1; seed <= 60; seed++) {
     const step = withSeed(seed, () => resolveMatchesRelax(board('bbbbr'), {}, true).steps[0]);
     assert.ok(step.board[4].slice(0, 4).some(ball => ball.id === step.made));
     kinds.add(step.powerUps[step.made].type);
+    colours.add(step.board.flat().find(ball => ball.id === step.made).type);
     assert.equal(step.cleared.length, 3);
     assert.equal(step.points, 60, 'it still pays for 4');
   }
   assert.deepEqual([...kinds].sort(), ['bomb', 'lightning']);
+  assert.deepEqual([...colours].sort(), ['amber', 'green', 'purple', 'red'], 'any colour but that of the match');
   const five = first(board('bbbbb'), {}, true);
-  assert.deepEqual(five.powerUps[five.made], { type: 'colorbomb', timer: null, targetColor: 'blue' });
+  const { type } = five.board[4][2];
+  assert.notEqual(type, 'blue');
+  assert.deepEqual(five.powerUps[five.made], { type: 'colorbomb', timer: null, targetColor: type }, 'it clears the colour it shows');
   assert.equal(five.board[4][2].id, five.made, 'in the middle');
   assert.equal(first(board('bbbrg'), {}, true).made, null);
   assert.equal(first(board('bbbbb'), {}, false).made, null, 'not in RELAX');
@@ -87,6 +92,23 @@ test('power-ups set each other off, and nothing is hit twice', () => {
   assert.ok(effects[1].at > 0 && effects[2].at >= effects[1].at, 'one after the other');
   assert.ok(Object.values(waits).every(ms => ms >= 0 && ms <= 400) && length <= 490);
   assert.equal(buildFrames({ slid: b, steps: [step] }, 0)[2].at, length);
+});
+
+test('a power-up that another one hits goes off too, whatever set it off', () => {
+  const b = board('bbbrg');
+  const red = b.flat().filter(ball => ball.type === 'red');
+  const step = first(b, { [b[4][1].id]: { type: 'colorbomb', targetColor: 'red' }, [b[0][0].id]: { type: 'colorbomb', targetColor: 'green' }, [b.flat().find(ball => ball.type === 'green').id]: { type: 'lightning' } });
+  assert.equal(b[0][0].type, 'red');
+  assert.ok(red.length > 3);
+  assert.deepEqual(step.effects.map(e => e.type), ['colorbomb', 'colorbomb', 'lightning']);
+});
+
+test('a reward shows its new colour from the moment it is made', () => {
+  const b = board('bbbbb');
+  const step = first(b, {}, true);
+  const pop = buildFrames({ slid: b, steps: [step] }, 0)[1];
+  assert.equal(pop.board[4][2].id, step.made);
+  assert.equal(pop.board[4][2].type, step.board[4][2].type);
 });
 
 test('a timed bomb costs 10 seconds and the unpaid points, not the game', () => {

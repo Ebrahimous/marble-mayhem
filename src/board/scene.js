@@ -120,7 +120,7 @@ export class Scene {
     }
     const fresh = event && event.id > this.eventId ? event : null;
     if (fresh) this.eventId = fresh.id;
-    fresh?.made?.forEach((id) => { const b = this.balls.get(id); if (b) b.made = now; });
+    fresh?.made?.forEach((id) => { const b = this.balls.get(id); if (b) { b.made = now; b.wasC = b.c; } });
     const newMove = move !== this.move;
     this.move = move;
     this.place(board, newMove || kind !== 'slide' ? kind : 'fall', ms, fresh, now);
@@ -342,7 +342,7 @@ export class Scene {
       const m = ox || oy ? roll(b.m, ox, oy) : b.m;
       const x = b.col + ox + 0.5;
       const y = b.row + oy + 0.5;
-      let u = b.u;
+      let { u, c } = b;
       let turn = 1;
       let halo = null;
       if (b.turn != null) {
@@ -356,7 +356,7 @@ export class Scene {
         const a = now - b.made;
         if (a >= MADE_MS + 350) b.made = null;
         if (this.still) turn = 1;
-        else if (a < 90) { turn = 1 - smooth(a / 90); u = 0; } else if (a < MADE_MS) turn = 0;
+        else if (a < 90) { turn = 1 - smooth(a / 90); u = 0; c = b.wasC; } else if (a < MADE_MS) turn = 0;
         else turn = a < MADE_MS + 140 ? 1.15 * out3((a - MADE_MS) / 140) : 1 + 0.15 * (1 - clamp((a - MADE_MS - 140) / 90));
         halo = !this.still && a >= MADE_MS && a < MADE_MS + 350 ? (a - MADE_MS) / 350 : null;
       }
@@ -364,7 +364,7 @@ export class Scene {
       const add = (X, Y) => {
         // Never bigger than the distance to the edge, so nothing sticks out of the board.
         const s = clamp(Math.min(X, COLS - X, Y, ROWS - Y) / RADIUS) * Math.max(b.made != null ? 0 : 0.02, turn);
-        if (s > 0.03) list.push({ id: b.id, x: X + kx, y: Y + ky, s, c: b.c, m, u, n: b.n, halo, tick: b.tick, alarm: b.alarm });
+        if (s > 0.03) list.push({ id: b.id, x: X + kx, y: Y + ky, s, c, m, u, n: b.n, halo, tick: b.tick, alarm: b.alarm });
       };
       add(x, y);
       // Going round the edge, it leaves on one side and comes in on the other.

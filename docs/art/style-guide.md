@@ -226,7 +226,7 @@ A combo of 1 ends with the same movement, without words. After a burst with no n
 - **Each second:** it jumps 9%, 16% from 3, when a red ring also leaves it. It ticks from 5.
 - While Freeze is on it stands still and its shell is blue (`FROZEN`).
 - Colour bomb shows its own colour, because that is the colour it clears.
-- **Earned:** a match of 4 leaves a bomb or lightning in the row, a match of 5 a colour bomb. That marble pops with the others and comes back as the power-up 200 ms later, as the points fade.
+- **Earned:** a match of 4 leaves a bomb or lightning in the row, a match of 5 a colour bomb. That marble pops with the others and comes back 200 ms later as the power-up, in a random colour other than that of the match, as the points fade.
 
 **When one goes off** (`src/board/effects.js`, both looks). It starts at the pop of its own match, from its own cell. Flat shapes only, no glow. The points get a white edge, to stay readable. The marbles it clears pop when it reaches them.
 

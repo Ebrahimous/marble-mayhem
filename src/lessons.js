@@ -43,7 +43,7 @@ export const LESSONS = [
     games: [{ luck: 'burst8', combo: 5, moves: 3 }],
   },
   {
-    title: 'Match 4 or 5', text: 'In every mode but Relax, four leave a bomb or lightning. Five leave a colour bomb. Clear them to set them off.',
+    title: 'Match 4 or 5', text: 'In every mode but Relax, four leave a bomb or lightning. Five leave a colour bomb. It takes another colour: clear it to set it off.',
     games: [
       { luck: 'd', board: boardWith(['red', 'red', 'green', 'red', 'amber'], 'red'), moves: 1 },
       { luck: 'e', board: boardWith(['blue', 'blue', 'green', 'blue', 'blue'], 'blue'), moves: 1 },
