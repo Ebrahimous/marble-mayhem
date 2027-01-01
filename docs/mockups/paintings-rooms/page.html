@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Marblot themed rooms mockup</title>
+<meta name="claude:search" content="A mockup of four themed picture rooms for the Paintings mode of the marble game Marblot: a sea room in mosaic, space in night ink, a night market in block print and birds in stained glass. Walk through the rooms, see the pictures unpainted or painted, and tap one to see it large with the marbles it needs.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Dela;src:url(DELA)}
+@font-face{font-family:Familjen;src:url(FAMILJEN);font-weight:400 700}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;color-scheme:light;--ink:#1E1A1C;--paper:#F5F0E8;color:var(--ink);background:var(--wall);font:17px/1.4 Familjen,system-ui,sans-serif;overflow-x:clip;transition:background .3s}
+body.night{--ink:#FFF6E2;--paper:#1F1440}
+h1,h2,h3{font-family:Dela,Familjen,sans-serif;font-weight:400;margin:0;line-height:1.1}
+button{font:700 16px Familjen,system-ui,sans-serif;color:var(--ink);background:none;border:0;cursor:pointer;min-height:44px;touch-action:manipulation}
+button:focus-visible{outline:3px solid #2F9DBF;outline-offset:2px}
+svg{display:block;width:100%}
+header{max-width:1000px;margin:auto;padding:12px 16px 4px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header h1{font-size:26px}
+.switch{display:flex;border:2px solid var(--ink);border-radius:24px;padding:2px}
+.switch button{padding:0 16px;border-radius:20px}
+.switch [aria-pressed=true]{background:var(--ink);color:var(--wall)}
+nav{max-width:1000px;margin:auto;display:grid;grid-template-columns:44px 1fr 44px;align-items:center;padding:2px 8px;text-align:center}
+nav h2{font-size:24px}nav p{margin:2px 0 0}
+nav button:disabled{opacity:.25;cursor:default}
+nav svg{width:24px;margin:auto}
+#rooms{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+#rooms::-webkit-scrollbar{display:none}
+section{flex:0 0 100%;scroll-snap-align:start;scroll-snap-stop:always;padding:10px 16px 20px}
+.wall{max-width:968px;margin:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px}
+@media(min-width:800px){.wall{grid-template-columns:repeat(3,minmax(0,1fr));gap:24px}}
+.wall button{display:block;width:100%;padding:0;text-align:left;font-weight:400}
+.frame{display:block;border:3px solid #1E1A1C;border-radius:6px;overflow:hidden;background:#FFFCF7}
+.night .frame{border-color:#FFF6E2}
+.wall b{display:block;font:400 14px/1.25 Dela,sans-serif;margin-top:5px}
+.wall small{font-size:14px}
+footer{max-width:1000px;margin:auto;padding:0 16px 32px;display:flex;gap:10px 18px;align-items:center;flex-wrap:wrap}
+footer p{margin:0;flex:1 1 300px}
+.pill{border:2px solid var(--ink);border-radius:26px;padding:0 20px}
+.pill.ink{background:var(--ink);color:var(--wall)}
+dialog{border:0;margin:0;width:100%;height:100%;max-width:none;max-height:none;background:var(--wall);color:var(--ink);padding:10px 16px}
+dialog[open]{display:flex;flex-direction:column;align-items:center}
+dialog .back{align-self:flex-start;width:44px;padding:0}dialog .back svg{width:24px;margin:auto}
+.middle{margin:auto;width:min(100%,800px,calc((100vh - 290px)*1.7));text-align:center}
+.middle .frame{border-width:5px;border-radius:12px}
+.middle h3{font-size:26px;margin-top:20px}.middle p{margin:6px 0 14px}
+.needs{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.needs span{display:flex;align-items:center;gap:6px;border:2px solid #1E1A1C;border-radius:20px;padding:3px 10px 3px 4px;font-weight:700;background:#FFFCF7;color:#1E1A1C}
+.needs i{width:22px;height:22px;border-radius:50%}
+.turns{display:flex;gap:10px;justify-content:center;margin-top:20px}
+@media(prefers-reduced-motion:no-preference){.show path{animation:in .5s both}@keyframes in{from{opacity:0}}}
+</style></head><body>
+<header><h1>Paintings</h1><div class="switch" role="group" aria-label="Pictures shown"><button id="done" aria-pressed="true">Painted</button><button id="blank" aria-pressed="false">Unpainted</button></div></header>
+<nav><button id="prev" aria-label="The room before"><svg viewBox="0 0 24 24"><path d="M15 4.5 7.5 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+<div aria-live="polite"><h2 id="name"></h2><p id="about"></p></div>
+<button id="next" aria-label="The next room"><svg viewBox="0 0 24 24"><path d="m9 4.5 7.5 7.5L9 19.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button></nav>
+<main id="rooms" tabindex="-1"></main>
+<footer><p id="hint"></p><button class="pill" id="again"></button></footer>
+<dialog id="large" aria-label="One picture, large"><button class="back" id="close" aria-label="Back to the room"><svg viewBox="0 0 24 24"><path d="M15 4.5 7.5 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button><div class="middle" id="middle"></div></dialog>
+<script>
+/* ROOMS */
+{
+  const $ = id => document.getElementById(id);
+  const { rooms, pictureOf, draw } = ROOMS;
+  const names = ['Red', 'Blue', 'Green', 'Amber', 'Purple', 'Gold'];
+  const marbles = ['#D7352A', '#2F74E6', '#25A257', '#F7B733', '#5A2FB0', '#D9B44A'];
+  const version = rooms.map(() => 0);
+  let at = 0, painted = true, shown = null;
+
+  const wall = (m) => {
+    $('rooms').children[m].firstChild.innerHTML = rooms[m].make.map((_, p) => {
+      const q = pictureOf(m, p, version[m]);
+      return `<button data-p="${p}" class="${q.grand ? 'grand' : ''}"><span class="frame">${draw(m, p, version[m], painted)}</span><b>${painted ? q.name : q.grand ? 'Masterpiece' : `Number ${m * 6 + p + 1}`}</b><small>${painted ? q.grand ? 'Masterpiece' : `Number ${m * 6 + p + 1}` : 'Not started'}</small></button>`;
+    }).join('');
+  };
+  const head = () => {
+    const q = rooms[at];
+    document.body.style.setProperty('--wall', q.wall);
+    document.body.className = q.id === 'space' ? 'night' : '';
+    $('name').textContent = q.name;
+    $('about').textContent = `Room ${at + 1} of 4, ${q.styleName.toLowerCase()}`;
+    $('prev').disabled = at === 0; $('next').disabled = at === 3;
+    $('hint').textContent = version[at] ? 'This is the same theme with other colours and details.' : 'The game can also compose this theme again for a later room.';
+    $('again').textContent = version[at] ? 'Show the first version' : 'Show this theme again, later';
+  };
+  const go = (m) => { const s = $('rooms'); s.scrollTo({ left: m * s.clientWidth, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); };
+  const open = (p, show) => {
+    shown = p;
+    const q = pictureOf(at, p, version[at]);
+    $('middle').innerHTML = `<div class="frame ${show ? 'show' : ''}">${draw(at, p, version[at], painted)}</div><h3>${painted ? q.name : q.grand ? 'Masterpiece' : `Number ${at * 6 + p + 1}`}</h3><p>Marbles it needs</p>
+      <div class="needs">${q.needs.map((v, c) => (v ? `<span aria-label="${names[c]}: ${v}"><i style="background:${marbles[c]}${c === 5 ? ';border-radius:3px;transform:rotate(45deg) scale(.7)' : ''}"></i>${v}</span>` : '')).join('')}</div>
+      <div class="turns"><button class="pill" data-by="-1"${p ? '' : ' disabled style="opacity:.3"'}>Previous</button><button class="pill ink" id="paint">${painted ? 'Outlines' : 'Paint it'}</button><button class="pill" data-by="1"${p < 5 ? '' : ' disabled style="opacity:.3"'}>Next</button></div>`;
+    if (show) $('middle').querySelectorAll('svg > g > path').forEach((e, i) => { e.style.animationDelay = `${i * 90}ms`; });
+    if (!$('large').open) $('large').showModal();
+  };
+  const set = (v) => { painted = v; $('done').setAttribute('aria-pressed', v); $('blank').setAttribute('aria-pressed', !v); rooms.forEach((_, m) => wall(m)); };
+
+  $('rooms').innerHTML = rooms.map(q => `<section aria-label="${q.name}"><div class="wall"></div></section>`).join('');
+  set(true); head();
+  $('rooms').addEventListener('scroll', () => { const m = Math.round($('rooms').scrollLeft / $('rooms').clientWidth); if (m !== at && rooms[m]) { at = m; head(); } }, { passive: true });
+  addEventListener('resize', () => { $('rooms').scrollLeft = at * $('rooms').clientWidth; });
+  $('prev').onclick = () => go(at - 1);
+  $('next').onclick = () => go(at + 1);
+  $('done').onclick = () => set(true);
+  $('blank').onclick = () => set(false);
+  $('again').onclick = () => { version[at] = version[at] ? 0 : 1; wall(at); head(); };
+  $('rooms').onclick = (e) => { const b = e.target.closest('button'); if (b) open(+b.dataset.p); };
+  $('middle').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.id === 'paint') { set(!painted); open(shown, painted); } else open(shown + +b.dataset.by); };
+  $('close').onclick = () => $('large').close();
+  addEventListener('keydown', (e) => { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key]; if (!by) return; if ($('large').open) { if (rooms[at].make[shown + by]) open(shown + by); } else if (rooms[at + by]) go(at + by); });
+}
+</script></body></html>
