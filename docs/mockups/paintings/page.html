@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marblot Paintings mockup</title>
+<meta name="claude:search" content="A playable mockup of Paintings, a calm new mode for the marble-matching game Marblot. Swipe marbles to pour paint into a picture, then hang it in a gallery that never ends. Posters of landscapes, cities, butterflies, flowers and patterns, composed by the game, in a phone on a lilac page.">
+<style>
+@font-face{font-family:Dela;src:url(DELA)}
+@font-face{font-family:Familjen;src:url(FAMILJEN);font-weight:400 700}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;color-scheme:light;background:#B99CF2;color:#1E1A1C;font:17px/1.45 Familjen,system-ui,sans-serif;display:flex;gap:64px;align-items:center;justify-content:center;padding:24px;overflow-x:clip}
+h1,h2,b{font-family:Dela,system-ui,sans-serif;font-weight:400}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;text-align:start;cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid #1E1A1C;outline-offset:3px}
+aside{width:440px}h1{font-size:46px;line-height:1.05;margin:0 0 20px}
+#note{min-height:150px;margin-top:26px}h2{font-size:24px;line-height:1.2;margin:0 0 8px}#note p{margin:0}.small{font-size:15px;margin:18px 0 0}
+#tabs{display:flex;flex-wrap:wrap;gap:8px}#tabs button,.main,.line{min-height:44px;padding:0 18px;border-radius:22px;border:2px solid #1E1A1C;font-weight:700}
+#tabs [aria-pressed=true],.main{background:#1E1A1C;color:#fff}
+#phone{position:relative;flex:none;border-radius:38px;overflow:hidden;background:#F6F1E8;box-shadow:0 0 0 9px #1E1A1C;user-select:none;-webkit-user-select:none}
+.screen{position:absolute;inset:0}canvas{display:block}
+.pic{display:block;width:100%;border-radius:12px;background:#FFFCF7}
+.blank{fill:#FFFCF7;stroke:rgba(30,26,28,.34);stroke-width:1.3;transition:stroke .4s}.full .blank{fill:var(--c);stroke:transparent}.gold:not(.full) .blank{stroke:#A87B1A;stroke-width:2.2}
+.level{transition:transform .6s cubic-bezier(.3,1.3,.5,1)}.more{opacity:0;transition:opacity .9s .4s}.full .more{opacity:1}
+#menuArt,#rain{position:absolute;inset:0;width:100%;height:100%}
+.mode{position:absolute;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}.mode b{line-height:1.1}.mode span{line-height:1.25;margin-top:4px}
+.foot{position:absolute;left:0;right:0;bottom:16px;display:flex;justify-content:space-around;font-size:14px;font-weight:600}
+#gallery{display:flex;flex-direction:column;padding:10px 16px 16px;overflow-y:auto}
+.head{display:flex;align-items:center;gap:6px;margin-left:-10px}.head h2{font-size:26px;margin:0}.round{width:44px;height:44px;display:grid;place-items:center;flex:none}
+.round svg,#needs svg{width:24px;fill:none;stroke:#1E1A1C;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
+.reward canvas{flex:none}.set{display:flex;justify-content:space-between;align-items:center;margin:6px 0 8px}.set b{font-size:20px}
+#wall{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px}
+.frame{display:block}.frame .pic{border:3px solid rgba(30,26,28,.35);border-radius:6px;margin-bottom:4px}.ready .pic{border-color:#1E1A1C}.goldFrames .pic{border-color:#C79A2B}
+.frame b{display:block;font-size:14px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.frame span{font-size:14px}
+.round:disabled{opacity:.25;cursor:default}.set .round{margin:0 -8px}.set div{text-align:center;line-height:1.2}.head span{margin-left:auto;font-weight:600}
+#endless{overflow-y:auto;padding:10px 16px 16px}#endless h2{margin:6px 0 12px}#many{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;margin-bottom:16px}#endless button{margin-top:10px}
+.hung{animation:hang .7s cubic-bezier(.3,1.5,.5,1)}@keyframes hang{from{transform:translateY(-60px) scale(1.5) rotate(-5deg)}}
+.reward{display:flex;gap:10px;align-items:center;margin:12px 0;line-height:1.3}.reward p{margin:0}
+.main{text-align:center;width:100%;min-height:50px;border-radius:25px;flex:none}#gallery .main{margin-top:auto}
+#canvas,#label{position:absolute;left:0;top:0}#label{font-family:Dela;white-space:nowrap;line-height:1;pointer-events:none}
+#easel{position:absolute;z-index:2;overflow:hidden;border-radius:12px;box-shadow:0 0 0 3px #1E1A1C;transition:height .35s cubic-bezier(.3,1.1,.5,1)}#easel .pic{border-radius:0;transition:transform .45s ease-out}
+#board{position:absolute;touch-action:none;cursor:grab}
+#row{position:absolute;height:30px;display:flex;align-items:center;justify-content:space-between;gap:6px;pointer-events:none;font-size:14px;font-weight:600}
+#needs{display:flex;flex:1;justify-content:space-between;max-width:270px}#needs div,#leaf{display:flex;align-items:center;gap:3px}#needs b,#leaf b{font-size:14px;min-width:20px;line-height:1}#needs svg,#leaf svg{width:17px;stroke-width:4;display:block;fill:none;stroke:#1E1A1C}
+#jar{flex:none}.glass{width:44px;height:20px;border:2.5px solid #1E1A1C;border-right-width:6px;border-radius:8px 4px 4px 8px;background:#FFFCF7;overflow:hidden}#paint{height:100%;background:#FF8B74;transition:width .5s}
+.bar{position:absolute;left:8px;right:8px;bottom:4px;height:44px;display:flex;align-items:center}#status{flex:1;text-align:center;font-weight:700}
+#leaf i{width:15px;height:15px;border-radius:3px;transform:rotate(45deg);margin:0 5px 0 3px;background:linear-gradient(135deg,#F4DF9C,#C79A2B)}.drop,.splash{z-index:3}.drop{position:absolute;left:-8px;top:-8px;width:16px;height:16px;border-radius:50%;box-shadow:0 0 0 2px #fff;pointer-events:none}
+.splash{position:absolute;width:20px;height:20px;margin:-10px;border-radius:50%;border:5px solid;pointer-events:none;animation:ring .65s ease-out both}@keyframes ring{to{transform:scale(8);opacity:0}}
+#finished .in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:13% 26px 26px;text-align:center}
+#work{width:100%;animation:hang .7s cubic-bezier(.3,1.5,.5,1)}#work .pic{box-shadow:0 0 0 5px #1E1A1C}
+#workName{font-size:44px;line-height:1.1;margin-top:22px;display:block}#finished p{margin:6px 0}#finished .buttons{width:100%;display:grid;gap:10px}.line{text-align:center;min-height:50px;border-radius:25px;background:#F6F1E8}
+@media(max-width:379px){#needs div,#leaf{gap:1px}#needs b,#leaf b{font-size:12px;min-width:17px}#row{gap:4px}.glass{width:36px}#leaf i{width:12px;height:12px}}
+@media(max-width:699px){body{display:block;padding:0}#phone{border-radius:0;box-shadow:none}aside{width:auto;padding:6px 8px 24px}h1{font-size:30px;margin:0 8px 12px}#note,.small{margin:16px 8px 0;min-height:0}
+#tabs{position:fixed;z-index:9;left:0;right:0;bottom:0;height:56px;padding:6px 4px;gap:4px;background:#B99CF2;flex-wrap:nowrap}#tabs button{flex:1;padding:0;text-align:center;font-size:14px}aside{padding-top:16px;padding-bottom:76px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<div id="phone">
+  <section class="screen" id="menu" hidden><canvas id="menuArt"></canvas><div id="modes"></div><div class="foot"><span>Leaderboard</span><span>How to play</span><span>Settings</span></div></section>
+  <section class="screen" id="gallery" hidden>
+    <div class="head"><button class="round" data-go="menu" aria-label="Back to menu"><svg viewBox="0 0 24 24"><path d="M15 4.5 7.5 12l7.5 7.5"/></svg></button><h2>Paintings</h2><span id="total"></span></div>
+    <div class="set"><button class="round" id="before" aria-label="Room before"><svg viewBox="0 0 24 24"><path d="M15 4.5 7.5 12l7.5 7.5"/></svg></button><div><b id="roomName"></b><br><span id="count"></span></div><button class="round" id="after" aria-label="Next room"><svg viewBox="0 0 24 24"><path d="M9 4.5 16.5 12 9 19.5"/></svg></button></div><div id="wall"></div>
+    <div class="reward"><canvas id="iceArt"></canvas><p id="reward"></p></div><button class="main" id="goOn" data-go="game"></button>
+  </section>
+  <section class="screen" id="game" hidden>
+    <canvas id="canvas"></canvas><div id="label"></div><button id="easel" aria-label="The whole picture"></button>
+    <div id="row"><div id="needs"></div><div id="leaf" aria-label="Gold leaf to go"><i></i><b id="leafLeft"></b></div><div id="jar" aria-label="Paint jar"><div class="glass"><div id="paint"></div></div></div></div><div id="board" aria-label="Marble board"></div>
+    <div class="bar"><button class="round" data-go="gallery" aria-label="Back to gallery"><svg viewBox="0 0 24 24"><path d="M15 4.5 7.5 12l7.5 7.5"/></svg></button><span id="status" role="status"></span><span class="round"></span></div>
+  </section>
+  <section class="screen" id="finished" hidden><canvas id="rain"></canvas><div class="in"><div style="width:100%"><div id="work"></div><b id="workName"></b><p id="workWords"></p></div><div class="buttons"><button class="main" data-go="game" id="onward"></button><button class="line" data-go="gallery">Hang it up</button></div></div></section>
+  <section class="screen" id="endless" hidden><h2>Pictures to come</h2><div id="many"></div><button class="main" id="more">Show 12 more</button><button class="line" id="far" style="width:100%">Jump far ahead</button></section>
+</div>
+<aside><h1>Paintings, a calm new mode</h1>
+  <div id="tabs"><button data-go="menu">Menu</button><button data-go="gallery">Gallery</button><button data-go="game">Painting</button><button data-go="finished">Finished</button><button data-go="endless">Endless</button></div>
+  <div id="note" aria-live="polite"></div>
+  <p class="small">This is a mockup. How fast pictures fill is not final, and nothing is saved.</p>
+</aside>
+<script>/* SCRIPT */</script></body></html>
