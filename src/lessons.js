@@ -1,4 +1,4 @@
-/** lessons.js: the small games that "How to play" plays by itself. They use the real rules. */
+/** lessons.js: the small games that "How to play" plays by itself, and the guided first game. They use the real rules. */
 import { BALL_TYPES_5, COLS, MAIN_ROW, ROWS } from './constants';
 import {
   findMatch, slideColumnDownWrap, slideColumnUpWrap, slideMainRowLeft, slideMainRowRight, withFreshIds,
@@ -7,13 +7,15 @@ import {
 /**
  * A board with this match row, and nothing special around it. below: the marble under
  * the middle. sides: the marbles beside the middle, one row above the match row.
+ * above: the three marbles in the middle of that row.
  */
-function boardWith(row, below, sides) {
+function boardWith(row, below, sides, above) {
   const board = Array.from({ length: ROWS }, (_, r) => Array.from({ length: COLS }, (__, c) => ({
     type: r === MAIN_ROW ? row[c] : BALL_TYPES_5[(c * 2 + r) % 5],
   })));
   if (below) board[MAIN_ROW + 1][2].type = below;
   if (sides) [1, 3].forEach((c) => { board[MAIN_ROW - 1][c].type = sides; });
+  if (above) [1, 2, 3].forEach((c) => { board[MAIN_ROW - 1][c].type = above; });
   return board;
 }
 
@@ -97,3 +99,53 @@ export function lessonMove(board, only) {
     .map(move => ({ move, size: findMatch(slid(board, move)[MAIN_ROW])?.size ?? 0 }))
     .sort((a, b) => b.size - a.size).find(({ size }) => size > 0)?.move ?? null;
 }
+
+/** The first of the fewest moves that lead to a match, or null when that takes more than four. */
+export function hintMove(board) {
+  const leads = (from, more) => (more ? MOVES.find(move => leads(slid(from, move), more - 1)) : lessonMove(from));
+  for (let more = 0; more < 4; more++) {
+    const move = leads(board, more);
+    if (move) return move;
+  }
+  return null;
+}
+
+const swipe = (n, dir) => ({ type: 'COL_SLIDE', player: 0, col: n, dir });
+
+/**
+ * The guided first game: the player makes each move, and no other move works.
+ *   moves : what to do, in any order      lit : the rows that are not dimmed
+ *   words : before the match              done : after it      keys : for a keyboard
+ * The last step is free: any move works, until `matches` matches are made.
+ */
+export const PRACTICE = [
+  {
+    words: "These 3 reds don't count yet. Swipe them down to the middle row.", done: 'A match! Only the middle row counts.', keys: 'Or press the down arrow',
+    lit: [3, 4], moves: [swipe(1, 'down'), swipe(2, 'down'), swipe(3, 'down')],
+    luck: 'p1', board: boardWith(['purple', 'blue', 'amber', 'green', 'amber'], null, null, 'red'),
+  },
+  {
+    words: 'The middle row also slides sideways. Swipe it right.', done: 'The marble at the end came in on the other side.', keys: 'Or press Space',
+    lit: [4, 4], moves: [{ type: 'ROW_SLIDE', player: 0, dir: 'right' }],
+    luck: 'b', board: boardWith(['green', 'green', 'blue', 'amber', 'green']),
+  },
+  {
+    words: 'Swipe this red up, and watch the 3 greens above it.', done: 'The gap closed: 2 matches from 1 swipe!', keys: 'Or press the up arrow',
+    lit: [3, 5], moves: [swipe(2, 'up')],
+    luck: 'chain0', board: boardWith(['blue', 'red', 'green', 'red', 'amber'], 'red', 'green'),
+  },
+  { free: true, matches: 3, done: "That's it. You are ready to play!", keys: 'Or use the arrow keys and Space' },
+];
+
+/** The words of the free step, with this many matches made. */
+export function freeWords(made, matches) {
+  return made === 0 ? `Your turn! Make ${matches} matches in the middle row.` : `Good! ${matches - made} more to go.`;
+}
+
+/** The game of a step. The free one has no power-ups, and nothing in it is saved. */
+export function practiceState(step, createInitialState) {
+  return step.free ? createInitialState('relax') : lessonState(step, createInitialState);
+}
+
+/** Is it the same move? */
+export const sameMove = (a, b) => a.type === b.type && a.col === b.col && a.dir === b.dir;

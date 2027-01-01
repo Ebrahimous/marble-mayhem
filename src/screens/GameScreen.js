@@ -37,7 +37,7 @@ import { useChainPlayback } from '../useChainPlayback';
 
 import BallView from '../components/BallView';
 import PlayBoard from '../components/PlayBoard';
-import TutorialModal from '../components/TutorialModal';
+import Practice from '../components/Practice';
 import { GameOverScreen, LeaveScreen, NameScreen, PauseScreen, RestartScreen } from '../components/GameScreens';
 import * as sfx from '../sounds';
 import * as haptics from '../haptics';
@@ -1199,9 +1199,10 @@ export default function GameScreen({ navigation, route }) {
 
 
   // ── First-run tutorial ────────────────────────────────────────────────────────
-  // A simplified "how to play" overlay shown the first time a game mode is
-  // started. `showTutorial` starts as `null` (unknown) until the AsyncStorage
-  // check resolves, so it never flashes on screen for returning players.
+  // The guided first game, shown over the real one the first time a mode is
+  // started. Until it is closed, nothing in the real game moves. `showTutorial`
+  // starts as `null` (unknown) until the AsyncStorage check resolves, so it never
+  // flashes on screen for returning players.
   const [showTutorial, setShowTutorial] = useState(null);
   const showTutorialRef = useRef(false);
   useEffect(() => {
@@ -1847,7 +1848,7 @@ export default function GameScreen({ navigation, route }) {
       )}
 
       {showTutorial === true && (
-        <TutorialModal last="Play" onClose={() => { AsyncStorage.setItem('tutorialDismissed', 'true').catch(() => {}); setShowTutorial(false); }} />
+        <Practice onClose={() => { AsyncStorage.setItem('tutorialDismissed', 'true').catch(() => {}); setShowTutorial(false); }} />
       )}
     </View>
   );

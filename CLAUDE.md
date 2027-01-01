@@ -46,6 +46,7 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 - `src/screens/GameScreen.js`: the game screen, timers, keyboard and saving. `src/useChainPlayback.js` plays a move step by step; `src/components/GameScreens.js` is pause, leave and game over. The old board (`BoardWithControls`, `useBallAnimations`) is only for the hidden modes.
 - `src/screens/MenuScreen.js`, `SettingsScreen.js`, `LeaderboardScreen.js`: the other screens, made of the parts in `src/components/ui.js`. `src/board/still.js` draws their marbles.
 - `src/components/TutorialModal.js`, `src/lessons.js`: "How to play"; a board plays each lesson with the real rules.
+- `src/components/Practice.js`: the guided first game, shown once before a player's first game and from "How to play". Its steps are `PRACTICE` in `src/lessons.js`; `tests/practice.test.js` checks that each does what its words say. It draws through the `guide` of `PlayBoard`, always in Spill, and saves nothing.
 - `src/components/CrashScreen.js`: what players see instead of an empty page when the game breaks.
 - `src/sounds.js`: every sound, all through one volume and limiter.
 - `tools/icon/make.js`: draws the app icons and the picture of a shared link (`public/share.png`).

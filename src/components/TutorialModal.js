@@ -1,6 +1,7 @@
 /**
  * TutorialModal.js: "How to play". A small board plays each lesson by itself,
  * with the real rules and in the player's own look (lessons are in lessons.js).
+ * The first page also opens the guided first game (Practice.js).
  */
 import React, { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
@@ -18,12 +19,12 @@ import { createPainter } from '../board/painter';
 import { shell } from '../board/effects';
 import { REST } from '../board/roll';
 import { MARK, Scene } from '../board/scene';
-import { Button, IconButton, Painting, useAlone, words } from './ui';
+import Practice from './Practice';
+import { Button, IconButton, Painting, hasMouse, useAlone, words } from './ui';
 import { placeWords } from './words';
 
 const SWIPE_MS = 460;
 const lessMotion = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const hasMouse = () => !!window.matchMedia?.('(hover: hover) and (pointer: fine)').matches; // so most likely a keyboard too
 const load = (state, action) => (action.type === 'LOAD' ? action.state : gameReducer(state, action));
 
 function Demo({ width, height, games, bar, choices }) {
@@ -169,18 +170,22 @@ const Modes = () => [...MODES, ...(hasMouse() ? [KEYS] : [])].map(([name, text])
   </View>
 ));
 
-export default function TutorialModal({ onClose, last = 'Done' }) {
+export default function TutorialModal({ onClose }) {
   useBackButton(onClose);
   const alone = useAlone();
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const choices = useChoices();
   const [step, setStep] = useState(0);
+  const [practising, setPractising] = useState(false);
   const lesson = LESSONS[step];
   const pages = LESSONS.length + 2; // then the power-ups and the modes
   const width = Math.min(W, 480) - 32;
   const height = Math.max(200, Math.min(560, H - insets.top - insets.bottom - 269));
 
+  const side = W < 360 ? 90 : 100;
+
+  if (practising) return <Practice last="Done" onClose={() => setPractising(false)} />;
   return (
     <View ref={alone} style={[StyleSheet.absoluteFill, { backgroundColor: PAPER }]} accessibilityViewIsModal>
       <View style={[styles.page, { paddingTop: insets.top + 4, paddingBottom: insets.bottom + 10 }]}>
@@ -206,13 +211,14 @@ export default function TutorialModal({ onClose, last = 'Done' }) {
           </ScrollView>
         )}
         <View style={styles.nav}>
-          <View style={{ width: W < 360 ? 48 : 100, opacity: step ? 1 : 0 }} pointerEvents={step ? 'auto' : 'none'} aria-hidden={!step}>
-            <IconButton icon="back" label="Previous page" onPress={() => setStep(n => Math.max(0, n - 1))} />
+          <View style={{ width: side }}>
+            {step ? <IconButton icon="back" label="Previous page" onPress={() => setStep(n => Math.max(0, n - 1))} />
+              : <Button label="Practice" outline tight onPress={() => setPractising(true)} />}
           </View>
-          <View style={styles.dots} accessibilityLabel={`Page ${step + 1} of ${pages}`}>
+          <View style={[styles.dots, W < 360 && { gap: 2 }]} accessibilityLabel={`Page ${step + 1} of ${pages}`}>
             {Array.from({ length: pages }, (_, i) => <View key={i} style={[styles.dot, i === step && { backgroundColor: INK }]} />)}
           </View>
-          <Button label={step < pages - 1 ? 'Next' : last} style={{ width: 100 }} onPress={() => (step < pages - 1 ? setStep(n => Math.min(pages - 1, n + 1)) : onClose())} />
+          <Button label={step < pages - 1 ? 'Next' : 'Done'} style={{ width: side }} onPress={() => (step < pages - 1 ? setStep(n => Math.min(pages - 1, n + 1)) : onClose())} />
         </View>
       </View>
     </View>

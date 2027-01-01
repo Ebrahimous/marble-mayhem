@@ -304,7 +304,8 @@ All: paper ground, ink text, flat pools, at most three large marbles, no boxes o
 | Game over | One pool in the last matched colour. "Time's up" or "That was today" at 35, score at 64, best score at 17. Name input 48 high, only after a new best that belongs on the leaderboard. Play again (ink), Main menu (outline). |
 | Daily, over | The same, with the 20 moves as small marbles in two rows: the matched colour, or a grey dot for a move without a match. Share result (ink; Share best after a weaker retry), Play again (ink), Main menu (outline). From the second try on it shows the best of today. |
 | Leaderboard | Title 26, then Timed, Daily and Relax side by side in one ink outline, the chosen one an ink pill. Rows 52 high, thin ink line at 14% between. Top three show a 32 px amber, ice or red marble with the place number beside it. Own row: amber pool at 55%. |
-| How to play | One idea per page: a board that plays by itself with the real rules, in the player's own look, a finger mark, a title at 19 and one or two sentences at 17. The last two pages list the power-ups and explain the modes. Skip at the top, Next (ink). |
+| How to play | One idea per page: a board that plays by itself with the real rules, in the player's own look, a finger mark, a title at 19 and one or two sentences at 17. The last two pages list the power-ups and explain the modes. Skip at the top, Next (ink). The first page also has Practice (outline), which opens the guided first game. |
+| Guided first game | The real board in Spill, without the corner paint. One instruction at 20 (18 on narrow phones) where the score would be, at most two lines. Rows that do not matter are under paper at 72%. The middle row has a small ink label. A white hand with an ink outline shows the move. Skip (outline) turns into Play (ink) at the end. |
 
 Buttons: 44 high at least, fully rounded, 18 px side padding. Main: ink with white text. Second: 2 px ink outline. One main button per screen.
 

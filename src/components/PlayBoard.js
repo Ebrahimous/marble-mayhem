@@ -4,7 +4,9 @@
  * every effect; the words are real text on top of it.
  *
  * The rules are not here. GameScreen says what to show, and this calls back with
- * the player's moves.
+ * the player's moves. The guided first game (Practice.js) gives `guide`: its own
+ * head and foot instead of the score and buttons, a cover(L) over the marbles, and
+ * onMiss for a swipe sideways outside the middle row.
  */
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, PanResponder, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
@@ -78,7 +80,7 @@ export default function PlayBoard({
   score, timeLeft, movesLeft, frozen, double, level, levelPart,
   combo, comboBar, playing,
   disabled, paused, gameOver, boom, column,
-  onColSlide, onRowSlide, onDragStart, onBack, onRestart, onPause,
+  onColSlide, onRowSlide, onDragStart, onBack, onRestart, onPause, guide,
 }) {
   const L = useMemo(() => grid(width, height, insets.top, insets.bottom), [width, height, insets.top, insets.bottom]);
   const look = choices.boardLook;
@@ -98,7 +100,7 @@ export default function PlayBoard({
   const icy = frozen > 0;
   const warn = !relax && !daily && !icy && timeLeft <= 10;
   view.current = {
-    L, look, frozen, column, warn, ring: relax ? levelPart : daily ? movesLeft / DAILY_MOVES : Math.min(1, timeLeft / 60),
+    L, look, frozen, column, warn, tint: guide ? null : { mayhem: 3, relax: 2, daily: 1 }[mode], ring: relax ? levelPart : daily ? movesLeft / DAILY_MOVES : Math.min(1, timeLeft / 60),
     help: choices.strongShapes === 'true', score: number(score),
     time: relax ? '' : clock(timeLeft),
   };
@@ -145,7 +147,7 @@ export default function PlayBoard({
       if (!g.lost) {
         g.begin(v.L.W, v.L.H, scale, GROUND[v.look]);
         drawLook(v.look, g, v.L, S, now, {
-          tint: { mayhem: 3, relax: 2, daily: 1 }[mode], help: v.help, ring, warn: v.warn, column: v.column, light: scale < 2 && window.devicePixelRatio >= 2,
+          tint: v.tint, help: v.help, ring, warn: v.warn, column: v.column, light: scale < 2 && window.devicePixelRatio >= 2,
           scoreHalf: v.look === 'big' ? widthOf(v.score, Math.min(40, (v.L.head - v.L.top) / 2)) / 2 : 0,
           clock: mode !== 'mayhem' || (!S.frozen && now - S.frozeAt > 500) ? null : v.look === 'big'
             ? { x: v.L.W / 2, y: v.L.head - (v.L.H < 700 ? 15 : 16), w: 122, h: v.L.H < 700 ? 18 : 24, room: 0, deep: v.L.H < 700 ? 0.15 : 0.75 } // thin snow: the score is close
@@ -201,6 +203,7 @@ export default function PlayBoard({
   // Some phones show a strip of the page itself under the game: same colour.
   const covered = paused || gameOver;
   useEffect(() => {
+    if (guide) return undefined; // the screen behind it has its own colour
     document.body.style.background = covered ? PAPER : GROUND[look];
     return () => { document.body.style.background = PAPER; };
   }, [look, covered]);
@@ -227,7 +230,7 @@ export default function PlayBoard({
 
   // ── Touch ──────────────────────────────────────────────────────────────────
   const now = useRef({});
-  now.current = { p: L.p, disabled, onColSlide, onRowSlide, onDragStart };
+  now.current = { p: L.p, disabled, onColSlide, onRowSlide, onDragStart, onMiss: guide?.onMiss };
   const touch = useRef({ col: 0, row: 0, axis: null });
   const responder = useRef(null);
   if (!responder.current) {
@@ -266,6 +269,7 @@ export default function PlayBoard({
         letGo();
         if (off) return;
         if (x > y && x > p * 0.45 && row === MAIN_ROW) now.current.onRowSlide(g.dx > 0 ? 'right' : 'left', Math.max(0, 1 - x / p));
+        else if (x > y && x > p * 0.45) now.current.onMiss?.();
         else if (y > x && y > p * 0.45) now.current.onColSlide(col, g.dy > 0 ? 'down' : 'up', Math.max(0, 1 - y / p));
       },
       onPanResponderTerminate: letGo,
@@ -350,7 +354,9 @@ export default function PlayBoard({
     <View style={[StyleSheet.absoluteFill, { backgroundColor: GROUND[look], overflow: 'hidden' }]}>
       <View ref={host} style={StyleSheet.absoluteFill} pointerEvents="none" accessible={false} />
 
-      {look === 'spill' ? (
+      {guide ? (
+        <View style={[styles.guideHead, { top: L.top, height: L.head - L.top, left: side + 16, right: side + 16 }]} pointerEvents="none">{guide.head}</View>
+      ) : look === 'spill' ? (
         <View style={[styles.top, { top: L.top + 3, left: side + 16, right: side + 16 }]} pointerEvents="none">
           <View>
             <Score value={score} pay={pay} still={still} style={[styles.figures, styles.fromLeft]} />
@@ -387,6 +393,8 @@ export default function PlayBoard({
         <Text ref={cost} style={[styles.rowLabel, styles.cost]} pointerEvents="none" accessible={false}>{`\u2212${BOOM_COST}`}</Text>
       )}
 
+      {guide?.cover(L)}
+
       <View
         {...responder.current.panHandlers}
         style={{ position: 'absolute', left: L.x, top: L.y, width: COLS * L.p, height: ROWS * L.p, touchAction: 'none', cursor: 'pointer' }}
@@ -395,6 +403,8 @@ export default function PlayBoard({
 
       {/* A clicked button must not keep the keyboard, or Space would press it again. */}
       <View onMouseDown={e => e.preventDefault()} style={[styles.bar, { top: L.buttons, left: side + 8, right: side + 8 }]}>
+        {guide?.foot ?? (
+        <>
         <View style={styles.barSide}>
           <RoundButton icon="back" label="Back to menu" onPress={onBack} />
           {onRestart && <RoundButton icon="restart" label="Restart" onPress={onRestart} />}
@@ -410,12 +420,15 @@ export default function PlayBoard({
         <View style={[styles.barSide, { justifyContent: 'flex-end' }]}>
           <RoundButton icon={paused ? 'play' : 'pause'} label={paused ? 'Resume' : 'Pause'} onPress={onPause} disabled={gameOver} />
         </View>
+        </>
+        )}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  guideHead: { position: 'absolute', justifyContent: 'center' },
   top: { position: 'absolute', flexDirection: 'row', justifyContent: 'space-between' },
   right: { alignItems: 'flex-end' },
   figures: { fontFamily: DISPLAY, fontSize: 35, lineHeight: 42, color: INK },
