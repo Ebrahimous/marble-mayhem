@@ -107,7 +107,7 @@ function Gallery({ painting, hung, onOpen, onAll, onBack }) {
             {list.map(n => <Frame key={n} painting={painting} n={n} hung={n === hung} onOpen={onOpen} />)}
           </View>
           {room === painting.from && ready === 0 && ( // the first room with a theme, also for who knows the old ones
-            <Text style={[words.body, { marginVertical: 14 }]}>Match marbles, and their paint fills the picture, three colours at a time. Take all the time you want: everything is saved. Few moves earn a silver or gold frame.</Text>
+            <Text style={[words.body, { marginVertical: 14 }]}>Match marbles, and their paint fills the picture, three colours at a time: match the colours of the striped areas. Take all the time you want: everything is saved. Few moves earn a silver or gold frame.</Text>
           )}
         </ScrollView>
         <Button
@@ -251,7 +251,7 @@ function Studio({ state, dispatch, onBack, onMenu, onDone }) {
         onBack={click(onBack)} onPause={click(() => dispatch({ type: 'TOGGLE_PAUSE' }))}
         studio={{
           L, say, words: `${number(n)}. ${pictureOf(painting, n).name}`,
-          head: <Easel key={n} L={L} painting={painting} filled={filledOf(painting, n)} step={chain.step} playing={chain.playing} closer={closer} onSay={setSay} onDone={onDone} />,
+          head: <Easel key={n} L={L} painting={painting} filled={filledOf(painting, n)} step={chain.step} playing={chain.playing} started={practice === false} closer={closer} onSay={setSay} onDone={onDone} />,
         }}
       />
       {paused && <PauseScreen onResume={() => dispatch({ type: 'TOGGLE_PAUSE' })} onMenu={onMenu} />}

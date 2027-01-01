@@ -59,8 +59,6 @@ export function openOf({ areas, layers }, filled) {
     return seen.push(c);
   });
 }
-/** The area to look at: the first layer that is open, or else what is in front. */
-export const nextArea = (picture, filled) => openOf(picture, filled).at(picture.layers ? 0 : -1) ?? 0;
 
 /** The marbles in each area of picture n. */
 export function filledOf(painting, n) {

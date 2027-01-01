@@ -55,13 +55,17 @@ export function boxesOf(picture) {
   return boxes;
 }
 
-/** filled: the marbles in each area, or nothing for a finished picture. Full areas show their details. */
-function Picture({ picture, filled, style }) {
+/**
+ * filled: the marbles in each area, or nothing for a finished picture. Full areas show their details.
+ * guide: on the easel, the areas that take paint now are striped in the colour of their marble.
+ */
+function Picture({ picture, filled, guide, style }) {
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
   const { name, areas, tones = TONES, style: drawn, flip, layers } = picture;
   const move = value => (lessMotion() ? undefined : value);
   const appear = full => ({ opacity: full ? 1 : 0, transition: move('opacity 900ms 400ms') });
   const open = filled && openOf(picture, filled);
+  const striped = c => guide && layers && open.some(i => areas[i].c === c);
   const isFull = i => !filled || filled[i] >= areas[i].need;
   const lineOf = (c, t) => ({
     ink: { stroke: tones[c][Math.max(0, t - 2)], strokeWidth: 0.9 },
@@ -72,6 +76,13 @@ function Picture({ picture, filled, style }) {
     <svg viewBox="0 0 340 200" role="img" aria-label={name} style={{ display: 'block', width: '100%', aspectRatio: '340 / 200', flexShrink: 0, background: BLANK, ...style }}>
       {drawn === 'mosaic' && <pattern id={`${id}t`} width="68" height="68" patternUnits="userSpaceOnUse" dangerouslySetInnerHTML={{ __html: TILES }} />}
       {drawn === 'print' && <pattern id={`${id}t`} width="150" height="66" patternUnits="userSpaceOnUse"><path d={HATCH} fill="none" stroke="#FFF1D6" strokeWidth={0.9} strokeOpacity={0.2} /></pattern>}
+      {[0, 1, 2, 3, 4, GOLD].filter(striped).map((c) => {
+        return (
+          <pattern key={c} id={`${id}s${c}`} width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="9" height="9" fill={TONES[c][1]} /><rect width="5" height="9" fill={TONES[c][2]} />
+          </pattern>
+        );
+      })}
       <g transform={flip ? 'matrix(-1 0 0 1 340 0)' : undefined}>
         {areas.map(({ c, t, need, d, more }, i) => {
           const part = filled ? filled[i] / need : 1;
@@ -79,15 +90,22 @@ function Picture({ picture, filled, style }) {
           const colour = tones[c][t];
           const box = filled && boxesOf(picture)[i];
           const line = i > 0 && lineOf(c, t);
-          const ready = !layers || open?.includes(i); // takes paint now; in a layered picture it has a hint of its colour
+          const ready = !layers || open?.includes(i); // takes paint now; in a layered picture it has stripes or a hint of its colour
           return (
             <g key={i}>
               {(more || filled) && <clipPath id={`${id}${i}`}><path d={d} /></clipPath>}
               <path
-                d={d} fill={full ? colour : BLANK} fillOpacity={!layers || ready || full ? 1 : 0.7} strokeWidth={c === GOLD ? 2.2 : 1.3}
+                d={d} fill={full ? colour : BLANK} fillOpacity={!layers || ready || full ? 1 : guide ? 0.92 : 0.7} strokeWidth={c === GOLD ? 2.2 : 1.3}
                 stroke={full ? 'none' : c === GOLD ? '#A87B1A' : `rgba(30,26,28,${!layers ? 0.34 : ready ? 0.5 : 0.17})`}
               />
-              {layers && ready && !full && <path d={d} fill={colour} fillOpacity={0.16} />}
+              {layers && ready && !full && (guide
+                ? (
+                  <g data-open={i} strokeLinejoin="round">{/* a light edge, so that small ones stand out too */}
+                    <path d={d} fill="none" stroke={BLANK} strokeWidth={7} />
+                    <path d={d} fill={`url(#${id}s${c})`} stroke={TONES[c][3]} strokeWidth={2.4} />
+                  </g>
+                )
+                : <path d={d} fill={colour} fillOpacity={0.16} />)}
               {(more || filled) && (
                 <g clipPath={`url(#${id}${i})`}>
                   {filled && (

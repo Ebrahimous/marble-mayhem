@@ -47,7 +47,7 @@ export function grid(W, H, top = 0, bottom = 0) {
 }
 
 /**
- * The layout of Paintings: the picture as a strip, a thin row of counters, then the board.
+ * The layout of Paintings: the picture and its counters, then the board.
  * The marbles come first: as large as in the other modes, or nearly.
  */
 export function easelGrid(W, H, top = 0, bottom = 0) {
