@@ -12,8 +12,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { doneKey, doneText, entryOf, joinedKey, joinedText, readDone } from './boards';
 import { saveScore, scoreQualifies } from './firebase';
 import { isRude } from './names';
-
-const NAME = 'lbPlayerName';
+import { NAME, NAME_AT } from './progress';
 
 export function useLeaderboard(state) {
   const { mode, day, gameOver, zenLevel, painting } = state;
@@ -72,7 +71,7 @@ export function useLeaderboard(state) {
     setError(null);
     setBusy(true);
     try {
-      await AsyncStorage.setItem(NAME, who);
+      await AsyncStorage.multiSet([[NAME, who], [NAME_AT, String(Date.now())]]);
       if (!await send(asking, who)) return false; // a second tap
       if (joinedKey(mode)) await AsyncStorage.setItem(joinedKey(mode), joinedText(mode, day));
       if (run.current !== no) return false;

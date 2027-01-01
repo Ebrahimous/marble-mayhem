@@ -20,9 +20,10 @@ service cloud.firestore {
     function text(v) { return v is string && v.size() <= 100000; }
     function number(v) { return v is int && v >= 0; }
     function isSave(d) {
-      return d.keys().hasOnly(['version', 'paintings', 'relaxGame', 'relaxBest', 'relaxCombo', 'relaxReset', 'timedBest', 'updatedAt'])
+      return d.keys().hasOnly(['version', 'paintings', 'relaxGame', 'relaxBest', 'relaxCombo', 'relaxReset', 'timedBest', 'name', 'nameAt', 'updatedAt'])
         && d.version is int && text(d.paintings) && text(d.relaxGame)
         && number(d.relaxBest) && number(d.relaxCombo) && number(d.relaxReset) && number(d.timedBest)
+        && text(d.name) && d.name.size() <= 20 && number(d.nameAt)
         && d.updatedAt == request.time;
     }
     match /saves/{player} {

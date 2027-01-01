@@ -8,6 +8,7 @@ import { useBackButton } from '../backButton';
 import { fetchLeaderboard } from '../firebase';
 import { MIN_LEVEL, boardOf } from '../boards';
 import { dateWords, dayOf } from '../daily';
+import { NAME } from '../progress';
 import { INK, FLAT, PAPER, DISPLAY, mix } from '../look';
 import { pose, random } from '../board/roll';
 import { Button, Page, Painting, Segments, words } from '../components/ui';
@@ -28,7 +29,7 @@ export default function LeaderboardScreen({ navigation }) {
   const [again, setAgain] = useState(0);
 
   useEffect(() => {
-    AsyncStorage.getItem('lbPlayerName').then(v => setMe((v ?? '').trim().toLowerCase())).catch(() => {});
+    AsyncStorage.getItem(NAME).then(v => setMe((v ?? '').trim().toLowerCase())).catch(() => {});
   }, []);
   const day = dayOf();
   const board = boardOf(mode, day);

@@ -98,7 +98,7 @@ function Guest({ job, view, setView }) {
         {!isNew && <Link label="Forgot password?" onPress={() => setView('reset')} />}
       </Form>
       <Text style={[words.note, { marginTop: 18 }]}>
-        We keep your email and your progress in this game, with Google Firebase, and use them for nothing else. You can delete both here at any time. Children: please ask a parent first.
+        We keep your email, your progress in this game and your name for the leaderboard, with Google Firebase, and use them for nothing else. You can delete all of it here at any time. Children: please ask a parent first.
       </Text>
     </>
   );

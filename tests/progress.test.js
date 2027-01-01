@@ -50,6 +50,17 @@ test('a reset of Relax holds on every device, and touches nothing else', () => {
   }
 });
 
+test('the newest name wins, and devices with old names agree on one', () => {
+  const [old, fresh] = [of({ name: 'Sara', nameAt: 5 }), of({ name: 'Sara B', nameAt: '9' })];
+  assert.equal(merge(old, fresh).name, 'Sara B');
+  assert.deepEqual(merge(fresh, old), fresh);
+  const [a, b] = [of({ name: 'Omar' }), of({ name: 'Lina' })]; // from before the accounts
+  const account = merge(a, NONE);
+  assert.equal(account.name, 'Omar');
+  assert.ok(isSame(merge(b, account), account));
+  assert.ok(hasProgress(a) && !hasProgress(of({ nameAt: 5 })) && of({ name: 'x'.repeat(21) }).name === '');
+});
+
 test('the database rules know every part of a save', () => {
   const rules = fs.readFileSync(path.join(__dirname, '../firestore.rules'), 'utf8');
   const names = [...rules.match(/function isSave[\s\S]*?hasOnly\(\[(.*?)\]\)/)[1].matchAll(/'(\w+)'/g)].map(m => m[1]);

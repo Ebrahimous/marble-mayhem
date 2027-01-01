@@ -11,7 +11,7 @@ const player = async (n) => {
   const made = await (await post(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=x`, { email: `rules${n}-${Date.now()}@example.com`, password: 'test-only-1', returnSecureToken: true })).json();
   return { uid: made.localId, token: made.idToken };
 };
-const good = { version: 1, paintings: '', relaxGame: '', relaxBest: 5, relaxCombo: 2, relaxReset: 0, timedBest: 9 };
+const good = { version: 1, paintings: '', relaxGame: '', relaxBest: 5, relaxCombo: 2, relaxReset: 0, timedBest: 9, name: 'Sara', nameAt: 5 };
 const fieldsOf = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? { stringValue: v } : Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }]));
 const save = async (path, token, data = good, time = true) => (await post(`${DOCS}:commit`, { writes: [{
   update: { name: `projects/marblesmayhem/databases/(default)/documents/${path}`, fields: fieldsOf(data) },
@@ -35,6 +35,7 @@ const ask = async (method, path, token) => (await fetch(`${DOCS}/${path}`, { met
   await check('no other fields', save(own, a.token, { ...good, more: 'x' }), 403);
   await check('no missing fields', save(own, a.token, { version: 1 }), 403);
   await check('no huge texts', save(own, a.token, { ...good, paintings: 'x'.repeat(100001) }), 403);
+  await check('no long names', save(own, a.token, { ...good, name: 'x'.repeat(21) }), 403);
   await check('no other kinds of value', save(own, a.token, { ...good, timedBest: 'many' }), 403);
   await check('no numbers below zero', save(own, a.token, { ...good, relaxBest: -1 }), 403);
   await check('no time of its own', save(own, a.token, good, false), 403);
