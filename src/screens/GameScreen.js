@@ -34,6 +34,8 @@ import { DAILY_KEY, dailySave, dayOf, isBehind } from '../daily';
 import { useChoices } from '../settings';
 import { SLIDE_MS } from '../playback';
 import { useChainPlayback } from '../useChainPlayback';
+import { useComboTimer } from '../useComboTimer';
+import { useStepSounds } from '../useStepSounds';
 
 import BallView from '../components/BallView';
 import PlayBoard from '../components/PlayBoard';
@@ -58,36 +60,6 @@ const SLIDE_EASING   = Easing.out(Easing.cubic);
 const SQUASH_EASING  = Easing.out(Easing.quad);
 const RECOVER_EASING = Easing.out(Easing.back(1.6));
 
-
-// ── Chain playback ────────────────────────────────────────────────────────────
-
-/**
- * Keeps the time a combo has left. It runs only once the last marble has landed
- * and while the game is not stopped, and calls onEnd(match) when it is used up.
- * Returns an Animated value: 1 is a full window, 0 is over.
- */
-function useComboTimer({ match, active, stopped, windowMs, onEnd }) {
-  const left = useRef({ match: null, ms: 0 });
-  const bar = useRef(new Animated.Value(1)).current;
-  useEffect(() => {
-    if (left.current.match !== match) left.current = { match, ms: windowMs };
-    bar.setValue(active ? Math.min(1, left.current.ms / windowMs) : 0);
-    if (!active || stopped) return undefined;
-    const start = Date.now();
-    const anim = Animated.timing(bar, {
-      toValue: 0, duration: left.current.ms, easing: Easing.linear, useNativeDriver: false,
-    });
-    anim.start();
-    const timer = setTimeout(() => onEnd(match), left.current.ms);
-    return () => {
-      anim.stop();
-      clearTimeout(timer);
-      // Pausing keeps the time that was left.
-      if (left.current.match === match) left.current.ms = Math.max(0, left.current.ms - (Date.now() - start));
-    };
-  }, [match, active, stopped]);
-  return bar;
-}
 
 /** Call `fn(ball, row, col)` for every occupied cell on the board. */
 function forEachCell(board, fn) {
@@ -1496,25 +1468,7 @@ export default function GameScreen({ navigation, route }) {
   }, [state.lastMatch]);
 
   // Full-board modes: one sound per step as it pops, rising through the chain.
-  useEffect(() => {
-    const step = chain.event;
-    if (!step) return;
-    sfx.playMatch(step.count, step.n);
-    const went = new Set(step.effects.map(effect => effect.type));
-    if (step.burst) sfx.playBurst(step.burst);
-    const honour = Math.max(...step.matches.map(match => match.honour));
-    if (honour) sfx.playHonour(honour);
-    if (went.has('bomb')) sfx.playBomb();
-    if (went.has('lightning')) sfx.playLightning();
-    if (went.has('colorbomb')) sfx.playColourBomb();
-    if (went.has('freeze')) sfx.playFreeze();
-    if (went.has('multiplier')) sfx.playDouble();
-    if (went.has('tbomb')) sfx.playTbombDefuse();
-    went.delete('wild');
-    if (honour) haptics.vibrateHonour(honour);
-    else if (went.size) haptics.vibratePowerUp();
-    else haptics.vibrateMatch(step.maxSize, step.burst > 0);
-  }, [chain.event]);
+  useStepSounds(chain.event);
 
   // A timed bomb went off: it costs time and the unpaid points, not the game.
   useEffect(() => {
