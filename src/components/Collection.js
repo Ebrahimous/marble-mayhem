@@ -1,0 +1,108 @@
+/** Collection.js: every picture the player has finished, the newest first, and one of them large. */
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { FlatList, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { useBackButton } from '../backButton';
+import { DISPLAY, INK, PAPER } from '../look';
+import { paintedOf, roomOf } from '../paintings';
+import { pictureAt } from '../pictures';
+import Icon from './Icon';
+import Picture from './Picture';
+import { IconButton, click, useAlone, words } from './ui';
+
+const number = n => n.toLocaleString('en-US');
+export const GOLD_FRAME = '#C79A2B';
+const frameOf = (painting, n) => (roomOf(n) < painting.room ? GOLD_FRAME : INK); // gold once its whole room is painted
+
+/** One picture as large as it fits, with the ones before and after it. */
+function Large({ painting, list, n, onShow, onClose }) {
+  const { width: W, height: H } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const alone = useAlone();
+  const at = list.indexOf(n);
+  const keys = useRef(null);
+  keys.current = (e) => {
+    const go = { ArrowLeft: list[at - 1], ArrowRight: list[at + 1] }[e.key];
+    if (go) onShow(go); else if (e.key === 'Escape') onClose();
+  };
+  useEffect(() => {
+    const onKey = e => keys.current(e);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+  const Turn = ({ to, label, flip }) => (
+    <TouchableOpacity
+      style={[styles.turn, !to && { opacity: 0.25 }]} disabled={!to} onPress={click(() => onShow(to))}
+      accessibilityRole="button" accessibilityLabel={label}
+    >
+      <View style={flip && { transform: [{ rotate: '180deg' }] }}><Icon name="back" /></View>
+    </TouchableOpacity>
+  );
+  const size = Math.max(160, Math.min(W - 32, 900, (H - insets.top - insets.bottom - 190) * 1.7));
+  return (
+    <View ref={alone} style={[StyleSheet.absoluteFill, { backgroundColor: PAPER, paddingTop: insets.top + 4, paddingBottom: insets.bottom + 14 }]}>
+      <View style={styles.head}><IconButton icon="back" label="Back to your paintings" onPress={onClose} /></View>
+      <View style={styles.middle}>
+        <View style={[styles.large, { width: size, boxShadow: `0 0 0 5px ${frameOf(painting, n)}` }]}><Picture n={n} /></View>
+        <View style={styles.under}>
+          <Turn to={list[at - 1]} label="The newer picture" />
+          <View style={{ flex: 1, alignItems: 'center' }} aria-live="polite">
+            <Text style={styles.largeName} accessibilityRole="header">{pictureAt(n).name}</Text>
+            <Text style={words.body}>Number {number(n)}, Room {number(roomOf(n))}</Text>
+          </View>
+          <Turn to={list[at + 1]} label="The older picture" flip />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+export default function Collection({ painting, onBack }) {
+  const insets = useSafeAreaInsets();
+  const list = useMemo(() => paintedOf(painting), [painting]);
+  const [shown, setShown] = useState(null);
+  useBackButton(() => (shown ? setShown(null) : onBack()));
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <View style={[styles.column, { paddingTop: insets.top + 4 }]}>
+        <View style={styles.head}>
+          <IconButton icon="back" label="Back to the rooms" onPress={onBack} />
+          <Text style={styles.title} accessibilityRole="header">Your paintings</Text>
+          <Text style={[words.strong, { marginLeft: 'auto' }]}>{number(list.length)}</Text>
+        </View>
+        {/* Only the rows near the screen are drawn: there may be hundreds. */}
+        <FlatList
+          data={list} numColumns={2} keyExtractor={String} initialNumToRender={6} windowSize={5}
+          showsVerticalScrollIndicator={false} columnWrapperStyle={{ justifyContent: 'space-between' }}
+          contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: insets.bottom + 20 }}
+          renderItem={({ item: n }) => (
+            <TouchableOpacity
+              style={styles.frame} onPress={click(() => setShown(n))}
+              accessibilityRole="button" accessibilityLabel={`${pictureAt(n).name}. Number ${number(n)}`}
+            >
+              <View style={[styles.canvas, { borderColor: frameOf(painting, n) }]}><Picture n={n} /></View>
+              <Text style={styles.name} numberOfLines={1}>{pictureAt(n).name}</Text>
+              <Text style={words.note}>Number {number(n)}</Text>
+            </TouchableOpacity>
+          )}
+        />
+      </View>
+      {shown && <Large painting={painting} list={list} n={shown} onShow={setShown} onClose={() => setShown(null)} />}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  column: { flex: 1, width: '100%', maxWidth: 480, alignSelf: 'center' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 8, paddingRight: 16 },
+  title: { fontFamily: DISPLAY, fontSize: 26, lineHeight: 34, color: INK },
+  frame: { width: '48.2%', marginBottom: 12 },
+  canvas: { borderWidth: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 4 },
+  name: { fontFamily: DISPLAY, fontSize: 14, lineHeight: 18, color: INK },
+  middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  large: { borderRadius: 12, overflow: 'hidden' },
+  under: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 480, paddingHorizontal: 8, marginTop: 24 },
+  largeName: { fontFamily: DISPLAY, fontSize: 24, lineHeight: 30, color: INK, textAlign: 'center' },
+  turn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+});

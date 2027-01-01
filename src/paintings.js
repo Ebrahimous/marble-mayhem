@@ -31,11 +31,13 @@ export function filledOf(painting, n) {
 }
 /** How much of picture n is painted, 0 to 1. */
 export const partOf = (painting, n) => sum(filledOf(painting, n)) / sum(pictureAt(n).areas.map(a => a.need));
-export const isPainted = (painting, n) => partOf(painting, n) >= 1;
+export const isPainted = (painting, n) => roomOf(n) < painting.room || partOf(painting, n) >= 1;
 export const isFinished = painting => isPainted(painting, painting.n);
 /** As words: never 0% once it is started, never 100% before it is done. */
 export const percentOf = (painting, n) => `${Math.max(1, Math.floor(partOf(painting, n) * 100))}%`;
 export const totalPainted = painting => (painting.room - 1) * ROOM + inRoom(painting.room).filter(n => isPainted(painting, n)).length;
+/** Every finished picture, the newest number first. */
+export const paintedOf = painting => Array.from({ length: painting.room * ROOM }, (_, i) => painting.room * ROOM - i).filter(n => isPainted(painting, n));
 /** The picture to go on with: the one on the easel, or else the first that is not painted. */
 export const nextOf = painting => (isFinished(painting) ? inRoom(painting.room).find(n => !isPainted(painting, n)) : painting.n);
 

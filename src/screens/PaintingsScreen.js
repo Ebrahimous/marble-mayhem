@@ -24,6 +24,7 @@ import { useChainPlayback } from '../useChainPlayback';
 import { useComboTimer } from '../useComboTimer';
 import { useStepSounds } from '../useStepSounds';
 
+import Collection, { GOLD_FRAME } from '../components/Collection';
 import Easel from '../components/Easel';
 import { PauseScreen } from '../components/GameScreens';
 import Icon from '../components/Icon';
@@ -34,7 +35,6 @@ import { Button, IconButton, Painting, click, lessMotion, words } from '../compo
 
 const number = n => n.toLocaleString('en-US');
 const SAY_MS = 1700;
-const GOLD_FRAME = '#C79A2B';
 
 /** Something that is hung on the wall: it drops into its place. */
 function useHang(yes) {
@@ -66,7 +66,7 @@ function Frame({ painting, n, gold, hung, onOpen }) {
   );
 }
 
-function Gallery({ painting, hung, onOpen, onBack }) {
+function Gallery({ painting, hung, onOpen, onAll, onBack }) {
   const insets = useSafeAreaInsets();
   const [room, setRoom] = useState(hung ? roomOf(hung) : painting.room);
   const list = inRoom(room);
@@ -84,7 +84,12 @@ function Gallery({ painting, hung, onOpen, onBack }) {
       <View style={styles.head}>
         <IconButton icon="back" label="Back to menu" onPress={onBack} />
         <Text style={styles.title} accessibilityRole="header">Paintings</Text>
-        <Text style={[words.strong, { marginLeft: 'auto' }]}>{number(total)} painted</Text>
+        {total > 0 && (
+          <Button
+            label={`${number(total)} painted`} outline tight style={{ marginLeft: 'auto' }} onPress={onAll}
+            accessibilityLabel={`${number(total)} painted. See all your paintings`}
+          />
+        )}
       </View>
       <View style={styles.rooms}>
         <Turn by={-1} label="The room before" off={room === 1} />
@@ -253,7 +258,7 @@ function Studio({ state, dispatch, onBack, onMenu, onDone }) {
 /** route.params.save: what is stored, as text (see paintings.js). */
 export default function PaintingsScreen({ navigation, route }) {
   const [state, dispatch] = useReducer(gameReducer, undefined, () => createInitialState('paint', 5, readPaintings(route?.params?.save)));
-  const [view, setView] = useState('gallery'); // or 'easel' or 'finished'
+  const [view, setView] = useState('gallery'); // or 'all', 'easel' or 'finished'
   const [hung, setHung] = useState(null);      // the picture that was just hung up
   const { painting } = state;
 
@@ -273,7 +278,8 @@ export default function PaintingsScreen({ navigation, route }) {
 
   return (
     <View style={{ flex: 1, backgroundColor: PAPER }}>
-      {view === 'gallery' && <Gallery painting={painting} hung={hung} onOpen={open} onBack={menu} />}
+      {view === 'gallery' && <Gallery painting={painting} hung={hung} onOpen={open} onAll={() => { setHung(null); setView('all'); }} onBack={menu} />}
+      {view === 'all' && <Collection painting={painting} onBack={back} />}
       {view === 'easel' && <Studio state={state} dispatch={dispatch} onBack={back} onMenu={menu} onDone={done} />}
       {view === 'finished' && <Finished painting={painting} onNext={open} onHang={back} />}
     </View>

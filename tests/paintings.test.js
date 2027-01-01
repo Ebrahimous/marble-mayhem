@@ -6,7 +6,7 @@ const { current, seeded, withSeed } = require('./load');
 
 const game = current();
 const {
-  JAR, filledOf, inRoom, isFinished, isLessPainted, isPainted, leftOf, newPaintings, nextOf, paintingsSave, percentOf, pour, readPaintings, totalPainted,
+  JAR, filledOf, inRoom, isFinished, isLessPainted, isPainted, leftOf, newPaintings, nextOf, paintedOf, paintingsSave, percentOf, pour, readPaintings, totalPainted,
 } = require(path.join(__dirname, '../src/paintings.js'));
 const { GOLD, pictureAt } = require(path.join(__dirname, '../src/pictures.js'));
 const { colourOf } = require(path.join(__dirname, '../src/look.js'));
@@ -16,6 +16,14 @@ const start = save => game.createInitialState('paint', 5, save);
 const moveOf = r => (r() < 0.3 ? { type: 'ROW_SLIDE', player: 0, dir: r() < 0.5 ? 'left' : 'right' }
   : { type: 'COL_SLIDE', player: 0, col: Math.floor(r() * 5), dir: r() < 0.5 ? 'up' : 'down' });
 const again = s => start(readPaintings(JSON.stringify(paintingsSave(s))));
+
+test('the finished pictures, the newest first', () => {
+  assert.deepEqual(paintedOf(newPaintings()), []);
+  const full = n => pictureAt(n).areas.map(a => a.need);
+  const painting = { room: 2, n: 7, areas: { 7: full(7).map(() => 1), 9: full(9) }, jar: 0 };
+  assert.deepEqual(paintedOf(painting), [9, 6, 5, 4, 3, 2, 1]);
+  assert.equal(paintedOf(painting).length, totalPainted(painting));
+});
 
 test('a long game: every marble becomes paint, and pictures and rooms follow each other', () => {
   const r = seeded(4);
