@@ -5,10 +5,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBackButton } from '../backButton';
 import { DISPLAY, INK, PAPER } from '../look';
-import { frameOf, paintedOf, pictureOf, roomOf } from '../paintings';
+import { countFrames, frameOf, paintedOf, pictureOf, roomOf } from '../paintings';
+import Framed, { FrameSign } from './Framed';
 import Icon from './Icon';
 import Picture from './Picture';
-import { FRAMES, FRAME_NAMES, frameStyle, IconButton, click, useAlone, words } from './ui';
+import { FRAME_NAMES, IconButton, click, useAlone, words } from './ui';
 
 const number = n => n.toLocaleString('en-US');
 
@@ -41,7 +42,9 @@ function Large({ painting, list, n, onShow, onClose }) {
     <View ref={alone} style={[StyleSheet.absoluteFill, { backgroundColor: PAPER, paddingTop: insets.top + 4, paddingBottom: insets.bottom + 14 }]}>
       <View style={styles.head}><IconButton icon="back" label="Back to your paintings" onPress={onClose} /></View>
       <View style={styles.middle}>
-        <View style={[styles.large, { width: size, boxShadow: `0 0 0 6px ${FRAMES[frameOf(painting, n)]}, 0 0 0 7px ${INK}` }]}><Picture picture={pictureOf(painting, n)} /></View>
+        <View style={{ width: size }}>
+          <Framed key={n} frame={frameOf(painting, n)} thick={Math.round(size * 0.05)} glint={250}><Picture picture={pictureOf(painting, n)} /></Framed>
+        </View>
         <View style={styles.under}>
           <Turn to={list[at - 1]} label="The newer picture" />
           <View style={{ flex: 1, alignItems: 'center' }} aria-live="polite">
@@ -58,6 +61,7 @@ function Large({ painting, list, n, onShow, onClose }) {
 export default function Collection({ painting, onBack }) {
   const insets = useSafeAreaInsets();
   const list = useMemo(() => paintedOf(painting), [painting]);
+  const { gold, silver } = countFrames(painting);
   const [shown, setShown] = useState(null);
   useBackButton(() => (shown ? setShown(null) : onBack()));
   return (
@@ -66,7 +70,14 @@ export default function Collection({ painting, onBack }) {
         <View style={styles.head}>
           <IconButton icon="back" label="Back to the rooms" onPress={onBack} />
           <Text style={styles.title} accessibilityRole="header">Your paintings</Text>
-          <Text style={[words.strong, { marginLeft: 'auto' }]}>{number(list.length)}</Text>
+        </View>
+        <View style={styles.counts}>
+          <Text style={words.body}>{number(list.length)} painted</Text>
+          {[[2, gold, 'gold'], [1, silver, 'silver']].map(([frame, many, name]) => many > 0 && (
+            <View key={name} style={styles.counted} accessibilityLabel={`${number(many)} ${name} ${many === 1 ? 'frame' : 'frames'}`}>
+              <FrameSign frame={frame} /><Text style={words.strong}>{number(many)}</Text>
+            </View>
+          ))}
         </View>
         {/* Only the rows near the screen are drawn: there may be hundreds. */}
         <FlatList
@@ -78,7 +89,7 @@ export default function Collection({ painting, onBack }) {
               style={styles.frame} onPress={click(() => setShown(n))}
               accessibilityRole="button" accessibilityLabel={`${pictureOf(painting, n).name}. Number ${number(n)}${FRAME_NAMES[frameOf(painting, n)]}`}
             >
-              <View style={[styles.canvas, frameStyle(frameOf(painting, n))]}><Picture picture={pictureOf(painting, n)} /></View>
+              <View style={styles.canvas}><Framed frame={frameOf(painting, n)}><Picture picture={pictureOf(painting, n)} /></Framed></View>
               <Text style={styles.name} numberOfLines={1}>{pictureOf(painting, n).name}</Text>
               <Text style={words.note}>Number {number(n)}</Text>
             </TouchableOpacity>
@@ -95,10 +106,11 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingLeft: 8, paddingRight: 16 },
   title: { fontFamily: DISPLAY, fontSize: 26, lineHeight: 34, color: INK },
   frame: { width: '48.2%', marginBottom: 12 },
-  canvas: { borderWidth: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 4 },
+  canvas: { marginBottom: 5 },
+  counts: { flexDirection: 'row', alignItems: 'center', gap: 18, paddingHorizontal: 16, paddingBottom: 8 },
+  counted: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   name: { fontFamily: DISPLAY, fontSize: 14, lineHeight: 18, color: INK },
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  large: { borderRadius: 12, overflow: 'hidden' },
   under: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 480, paddingHorizontal: 8, marginTop: 24 },
   largeName: { fontFamily: DISPLAY, fontSize: 24, lineHeight: 30, color: INK, textAlign: 'center' },
   turn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

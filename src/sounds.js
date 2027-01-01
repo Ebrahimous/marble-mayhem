@@ -284,6 +284,15 @@ export function playHonour(size) {
   for (let i = 0; i < 22; i++) ping(1600 + (i * 733) % 2100, { dur: 0.1, gain: 0.06, delay: at + 0.1 + i * 0.04, harmonics: [1, 2.76] });
 }
 
+/** A silver or gold frame lands on a painting: a knock, then bright notes; gold has more, and glitter. */
+export function playFrame(gold) {
+  ping(131, { dur: 0.3, gain: 0.34, harmonics: [1, 2.4] });
+  (gold ? [1047, 1319, 1568, 2093] : [1047, 1568]).forEach((f, i) => ping(f, { dur: gold ? 0.9 : 0.5, gain: 0.15, delay: 0.06 + i * 0.08, harmonics: [1, 2, 3] }));
+  if (!gold) return;
+  ping(262, { dur: 1.2, gain: 0.16, delay: 0.3, harmonics: [1, 2] });
+  for (let i = 0; i < 16; i++) ping(2100 + (i * 733) % 2100, { dur: 0.1, gain: 0.05, delay: 0.35 + i * 0.045, harmonics: [1, 2.76] });
+}
+
 /** The same bright note twice, the second one higher: x2. */
 export function playDouble() {
   [988, 1976].forEach((f, i) => ping(f, { dur: 0.35, gain: 0.16, delay: i * 0.11, harmonics: [1, 2, 3] }));

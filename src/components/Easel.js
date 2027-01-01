@@ -14,9 +14,10 @@ import { JAR, frameFor, leftOf, openOf, pictureOf } from '../paintings';
 import { GOLD, TONES } from '../pictures';
 import * as sfx from '../sounds';
 import * as haptics from '../haptics';
+import { FrameSign } from './Framed';
 import Icon from './Icon';
 import Picture, { boxesOf } from './Picture';
-import { FRAMES, Painting, click, lessMotion } from './ui';
+import { Painting, click, lessMotion } from './ui';
 import Jar from './Jar';
 
 const FLY_MS = 520;     // a drop of paint, from its marble to the picture
@@ -70,7 +71,7 @@ const Need = ({ c, left, wide, tall, onPress }) => {
 /** The moves left for a gold frame, and after that for a silver one. Then it is gone: nothing is lost. */
 const Goal = ({ frame, left, wide, tall }) => (
   <View style={[styles.need, { width: wide, height: tall, justifyContent: 'center', gap: 6 }]} accessibilityLabel={`${left} moves left for a ${frame === 2 ? 'gold' : 'silver'} frame`}>
-    <View style={[styles.frame, { borderColor: FRAMES[frame] }]} />
+    <FrameSign frame={frame} />
     <Text style={[styles.count, { fontSize: Math.min(20, Math.round(tall * 0.66)) }]}>{left}</Text>
   </View>
 );
@@ -244,7 +245,6 @@ const styles = StyleSheet.create({
   canvas: { position: 'absolute', zIndex: 2, overflow: 'hidden', borderRadius: 12, boxShadow: `0 0 0 3px ${INK}` },
   side: { position: 'absolute', flexDirection: 'row', gap: 6 },
   need: { flexDirection: 'row', alignItems: 'center', paddingLeft: 2, paddingRight: 3, borderWidth: 2, borderColor: INK, borderRadius: 20, backgroundColor: '#FFFCF7' },
-  frame: { width: 20, height: 16, borderWidth: 4, borderRadius: 2, boxShadow: `0 0 0 1px ${INK}, inset 0 0 0 1px ${INK}` },
   count: { fontFamily: BODY, fontWeight: '700', lineHeight: 24, color: INK },
   leaf: { borderRadius: 3, backgroundColor: TONES[GOLD][2], transform: [{ rotate: '45deg' }] },
 });

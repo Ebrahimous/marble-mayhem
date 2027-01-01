@@ -97,6 +97,13 @@ export function frameFor(painting, n) {
 /** The frame of a finished picture. In the old rooms it was gold for a room that is all painted. */
 export const frameOf = (painting, n) => (roomOf(n) < painting.from ? (roomOf(n) < painting.room ? 2 : 0) : painting.frames[n] ?? 0);
 
+/** How many gold and silver frames there are on the walls. */
+export function countFrames(painting) {
+  const own = Object.values(painting.frames);
+  const old = (Math.min(painting.from, painting.room) - 1) * ROOM;
+  return { gold: old + own.filter(v => v === 2).length, silver: own.filter(v => v === 1).length };
+}
+
 /** The room is painted: the next one opens, with its own theme. */
 const openRoom = painting => ({
   ...painting, room: painting.room + 1, areas: {}, moves: {},

@@ -15,7 +15,7 @@ import { createInitialState, gameReducer } from '../game';
 import * as haptics from '../haptics';
 import { DISPLAY, FLAT, INK, PAPER, easelGrid } from '../look';
 import {
-  PAINTINGS_KEY, filledOf, frameOf, inRoom, isFinished, isLessPainted, isPainted, nextOf, paintingsSave, partOf, percentOf, pictureOf, readPaintings, roomOf,
+  PAINTINGS_KEY, countFrames, filledOf, frameOf, inRoom, isFinished, isLessPainted, isPainted, nextOf, paintingsSave, partOf, percentOf, pictureOf, readPaintings, roomOf,
   themeAt, totalPainted,
 } from '../paintings';
 import { ROOM } from '../pictures';
@@ -27,12 +27,13 @@ import { useStepSounds } from '../useStepSounds';
 
 import Collection from '../components/Collection';
 import Easel from '../components/Easel';
+import Framed, { FrameSign } from '../components/Framed';
 import { PauseScreen } from '../components/GameScreens';
 import Icon from '../components/Icon';
 import Picture from '../components/Picture';
 import PlayBoard from '../components/PlayBoard';
 import Practice from '../components/Practice';
-import { Button, FRAMES, FRAME_NAMES, IconButton, Painting, click, frameStyle, lessMotion, words } from '../components/ui';
+import { Button, FRAME_NAMES, IconButton, Painting, click, lessMotion, words } from '../components/ui';
 
 const number = n => n.toLocaleString('en-US');
 const SAY_MS = 1700;
@@ -59,8 +60,10 @@ function Frame({ painting, n, hung, onOpen }) {
       ref={ref} style={[styles.frame, hung && { zIndex: 2 }]} disabled={ready} onPress={click(() => onOpen(n))}
       accessibilityRole={ready ? 'image' : 'button'} accessibilityLabel={`${title}. ${note}${ready ? FRAME_NAMES[frameOf(painting, n)] : ''}`}
     >
-      <View style={[styles.canvas, ready ? frameStyle(frameOf(painting, n)) : { borderColor: 'rgba(30,26,28,0.35)' }]}>
-        <Picture picture={picture} filled={ready ? null : filledOf(painting, n)} />
+      <View style={styles.canvas}>
+        <Framed frame={ready ? frameOf(painting, n) : 0} faint={!ready} glint={ready ? 250 + ((n - 1) % ROOM) * 130 : null}>
+          <Picture picture={picture} filled={ready ? null : filledOf(painting, n)} />
+        </Framed>
       </View>
       <Text style={styles.frameName} numberOfLines={1}>{title}</Text>
       <Text style={words.note}>{note}</Text>
@@ -119,6 +122,27 @@ function Gallery({ painting, hung, onOpen, onAll, onBack }) {
   );
 }
 
+const WIN_MS = 1000; // a won frame waits until the picture hangs
+const LAND_MS = 300; // and is this long on its way
+
+/** Pieces of gold or silver that fly off when the frame lands. */
+function sparks(layer, gold) {
+  const { width, height } = layer.getBoundingClientRect();
+  const many = gold ? 34 : 16;
+  for (let i = 0; i < many; i++) {
+    const a = (i + Math.random() * 0.8) * 2 * Math.PI / many;
+    const [x, y] = [width / 2 * (1 + Math.cos(a)), height / 2 * (1 + Math.sin(a))];
+    const far = 50 + Math.random() * (gold ? 110 : 60);
+    const d = 6 + Math.random() * (gold ? 11 : 7);
+    const node = document.createElement('i');
+    const colour = (gold ? ['#FBE38C', '#E0AE38', '#FFFFFF', '#D7352A'] : ['#F7FAFC', '#B9C4D0', '#FFFFFF'])[i % (gold ? 4 : 3)];
+    node.style.cssText = `position:absolute;left:${x - d / 2}px;top:${y - d / 2}px;width:${d}px;height:${d}px;background:${colour};box-shadow:0 0 0 1.5px ${INK}`;
+    layer.appendChild(node);
+    const to = k => `translate(${Math.cos(a) * far * k}px, ${Math.sin(a) * far * k + 90 * k * k}px) rotate(${45 + k * 260}deg)`;
+    node.animate([{ transform: to(0), opacity: 1 }, { transform: to(0.7), opacity: 1, offset: 0.6 }, { transform: `${to(1.1)} scale(0.2)`, opacity: 1 }], { duration: 900 + Math.random() * 500, easing: 'cubic-bezier(0.1, 0.7, 0.5, 1)', fill: 'both' }).onfinish = () => node.remove();
+  }
+}
+
 function Finished({ painting, onNext, onHang }) {
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -130,8 +154,35 @@ function Finished({ painting, onNext, onHang }) {
   const room = roomOf(n);
   const ready = inRoom(room).filter(one => isPainted(painting, one)).length;
   const next = nextOf(painting);
-  const size = Math.min(W - 52, 480, (H - insets.top - insets.bottom - 270) * 1.7);
-  useEffect(() => { sfx.playHonour(ready === ROOM ? 2 : 1); haptics.vibrateHonour(1); }, []);
+  const size = Math.max(160, Math.min(W - 32, 500, (H - insets.top - insets.bottom - (frame ? 330 : 270)) * 1.7));
+  // A frame that was won arrives by itself, after the picture.
+  const won = picture.goal ? frame : 0;
+  const count = countFrames(painting)[won === 2 ? 'gold' : 'silver'];
+  const layer = useRef(null);
+  const moulding = useRef(null);
+  const prize = useRef(null);
+  useEffect(() => {
+    sfx.playHonour(ready === ROOM ? 2 : 1);
+    haptics.vibrateHonour(1);
+    if (!won) return undefined;
+    const still = lessMotion();
+    const land = () => {
+      sfx.playFrame(won === 2);
+      haptics.vibrateHonour(won);
+      if (still) return;
+      sparks(layer.current, won === 2);
+      work.current.animate([{ transform: 'none' }, { transform: 'scale(0.94)' }, { transform: 'scale(1.03)' }, { transform: 'none' }], { duration: 320, easing: 'ease-out' });
+    };
+    if (still) {
+      const timer = setTimeout(land, 300);
+      return () => clearTimeout(timer);
+    }
+    prize.current.animate([{ transform: 'scale(0)' }, { transform: 'scale(1.25)' }, { transform: 'none' }], { duration: 420, delay: WIN_MS + LAND_MS + 120, easing: 'ease-out', fill: 'backwards' });
+    // The sound and the sparks follow the frame itself, so they never come before it.
+    const flight = moulding.current.animate([{ transform: 'scale(2.1) rotate(-9deg)', opacity: 0 }, { opacity: 1, offset: 0.35 }, { transform: 'none', opacity: 1 }], { duration: LAND_MS, delay: WIN_MS, easing: 'ease-in', fill: 'backwards' });
+    flight.onfinish = land;
+    return () => { flight.onfinish = null; };
+  }, []);
   const rain = useMemo(() => (
     <Painting
       width={W} height={H}
@@ -151,10 +202,21 @@ function Finished({ painting, onNext, onHang }) {
     <View style={StyleSheet.absoluteFill}>
       <View style={StyleSheet.absoluteFill} pointerEvents="none">{rain}</View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.finished, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
-        <View ref={work} style={[styles.work, { width: Math.max(160, size), boxShadow: `0 0 0 6px ${FRAMES[frame]}, 0 0 0 8px ${INK}` }]}><Picture picture={picture} /></View>
+        <View ref={work} style={{ width: size, zIndex: 2 }}>
+          <Framed frame={frame} thick={Math.round(size * 0.055)} glint={won ? WIN_MS + LAND_MS + 250 : null} moulding={moulding}><Picture picture={picture} /></Framed>
+          <View ref={layer} style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden />
+        </View>
         <Text style={[words.big, { textAlign: 'center', marginTop: 20 }]} accessibilityRole="header">{name}</Text>
         <Text style={[words.body, { marginTop: 4 }]}>{ready === ROOM ? `Room ${number(room)} is finished!` : `Number ${number(n)}. ${ready} of ${ROOM} in Room ${number(room)}`}</Text>
-        {picture.goal && frame > 0 && <Text style={[words.strong, { marginTop: 4 }]}>{frame === 2 ? 'Few moves: a gold frame!' : 'A silver frame!'}</Text>}
+        {won > 0 && (
+          <View ref={prize} style={styles.prize}>
+            <FrameSign frame={won} />
+            <View>
+              <Text style={styles.prizeName}>{won === 2 ? 'Gold frame!' : 'Silver frame!'}</Text>
+              <Text style={words.note}>{count === 1 ? 'Your first one' : `You have ${number(count)} now`}</Text>
+            </View>
+          </View>
+        )}
         <View style={{ gap: 12, marginTop: 28 }}>
           <Button label={`${partOf(painting, next) ? 'Go on with' : 'Start'} number ${number(next)}`} wide onPress={() => onNext(next)} />
           <Button label="Hang it up" wide outline style={{ backgroundColor: PAPER }} onPress={onHang} />
@@ -302,8 +364,9 @@ const styles = StyleSheet.create({
   turn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   wall: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
   frame: { width: '48.2%' },
-  canvas: { borderWidth: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 4 },
+  canvas: { marginBottom: 5 },
   frameName: { fontFamily: DISPLAY, fontSize: 14, lineHeight: 18, color: INK },
   finished: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
-  work: { borderRadius: 12, overflow: 'hidden' },
+  prize: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 14, paddingVertical: 8, paddingHorizontal: 18, borderRadius: 30, borderWidth: 2, borderColor: INK, backgroundColor: '#FFFCF7' },
+  prizeName: { fontFamily: DISPLAY, fontSize: 18, lineHeight: 23, color: INK },
 });

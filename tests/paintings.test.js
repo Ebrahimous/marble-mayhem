@@ -6,7 +6,7 @@ const { current, seeded, withSeed } = require('./load');
 
 const game = current();
 const {
-  JAR, filledOf, inRoom, isFinished, isLessPainted, isPainted, leftOf, newPaintings, nextOf, paintedOf, paintingsSave, percentOf, pictureOf, openOf, frameOf, frameFor, themeAt, pour, readPaintings, totalPainted,
+  JAR, filledOf, inRoom, isFinished, isLessPainted, isPainted, leftOf, newPaintings, nextOf, paintedOf, paintingsSave, percentOf, pictureOf, openOf, frameOf, frameFor, countFrames, themeAt, pour, readPaintings, totalPainted,
 } = require(path.join(__dirname, '../src/paintings.js'));
 const { GOLD, pictureAt } = require(path.join(__dirname, '../src/pictures.js'));
 const { colourOf } = require(path.join(__dirname, '../src/look.js'));
@@ -199,4 +199,14 @@ test('a player from before the themes keeps the old rooms, and the next one has 
   assert.deepEqual([fresh.from, fresh.themes], [2, ['sea']], 'a room without any paint gets its theme at once');
   const odd = readPaintings(JSON.stringify({ ...next, themes: ['nonsense'], moves: { 13: -4, x: 1 }, frames: { 13: 9 } }));
   assert.deepEqual([odd.themes, odd.moves, odd.frames], [['sea'], {}, {}]);
+});
+
+test('the counted frames are the ones on the walls', () => {
+  const count = (painting, frame) => paintedOf(painting).filter(n => frameOf(painting, n) === frame).length;
+  const themed = { ...newPaintings(), room: 3, n: 13, themes: ['sea', 'space', 'market'], frames: { 1: 2, 2: 1, 5: 2, 9: 1, 12: 1 } };
+  const mixed = { ...themed, from: 2, frames: { 7: 2, 9: 1 } };
+  for (const painting of [newPaintings(), themed, mixed]) {
+    assert.deepEqual(countFrames(painting), { gold: count(painting, 2), silver: count(painting, 1) });
+  }
+  assert.deepEqual(countFrames(mixed), { gold: 7, silver: 1 });
 });
