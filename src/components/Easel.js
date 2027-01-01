@@ -1,6 +1,7 @@
 /**
  * Easel.js: what Paintings shows above the marbles: the picture as a strip that follows
- * the paint, and a thin row with what it still needs and the paint jar. The strip opens
+ * the paint, and a thin row with what its open areas need, the moves left for a gold or silver
+ * frame, and the paint jar. The strip opens
  * to the whole picture when it is tapped or an area is finished; the next swipe closes it.
  * The rules are final before anything here moves: this only shows each step as it pops.
  */
@@ -9,13 +10,13 @@ import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 import { REST } from '../board/roll';
 import { BODY, FLAT, INK, PAPER } from '../look';
-import { JAR, leftOf } from '../paintings';
-import { GOLD, TONES, pictureAt } from '../pictures';
+import { JAR, frameFor, leftOf, nextArea, openOf, pictureOf } from '../paintings';
+import { GOLD, TONES } from '../pictures';
 import * as sfx from '../sounds';
 import * as haptics from '../haptics';
 import Icon from './Icon';
 import Picture, { boxesOf } from './Picture';
-import { Painting, click, lessMotion } from './ui';
+import { FRAMES, Painting, click, lessMotion } from './ui';
 import Jar from './Jar';
 
 const FLY_MS = 520;     // a drop of paint, from its marble to the picture
@@ -51,26 +52,39 @@ const Need = ({ c, left, wide }) => {
   );
 };
 
+/** The moves left for a gold frame, and after that for a silver one. Then it is gone: nothing is lost. */
+const Goal = ({ frame, left }) => (
+  <View style={[styles.need, styles.goal]} accessibilityLabel={`${left} moves left for a ${frame === 2 ? 'gold' : 'silver'} frame`}>
+    <View style={[styles.frame, { borderColor: FRAMES[frame] }]} />
+    <Text style={[styles.count, { fontSize: 19 }]}>{left}</Text>
+  </View>
+);
+const GOAL_WIDE = 70;
+
 /**
  * painting: as it is after the move. step: the last step of the move to have popped.
  * closer: a ref that gets the function that closes the strip. onDone: the picture is finished.
  */
 export default function Easel({ L, painting, filled, step, playing, closer, onSay, onDone }) {
   const { n } = painting;
-  const { areas } = pictureAt(n);
+  const picture = pictureOf(painting, n);
+  const { areas, tones = TONES } = picture;
   const still = lessMotion();
-  const colours = [0, 1, 2, 3, 4, ...(areas.some(a => a.c === GOLD) ? [GOLD] : [])];
   const jarWide = 34;
   const gap = L.wide < 350 ? 4 : 6;
-  const pill = Math.min(66, Math.floor((L.wide - jarWide) / colours.length - gap)); // one for each colour, then the jar
   const k = L.wide / 340;
   const tall = L.wide / 1.7;
 
   const [seen, setSeen] = useState({ filled, mix: painting.mix }); // the paint that has landed
+  // A pill for each colour: in layers only those of the open areas; then the moves for the frame, and the jar.
+  const wanted = openOf(picture, seen.filled).map(i => areas[i].c);
+  const colours = [0, 1, 2, 3, 4, GOLD].filter(c => (picture.layers ? wanted.includes(c) : areas.some(a => a.c === c)));
+  const goal = frameFor(painting, n);
+  const pill = Math.min(66, Math.floor((L.wide - jarWide - (goal.frame ? GOAL_WIDE + gap : 0)) / Math.max(1, colours.length) - gap));
   /** Paint only rises, also when quick moves land out of order. */
   const land = (paint, mix) => setSeen(old => ({ filled: old.filled.map((v, i) => Math.max(v, paint[i])), mix }));
   const [open, setOpen] = useState(false);
-  const [target, setTarget] = useState(() => Math.max(0, areas.findLastIndex((a, i) => filled[i] < a.need))); // the area in the strip
+  const [target, setTarget] = useState(() => nextArea(picture, filled)); // the area in the strip
   const timers = useRef(new Set());
   const layer = useRef(null);
   const jar = useRef(null);
@@ -79,7 +93,7 @@ export default function Easel({ L, painting, filled, step, playing, closer, onSa
   closer.current = () => setOpen(false);
 
   // A tall area shows the top of its paint, a small one its middle.
-  const box = boxesOf(n)[target];
+  const box = boxesOf(picture)[target];
   const part = seen.filled[target] / areas[target].need;
   const middle = (part > 0 && box.height * k > L.strip ? box.y + box.height * (1 - part) : box.y + box.height / 2) * k;
   const pan = open ? 0 : Math.max(0, Math.min(tall - L.strip, middle - L.strip / 2));
@@ -88,7 +102,7 @@ export default function Easel({ L, painting, filled, step, playing, closer, onSa
   /** Where the paint of an area lands on the screen; -1 is the jar. */
   const placeOf = (area) => {
     if (area < 0) return { x: L.left + (jar.current?.offsetLeft ?? 0) + jarWide / 2, y: L.y - 22 };
-    const b = boxesOf(n)[area];
+    const b = boxesOf(picture)[area];
     return {
       x: L.left + Math.min(320, Math.max(20, b.x + b.width / 2)) * k,
       y: L.easel + Math.max(8, Math.min(shown - 8, Math.min(186, b.y + b.height * 0.7) * k - pan)),
@@ -143,16 +157,16 @@ export default function Easel({ L, painting, filled, step, playing, closer, onSa
       if (still) return;
       const q = placeOf(i);
       const ring = document.createElement('i');
-      ring.style.cssText = `position:absolute;left:${q.x - 15}px;top:${q.y - 15}px;width:20px;height:20px;border-radius:50%;border:5px solid ${TONES[areas[i].c][1]}`;
+      ring.style.cssText = `position:absolute;left:${q.x - 15}px;top:${q.y - 15}px;width:20px;height:20px;border-radius:50%;border:5px solid ${tones[areas[i].c][1]}`;
       layer.current.appendChild(ring);
       ring.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(8)', opacity: 0 }], { duration: 650, easing: 'ease-out' }).onfinish = () => ring.remove();
     });
-    setTarget(old => (seen.filled[old] < areas[old].need ? old : Math.max(0, areas.findLastIndex((a, i) => seen.filled[i] < a.need)))); // what is left to paint
+    setTarget(old => (seen.filled[old] < areas[old].need ? old : nextArea(picture, seen.filled))); // what is left to paint
     setOpen(true);
     clearTimeout(shut.current);
     if (areas.every((a, i) => seen.filled[i] >= a.need)) { later(onDone, DONE_MS); return; }
     const c = areas[ready.at(-1)].c;
-    onSay(leftOf(painting, c, seen.filled) ? 'Area finished!' : `${NAMES[c]} is done!`);
+    onSay(areas.some((a, i) => a.c === c && seen.filled[i] < a.need) ? 'Area finished!' : `${NAMES[c]} is done!`);
     shut.current = later(() => setOpen(false), OPEN_MS);
   }, [seen]);
 
@@ -164,10 +178,11 @@ export default function Easel({ L, painting, filled, step, playing, closer, onSa
         onPress={click(() => { clearTimeout(shut.current); setOpen(!open); })}
         style={[styles.strip, { left: L.left, top: L.easel, width: L.wide, height: shown, transitionProperty: 'height', transitionDuration: slow }]}
       >
-        <Picture n={n} filled={seen.filled} style={{ transform: `translateY(${-pan}px)`, transition: `transform ${slow} ease-out` }} />
+        <Picture picture={picture} filled={seen.filled} style={{ transform: `translateY(${-pan}px)`, transition: `transform ${slow} ease-out` }} />
       </TouchableOpacity>
       <View style={[styles.row, { left: L.left, top: L.easel + L.strip + 4, width: L.wide, gap }]} pointerEvents="none">
         {colours.map(c => <Need key={c} c={c} left={leftOf(painting, c, seen.filled)} wide={pill} />)}
+        {goal.frame > 0 && <Goal {...goal} />}
         <View ref={jar} style={{ width: jarWide, alignItems: 'center' }} accessibilityLabel={`Paint jar: ${Math.min(seen.mix.length, JAR)} of ${JAR}`}>
           <Jar mix={seen.mix} height={38} />
         </View>
@@ -181,6 +196,8 @@ const styles = StyleSheet.create({
   strip: { position: 'absolute', zIndex: 2, overflow: 'hidden', borderRadius: 12, boxShadow: `0 0 0 3px ${INK}` },
   row: { position: 'absolute', height: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   need: { flexDirection: 'row', alignItems: 'center', paddingLeft: 2, paddingRight: 3, borderWidth: 2, borderColor: INK, borderRadius: 20, backgroundColor: '#FFFCF7' },
+  goal: { width: GOAL_WIDE, height: 32, justifyContent: 'center', gap: 6 },
+  frame: { width: 20, height: 16, borderWidth: 4, borderRadius: 2, boxShadow: `0 0 0 1px ${INK}, inset 0 0 0 1px ${INK}` },
   count: { fontFamily: BODY, fontWeight: '700', lineHeight: 24, color: INK },
   leaf: { borderRadius: 3, backgroundColor: TONES[GOLD][2], transform: [{ rotate: '45deg' }] },
 });

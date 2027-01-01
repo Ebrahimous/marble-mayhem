@@ -32,8 +32,9 @@ node tools/perf.js                   # measure frame times on that copy, at a 4x
 - `src/engine.js`: board rules (slides, matches, refills, AI). No React. `resolveMatchesRelax` plays the full-board modes round by round, with the power-ups inside it: each goes off with its own match.
 - `src/game.js`: game state (`gameReducer`, `applySlide`). No React. Every game has five colours; RELAX adds a sixth from `SIXTH_COLOUR_LEVEL`. The `_5` and `-5` in saved keys and the leaderboard name are left from the old Easy and Hard.
 - `src/daily.js`, `src/random.js`: the Daily Challenge: its seeded marbles, saving and the text to share. Its moves are in `game.js`; everything random in the rules must use `rand()`, or players get different boards.
-- `src/paintings.js`: the rules of Paintings (cleared marbles become paint), its saving, and the rooms of six pictures. Its moves are in `game.js`.
-- `src/pictures.js`: composes every picture from its number, without end. Painted pictures must never change: `tests/pictures.test.js` guards them, and a new family of pictures may begin only in a room nobody has reached.
+- `src/paintings.js`: the rules of Paintings (cleared marbles become paint, three colours at a time; few moves earn a silver or gold frame), its saving, and the rooms of six pictures. Its moves are in `game.js`. `pictureOf(painting, n)` gives a picture: it differs per player.
+- `src/themes.js`: the themed rooms: their pictures, colours, length and goals. A new theme goes before `mixed` in `THEMES` with its own `seed`, and never changes once it is live (`tests/themes.test.js`).
+- `src/pictures.js`: the pictures of the rooms from before the themes, and of the theme `mixed`, composed from their number. Painted pictures must never change: `tests/pictures.test.js` guards them.
 - `src/combo.js`: the timed combo: what it pays, when it bursts, how long it waits. Tune its numbers there.
 - `src/clock.js`: the seconds of the timed modes; a pause keeps the part of the second that was left.
 - `src/backButton.js`: the phone's Back button. Everything that Back should close uses `useBackButton`; nothing else may touch the browser history.

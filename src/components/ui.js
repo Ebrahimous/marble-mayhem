@@ -158,6 +158,11 @@ const styles = StyleSheet.create({
   title: { fontFamily: DISPLAY, fontSize: 26, lineHeight: 34, color: INK },
 });
 
+/** The frame of a painting, by what frameOf gives: none, silver, gold. */
+export const FRAMES = [INK, '#9AA5B5', '#C79A2B'];
+export const FRAME_NAMES = ['', ', silver frame', ', gold frame'];
+export const frameStyle = frame => ({ borderColor: FRAMES[frame], ...(frame > 0 && { borderWidth: 4, boxShadow: `0 0 0 1.5px ${INK}` }) });
+
 /** Texts that several screens use. */
 export const words = StyleSheet.create({
   big: { fontFamily: DISPLAY, fontSize: 35, lineHeight: 42, color: INK },

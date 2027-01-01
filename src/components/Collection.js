@@ -5,15 +5,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBackButton } from '../backButton';
 import { DISPLAY, INK, PAPER } from '../look';
-import { paintedOf, roomOf } from '../paintings';
-import { pictureAt } from '../pictures';
+import { frameOf, paintedOf, pictureOf, roomOf } from '../paintings';
 import Icon from './Icon';
 import Picture from './Picture';
-import { IconButton, click, useAlone, words } from './ui';
+import { FRAMES, FRAME_NAMES, frameStyle, IconButton, click, useAlone, words } from './ui';
 
 const number = n => n.toLocaleString('en-US');
-export const GOLD_FRAME = '#C79A2B';
-const frameOf = (painting, n) => (roomOf(n) < painting.room ? GOLD_FRAME : INK); // gold once its whole room is painted
 
 /** One picture as large as it fits, with the ones before and after it. */
 function Large({ painting, list, n, onShow, onClose }) {
@@ -44,12 +41,12 @@ function Large({ painting, list, n, onShow, onClose }) {
     <View ref={alone} style={[StyleSheet.absoluteFill, { backgroundColor: PAPER, paddingTop: insets.top + 4, paddingBottom: insets.bottom + 14 }]}>
       <View style={styles.head}><IconButton icon="back" label="Back to your paintings" onPress={onClose} /></View>
       <View style={styles.middle}>
-        <View style={[styles.large, { width: size, boxShadow: `0 0 0 5px ${frameOf(painting, n)}` }]}><Picture n={n} /></View>
+        <View style={[styles.large, { width: size, boxShadow: `0 0 0 6px ${FRAMES[frameOf(painting, n)]}, 0 0 0 7px ${INK}` }]}><Picture picture={pictureOf(painting, n)} /></View>
         <View style={styles.under}>
           <Turn to={list[at - 1]} label="The newer picture" />
           <View style={{ flex: 1, alignItems: 'center' }} aria-live="polite">
-            <Text style={styles.largeName} accessibilityRole="header">{pictureAt(n).name}</Text>
-            <Text style={words.body}>Number {number(n)}, Room {number(roomOf(n))}</Text>
+            <Text style={styles.largeName} accessibilityRole="header">{pictureOf(painting, n).name}</Text>
+            <Text style={words.body}>Number {number(n)}, Room {number(roomOf(n))}{FRAME_NAMES[frameOf(painting, n)]}</Text>
           </View>
           <Turn to={list[at + 1]} label="The older picture" flip />
         </View>
@@ -79,10 +76,10 @@ export default function Collection({ painting, onBack }) {
           renderItem={({ item: n }) => (
             <TouchableOpacity
               style={styles.frame} onPress={click(() => setShown(n))}
-              accessibilityRole="button" accessibilityLabel={`${pictureAt(n).name}. Number ${number(n)}`}
+              accessibilityRole="button" accessibilityLabel={`${pictureOf(painting, n).name}. Number ${number(n)}${FRAME_NAMES[frameOf(painting, n)]}`}
             >
-              <View style={[styles.canvas, { borderColor: frameOf(painting, n) }]}><Picture n={n} /></View>
-              <Text style={styles.name} numberOfLines={1}>{pictureAt(n).name}</Text>
+              <View style={[styles.canvas, frameStyle(frameOf(painting, n))]}><Picture picture={pictureOf(painting, n)} /></View>
+              <Text style={styles.name} numberOfLines={1}>{pictureOf(painting, n).name}</Text>
               <Text style={words.note}>Number {number(n)}</Text>
             </TouchableOpacity>
           )}

@@ -1,7 +1,7 @@
 /**
  * PaintingsScreen.js: the mode Paintings: the gallery, the picture on the easel, and the
  * moment it is finished. The rules are in paintings.js and game.js, the pictures in
- * pictures.js. It is saved after every move; there is no clock and nothing to lose.
+ * themes.js and pictures.js. It is saved after every move; there is no clock and nothing to lose.
  */
 import React, { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
@@ -15,23 +15,24 @@ import { createInitialState, gameReducer } from '../game';
 import * as haptics from '../haptics';
 import { DISPLAY, FLAT, INK, PAPER, easelGrid } from '../look';
 import {
-  PAINTINGS_KEY, filledOf, inRoom, isFinished, isLessPainted, isPainted, nextOf, paintingsSave, partOf, percentOf, readPaintings, roomOf, totalPainted,
+  PAINTINGS_KEY, filledOf, frameOf, inRoom, isFinished, isLessPainted, isPainted, nextOf, paintingsSave, partOf, percentOf, pictureOf, readPaintings, roomOf,
+  themeAt, totalPainted,
 } from '../paintings';
-import { ROOM, pictureAt } from '../pictures';
+import { ROOM } from '../pictures';
 import { useChoices } from '../settings';
 import * as sfx from '../sounds';
 import { useChainPlayback } from '../useChainPlayback';
 import { useComboTimer } from '../useComboTimer';
 import { useStepSounds } from '../useStepSounds';
 
-import Collection, { GOLD_FRAME } from '../components/Collection';
+import Collection from '../components/Collection';
 import Easel from '../components/Easel';
 import { PauseScreen } from '../components/GameScreens';
 import Icon from '../components/Icon';
 import Picture from '../components/Picture';
 import PlayBoard from '../components/PlayBoard';
 import Practice from '../components/Practice';
-import { Button, IconButton, Painting, click, lessMotion, words } from '../components/ui';
+import { Button, FRAMES, FRAME_NAMES, IconButton, Painting, click, frameStyle, lessMotion, words } from '../components/ui';
 
 const number = n => n.toLocaleString('en-US');
 const SAY_MS = 1700;
@@ -45,9 +46,10 @@ function useHang(yes) {
   return ref;
 }
 
-function Frame({ painting, n, gold, hung, onOpen }) {
+function Frame({ painting, n, hung, onOpen }) {
   const ref = useHang(hung);
-  const { name, grand } = pictureAt(n);
+  const picture = pictureOf(painting, n);
+  const { name, grand } = picture;
   const ready = isPainted(painting, n);
   const started = partOf(painting, n) > 0;
   const title = ready || started ? name : grand ? 'Masterpiece' : `Number ${number(n)}`;
@@ -55,10 +57,10 @@ function Frame({ painting, n, gold, hung, onOpen }) {
   return (
     <TouchableOpacity
       ref={ref} style={[styles.frame, hung && { zIndex: 2 }]} disabled={ready} onPress={click(() => onOpen(n))}
-      accessibilityRole={ready ? 'image' : 'button'} accessibilityLabel={`${title}. ${note}`}
+      accessibilityRole={ready ? 'image' : 'button'} accessibilityLabel={`${title}. ${note}${ready ? FRAME_NAMES[frameOf(painting, n)] : ''}`}
     >
-      <View style={[styles.canvas, { borderColor: ready ? (gold ? GOLD_FRAME : INK) : 'rgba(30,26,28,0.35)' }]}>
-        <Picture n={n} filled={ready ? null : filledOf(painting, n)} />
+      <View style={[styles.canvas, ready ? frameStyle(frameOf(painting, n)) : { borderColor: 'rgba(30,26,28,0.35)' }]}>
+        <Picture picture={picture} filled={ready ? null : filledOf(painting, n)} />
       </View>
       <Text style={styles.frameName} numberOfLines={1}>{title}</Text>
       <Text style={words.note}>{note}</Text>
@@ -71,7 +73,7 @@ function Gallery({ painting, hung, onOpen, onAll, onBack }) {
   const [room, setRoom] = useState(hung ? roomOf(hung) : painting.room);
   const list = inRoom(room);
   const ready = list.filter(n => isPainted(painting, n)).length;
-  const gold = ready === ROOM;
+  const theme = themeAt(painting, room);
   const total = totalPainted(painting);
   const next = nextOf(painting);
   const Turn = ({ by, label, off }) => (
@@ -80,37 +82,39 @@ function Gallery({ painting, hung, onOpen, onAll, onBack }) {
     </TouchableOpacity>
   );
   return (
-    <View style={[styles.column, { paddingTop: insets.top + 4, paddingBottom: insets.bottom + 14 }]}>
-      <View style={styles.head}>
-        <IconButton icon="back" label="Back to menu" onPress={onBack} />
-        <Text style={styles.title} accessibilityRole="header">Paintings</Text>
-        {total > 0 && (
-          <Button
-            label={`${number(total)} painted`} outline tight style={{ marginLeft: 'auto' }} onPress={onAll}
-            accessibilityLabel={`${number(total)} painted. See all your paintings`}
-          />
-        )}
-      </View>
-      <View style={styles.rooms}>
-        <Turn by={-1} label="The room before" off={room === 1} />
-        <View style={{ alignItems: 'center' }} aria-live="polite">
-          <Text style={styles.room}>Room {number(room)}</Text>
-          <Text style={words.body}>{gold ? 'All painted' : `${ready} of ${ROOM} painted`}</Text>
+    <View style={{ flex: 1, backgroundColor: theme?.wall ?? PAPER }}>
+      <View style={[styles.column, { paddingTop: insets.top + 4, paddingBottom: insets.bottom + 14 }]}>
+        <View style={styles.head}>
+          <IconButton icon="back" label="Back to menu" onPress={onBack} />
+          <Text style={styles.title} accessibilityRole="header">Paintings</Text>
+          {total > 0 && (
+            <Button
+              label={`${number(total)} painted`} outline tight style={{ marginLeft: 'auto' }} onPress={onAll}
+              accessibilityLabel={`${number(total)} painted. See all your paintings`}
+            />
+          )}
         </View>
-        <Turn by={1} label="The next room" off={room >= painting.room} />
-      </View>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 6 }}>
-        <View key={room} style={styles.wall}>
-          {list.map(n => <Frame key={n} painting={painting} n={n} gold={gold} hung={n === hung} onOpen={onOpen} />)}
+        <View style={styles.rooms}>
+          <Turn by={-1} label="The room before" off={room === 1} />
+          <View style={{ alignItems: 'center' }} aria-live="polite">
+            <Text style={styles.room}>{theme?.name ?? `Room ${number(room)}`}</Text>
+            <Text style={words.body}>{theme && `Room ${number(room)}, `}{ready < ROOM ? `${ready} of ${ROOM} painted` : theme ? 'all painted' : 'All painted'}</Text>
+          </View>
+          <Turn by={1} label="The next room" off={room >= painting.room} />
         </View>
-        {total === 0 && (
-          <Text style={[words.body, { marginVertical: 14 }]}>Match marbles, and their paint fills the picture. Take all the time you want: everything is saved.</Text>
-        )}
-      </ScrollView>
-      <Button
-        label={`${partOf(painting, next) ? 'Go on with' : 'Start'} number ${number(next)}`} wide style={{ alignSelf: 'center', width: 280, marginTop: 8 }}
-        onPress={() => onOpen(next)}
-      />
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 6 }}>
+          <View key={room} style={styles.wall}>
+            {list.map(n => <Frame key={n} painting={painting} n={n} hung={n === hung} onOpen={onOpen} />)}
+          </View>
+          {room === painting.from && ready === 0 && ( // the first room with a theme, also for who knows the old ones
+            <Text style={[words.body, { marginVertical: 14 }]}>Match marbles, and their paint fills the picture, three colours at a time. Take all the time you want: everything is saved. Few moves earn a silver or gold frame.</Text>
+          )}
+        </ScrollView>
+        <Button
+          label={`${partOf(painting, next) ? 'Go on with' : 'Start'} number ${number(next)}`} wide style={{ alignSelf: 'center', width: 280, marginTop: 8 }}
+          onPress={() => onOpen(next)}
+        />
+      </View>
     </View>
   );
 }
@@ -119,7 +123,9 @@ function Finished({ painting, onNext, onHang }) {
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { n } = painting;
-  const { name, areas } = pictureAt(n);
+  const picture = pictureOf(painting, n);
+  const { name, areas } = picture;
+  const frame = frameOf(painting, n);
   const work = useHang(true);
   const room = roomOf(n);
   const ready = inRoom(room).filter(one => isPainted(painting, one)).length;
@@ -145,9 +151,10 @@ function Finished({ painting, onNext, onHang }) {
     <View style={StyleSheet.absoluteFill}>
       <View style={StyleSheet.absoluteFill} pointerEvents="none">{rain}</View>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={[styles.finished, { paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24 }]}>
-        <View ref={work} style={[styles.work, { width: Math.max(160, size) }]}><Picture n={n} /></View>
+        <View ref={work} style={[styles.work, { width: Math.max(160, size), boxShadow: `0 0 0 6px ${FRAMES[frame]}, 0 0 0 8px ${INK}` }]}><Picture picture={picture} /></View>
         <Text style={[words.big, { textAlign: 'center', marginTop: 20 }]} accessibilityRole="header">{name}</Text>
         <Text style={[words.body, { marginTop: 4 }]}>{ready === ROOM ? `Room ${number(room)} is finished!` : `Number ${number(n)}. ${ready} of ${ROOM} in Room ${number(room)}`}</Text>
+        {picture.goal && frame > 0 && <Text style={[words.strong, { marginTop: 4 }]}>{frame === 2 ? 'Few moves: a gold frame!' : 'A silver frame!'}</Text>}
         <View style={{ gap: 12, marginTop: 28 }}>
           <Button label={`${partOf(painting, next) ? 'Go on with' : 'Start'} number ${number(next)}`} wide onPress={() => onNext(next)} />
           <Button label="Hang it up" wide outline style={{ backgroundColor: PAPER }} onPress={onHang} />
@@ -243,7 +250,7 @@ function Studio({ state, dispatch, onBack, onMenu, onDone }) {
         onColSlide={colSlide} onRowSlide={rowSlide} onDragStart={() => { closer.current(); chain.finish(); }}
         onBack={click(onBack)} onPause={click(() => dispatch({ type: 'TOGGLE_PAUSE' }))}
         studio={{
-          L, say, words: `${number(n)}. ${pictureAt(n).name}`,
+          L, say, words: `${number(n)}. ${pictureOf(painting, n).name}`,
           head: <Easel key={n} L={L} painting={painting} filled={filledOf(painting, n)} step={chain.step} playing={chain.playing} closer={closer} onSay={setSay} onDone={onDone} />,
         }}
       />
@@ -298,5 +305,5 @@ const styles = StyleSheet.create({
   canvas: { borderWidth: 3, borderRadius: 6, overflow: 'hidden', marginBottom: 4 },
   frameName: { fontFamily: DISPLAY, fontSize: 14, lineHeight: 18, color: INK },
   finished: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20 },
-  work: { borderRadius: 12, overflow: 'hidden', boxShadow: `0 0 0 5px ${INK}` },
+  work: { borderRadius: 12, overflow: 'hidden' },
 });

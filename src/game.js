@@ -32,7 +32,7 @@ import {
 
 import { BURST_EVERY, BURST_MARBLES, scoreCombo, BURST_SECONDS } from './combo';
 import { DAILY_MOVES, luckOf } from './daily';
-import { JAR, choose, isFinished, leftOf, newPaintings, pour } from './paintings';
+import { JAR, addMove, choose, isFinished, leftOf, newPaintings, pour } from './paintings';
 import { colourOf } from './look';
 import { rand, withRandom } from './random';
 
@@ -349,7 +349,7 @@ function applySlide(state, playerIdx, slidedBoard) {
   }
 
   // Paintings: what was cleared becomes paint.
-  let { painting } = state;
+  let painting = state.mode === 'paint' ? addMove(state.painting) : null;
   if (state.mode === 'paint' && steps.length) {
     ({ painting, steps } = pour(painting, steps));
     if (painting.jar >= JAR && !isFinished(painting)) ({ powerUps, painting } = addFromJar(boards[playerIdx], powerUps, painting));
