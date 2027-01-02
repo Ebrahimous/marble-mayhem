@@ -6,12 +6,12 @@ const { current, seeded, withSeed } = require('./load');
 
 const game = current();
 const {
-  JAR, easelOf, partAgain, withFramesOf, filledOf, inRoom, isFinished, isLessPainted, isPainted, leftOf, newPaintings, nextOf, paintedOf, paintingsSave, percentOf, pictureOf, openOf, frameOf, frameFor, countFrames, themeAt, pour, readPaintings, totalPainted,
+  JAR, ROUND, easelOf, partAgain, withFramesOf, filledOf, inRoom, isFinished, isLessPainted, isPainted, leftOf, newPaintings, nextOf, paintedOf, paintingsSave, percentOf, pictureOf, openOf, frameOf, frameFor, countFrames, themeAt, pour, readPaintings, totalPainted,
 } = require(path.join(__dirname, '../src/paintings.js'));
 const { GOLD, pictureAt } = require(path.join(__dirname, '../src/pictures.js'));
 const { colourOf } = require(path.join(__dirname, '../src/look.js'));
 
-const OLD = { from: 99, themes: [], moves: {}, frames: {} }; // a player from before the themes, in the old rooms
+const OLD = { round: ROUND, from: 99, themes: [], moves: {}, frames: {} }; // a player from before the themes, in the old rooms
 const sum = list => list.reduce((a, b) => a + b, 0);
 const start = save => game.createInitialState('paint', 5, save);
 const moveOf = r => (r() < 0.3 ? { type: 'ROW_SLIDE', player: 0, dir: r() < 0.5 ? 'left' : 'right' }
@@ -114,7 +114,7 @@ test('pictures can be started in any order, but only in the open room', () => {
 
 test('a damaged save keeps what it can, and another tab cannot undo progress', () => {
   [null, '', '{', '{}', '{"room":0}', '[]'].forEach(text => assert.equal(readPaintings(text), null));
-  const odd = readPaintings(JSON.stringify({ room: 4, n: 2, jar: -3, from: 5, areas: { 19: [1], 20: 'x', 21: pictureAt(21).areas.map(() => 999) }, board: [[]], powerUps: [] }));
+  const odd = readPaintings(JSON.stringify({ round: ROUND, room: 4, n: 2, jar: -3, from: 5, areas: { 19: [1], 20: 'x', 21: pictureAt(21).areas.map(() => 999) }, board: [[]], powerUps: [] }));
   assert.deepEqual([odd.room, odd.n, odd.jar, Object.keys(odd.areas), odd.board], [4, 19, 0, ['21'], undefined]);
   assert.equal(totalPainted(start(odd).painting), 19);
   assert.equal(leftOf(odd, 0), pictureAt(19).areas.filter(a => a.c === 0).reduce((t, a) => t + a.need, 0));
@@ -126,8 +126,16 @@ test('a damaged save keeps what it can, and another tab cannot undo progress', (
   assert.equal(isLessPainted(less, null), false);
 });
 
+test('a save from before everybody began again counts as none', () => {
+  const { round, ...first } = { ...newPaintings(), room: 4, n: 19 };
+  assert.equal(readPaintings(JSON.stringify(first)), null);
+  assert.equal(readPaintings(JSON.stringify({ ...first, round: ROUND - 1 })), null);
+  assert.equal(readPaintings(JSON.stringify({ ...first, round })).room, 4);
+  assert.equal(isLessPainted(newPaintings(), JSON.stringify(first)), false, 'and cannot stop a new one');
+});
+
 test('the jar keeps its colours, and a save from before it had colours still opens', () => {
-  const save = { room: 1, n: 1, areas: {}, jar: 3 };
+  const save = { round: ROUND, room: 1, n: 1, areas: {}, jar: 3 };
   const mixOf = more => readPaintings(JSON.stringify({ ...save, ...more })).mix;
   assert.deepEqual(mixOf({ mix: [4, 4, 2] }), [4, 4, 2]);
   assert.equal(mixOf({}).length, 3);
@@ -185,7 +193,7 @@ test('every move counts for the frame, also one without a match', () => {
 
 test('a player from before the themes keeps the old rooms, and the next one has a theme', () => {
   const full = n => pictureAt(n).areas.map(a => a.need);
-  const old = { room: 2, n: 8, jar: 1, mix: [3], areas: { 7: full(7), 8: full(8).map(() => 1) } };
+  const old = { round: ROUND, room: 2, n: 8, jar: 1, mix: [3], areas: { 7: full(7), 8: full(8).map(() => 1) } };
   const here = readPaintings(JSON.stringify(old));
   assert.deepEqual([here.from, here.themes, here.n], [3, [], 8]);
   for (let n = 1; n <= 12; n++) assert.equal(pictureOf(here, n), pictureAt(n), 'the same picture as it was');

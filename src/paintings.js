@@ -11,7 +11,7 @@
  * A finished picture can be painted again, for a better frame. It stays on the wall as it is
  * meanwhile, and keeps the best frame it ever had.
  *
- * painting: { room, n, areas, jar, mix, from, themes, moves, frames, again, repainted }
+ * painting: { round, room, n, areas, jar, mix, from, themes, moves, frames, again, repainted }
  *   room  : the room that is open. Everything in the rooms before it is painted
  *   n     : the picture on the easel; right after the last one of a room it is still that one.
  *           A finished one with an entry in `again` is being painted again
@@ -31,12 +31,18 @@ import { colourOf } from './look';
 import { GOLD, ROOM, pictureAt } from './pictures';
 import { nextTheme, themeOf, themedAt } from './themes';
 
-export const PAINTINGS_KEY = 'paintings'; // where it is saved
+/**
+ * Everybody began again on 2027-01-02, when the frames became harder. A save of another round
+ * counts as none, on a device and in an account. To start everybody again: raise ROUND and
+ * SAVE_VERSION in firebase.js, so that a game that is still open in an old tab cannot bring it back.
+ */
+export const ROUND = 2;
+export const PAINTINGS_KEY = `paintings_${ROUND}`; // where it is saved. Round 1 is still in `paintings`
 export const JAR = 12;
 const LAYERS = 3;
 const BURST_SHARE = 3; // a burst clears the whole board: one in three of its marbles counts
 
-export const newPaintings = () => ({ room: 1, n: 1, areas: {}, jar: 0, mix: [], from: 1, themes: [nextTheme([])], moves: {}, frames: {}, again: {}, repainted: 0 });
+export const newPaintings = () => ({ round: ROUND, room: 1, n: 1, areas: {}, jar: 0, mix: [], from: 1, themes: [nextTheme([])], moves: {}, frames: {}, again: {}, repainted: 0 });
 
 export const roomOf = n => Math.ceil(n / ROOM);
 export const inRoom = room => Array.from({ length: ROOM }, (_, i) => (room - 1) * ROOM + i + 1);
@@ -200,7 +206,7 @@ const count = v => Number.isInteger(v) && v >= 0;
 export function readPaintings(text) {
   let save;
   try { save = JSON.parse(text); } catch { return null; }
-  if (!count(save?.room) || save.room < 1) return null;
+  if (save?.round !== ROUND || !count(save.room) || save.room < 1) return null;
   // A save from before the themes: they begin with the next room, or with this one if it has no paint yet.
   const isNew = count(save.from) && save.from >= 1 && save.from <= save.room + 1;
   const from = isNew ? save.from : save.room + (Object.values(save.areas ?? {}).flat().some(v => v > 0) ? 1 : 0);
@@ -219,7 +225,7 @@ export function readPaintings(text) {
   const known = Array.isArray(save.mix) && save.mix.length === jar && save.mix.every(c => count(c) && c < GOLD);
   const mix = known ? save.mix : Array.from({ length: jar }, (_, i) => i % GOLD); // older saves have no colours
   const repainted = count(save.repainted) ? save.repainted : 0;
-  let painting = { room: save.room, n: save.n, areas, jar, mix, from, themes, moves, frames, again: {}, repainted };
+  let painting = { round: ROUND, room: save.room, n: save.n, areas, jar, mix, from, themes, moves, frames, again: {}, repainted };
   if (inRoom(save.room).every(n => isPainted(painting, n))) painting = openRoom(painting);
   Object.entries(save.again ?? {}).forEach(([key, one]) => {
     const n = +key;

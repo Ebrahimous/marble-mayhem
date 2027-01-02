@@ -170,7 +170,7 @@ export const sendReset = email => sendPasswordResetEmail(auth, email.trim())
   .catch((e) => { if (e.code !== 'auth/user-not-found') throw e; });
 
 const saveOf = uid => doc(db, 'saves', uid);
-const SAVE_VERSION = 1;
+const SAVE_VERSION = 2;
 
 /** The library can wait without end for a connection. */
 function inTime(promise) {
