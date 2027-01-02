@@ -11,7 +11,7 @@
  * firestore.rules knows these names and sizes too: change them together.
  */
 import { isBoard } from './daily';
-import { PAINTINGS_KEY, isLessPainted, readPaintings } from './paintings';
+import { PAINTINGS_KEY, isLessPainted, readPaintings, withFramesOf } from './paintings';
 
 export const BEST_COMBO = 'bestCombo_relax';
 export const RELAX_RESET = 'relaxReset';
@@ -59,15 +59,16 @@ export const isSame = (a, b) => Object.keys(KEYS).every(part => a[part] === b[pa
 export const hasProgress = p => !isSame({ ...p, relaxReset: 0, nameAt: 0 }, NONE);
 
 /**
- * The best of both: the paintings that are further along, the higher scores, and of Relax
+ * The best of both: the paintings that are further along with the best frames of both, the higher scores, and of Relax
  * the game with more points. Of equal ones `mine` stays. Nobody loses by it, and
  * doing it twice changes nothing more.
  * The name is the newest one. Of names from before the accounts nobody knows the age: then the
  * alphabet decides, so that all devices end up with the same one.
  */
 export function merge(mine, theirs) {
-  const paintings = theirs.paintings && (!mine.paintings || isLessPainted(readPaintings(mine.paintings), theirs.paintings))
-    ? theirs.paintings : mine.paintings;
+  const [most, least] = theirs.paintings && (!mine.paintings || isLessPainted(readPaintings(mine.paintings), theirs.paintings))
+    ? [theirs.paintings, mine.paintings] : [mine.paintings, theirs.paintings];
+  const paintings = least ? withFramesOf(most, least) : most;
   const relaxReset = Math.max(mine.relaxReset, theirs.relaxReset);
   const newer = theirs.nameAt - mine.nameAt || (theirs.name > mine.name ? 1 : -1);
   const named = theirs.name && (!mine.name || newer > 0) ? theirs : mine;

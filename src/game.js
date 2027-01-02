@@ -586,9 +586,9 @@ function reduce(state, action) {
       };
     }
 
-    // Paintings: go on with picture n. The marbles stay as they are.
+    // Paintings: go on with picture n, or paint it again. The marbles stay as they are.
     case 'PAINT': {
-      const painting = choose(state.painting, action.n);
+      const painting = choose(state.painting, action.n, action.fresh);
       return { ...endCombo(state), painting, paused: false, playback: null, lastMatch: null, comboOver: null };
     }
 

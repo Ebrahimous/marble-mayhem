@@ -6,7 +6,7 @@ const { current, seeded, withSeed } = require('./load');
 
 const game = current();
 const {
-  JAR, filledOf, inRoom, isFinished, isLessPainted, isPainted, leftOf, newPaintings, nextOf, paintedOf, paintingsSave, percentOf, pictureOf, openOf, frameOf, frameFor, countFrames, themeAt, pour, readPaintings, totalPainted,
+  JAR, easelOf, partAgain, withFramesOf, filledOf, inRoom, isFinished, isLessPainted, isPainted, leftOf, newPaintings, nextOf, paintedOf, paintingsSave, percentOf, pictureOf, openOf, frameOf, frameFor, countFrames, themeAt, pour, readPaintings, totalPainted,
 } = require(path.join(__dirname, '../src/paintings.js'));
 const { GOLD, pictureAt } = require(path.join(__dirname, '../src/pictures.js'));
 const { colourOf } = require(path.join(__dirname, '../src/look.js'));
@@ -199,6 +199,80 @@ test('a player from before the themes keeps the old rooms, and the next one has 
   assert.deepEqual([fresh.from, fresh.themes], [2, ['sea']], 'a room without any paint gets its theme at once');
   const odd = readPaintings(JSON.stringify({ ...next, themes: ['nonsense'], moves: { 13: -4, x: 1 }, frames: { 13: 9 } }));
   assert.deepEqual([odd.themes, odd.moves, odd.frames], [['sea'], {}, {}]);
+});
+
+/** One room painted, its pictures with these frames. */
+const roomDone = frames => ({ ...newPaintings(), room: 2, n: 7, themes: ['sea', 'space'], frames });
+/** Play until the picture on the easel is ready. */
+const finish = (s, r) => { for (let i = 0; i < 9000 && !isFinished(s.painting); i++) s = game.gameReducer(s, moveOf(r)); return s; };
+
+test('a finished picture can be painted again, and hangs on the wall meanwhile', () => {
+  const r = seeded(5);
+  withSeed(6, () => {
+    let s = start({ ...roomDone({ 3: 1 }), areas: { 8: pictureOf(roomDone({}), 8).areas.map(() => 1) } });
+    s = game.gameReducer(s, { type: 'PAINT', n: 3 });
+    assert.equal(s.painting.n, 3);
+    assert.equal(sum(easelOf(s.painting)), 0);
+    assert.equal(isPainted(s.painting, 3), true);
+    assert.equal(nextOf(s.painting), 8, 'the new picture that was started');
+    let moves = 0;
+    for (; moves < 2000 && !partAgain(s.painting, 3); moves++) s = game.gameReducer(s, moveOf(r));
+    assert.equal(s.painting.again[3].moves, moves);
+    assert.equal(frameFor(game.gameReducer(game.gameReducer(s, { type: 'PAINT', n: 3, fresh: true }), moveOf(r)).painting, 3).left, pictureOf(s.painting, 3).goal[0] - 1);
+    const part = partAgain(s.painting, 3);
+    assert.ok(part > 0 && part < 1);
+    assert.equal(s.painting.repainted, sum(easelOf(s.painting)));
+    assert.deepEqual(again(s).painting, s.painting, 'a break loses nothing');
+    const other = game.gameReducer(s, { type: 'PAINT', n: 8 });
+    assert.equal(game.gameReducer(other, { type: 'PAINT', n: 3 }).painting.again[3].moves, moves, 'and neither does another picture');
+    assert.deepEqual(game.gameReducer(s, { type: 'PAINT', n: 3, fresh: true }).painting.again[3], { filled: easelOf(s.painting).map(() => 0), moves: 0 });
+    s = finish(s, r);
+    assert.equal(isFinished(s.painting), true);
+    assert.deepEqual([s.painting.room, totalPainted(s.painting), partAgain(s.painting, 3)], [2, 6, 0]);
+    assert.equal(again(s).painting.n, 8);
+    s = game.gameReducer(s, { type: 'PAINT', n: 3 });
+    assert.deepEqual([sum(easelOf(s.painting)), s.painting.again[3].moves], [0, 0], 'and once more from the beginning');
+  });
+});
+
+test('painted again, a picture gets a better frame but never a worse one', () => {
+  const play = (had, moves) => {
+    const base = roomDone(had ? { 1: had } : {});
+    const { areas, goal } = pictureOf(base, 1);
+    const filled = areas.map((a, i) => a.need - (i === 0 ? 1 : 0));
+    const type = ['red', 'blue', 'green', 'amber', 'purple'].find(one => colourOf(one) === areas[0].c);
+    const { painting } = pour({ ...base, n: 1, again: { 1: { filled, moves: moves(goal) } } }, [{ burst: 0, combo: 1, match: { size: 3, type }, cleared: [{ id: 1, type, row: 0, col: 0, by: -1 }] }]);
+    return [frameOf(painting, 1), painting.again[1].won];
+  };
+  const [gold, silver, none] = [goal => goal[0], goal => goal[1], goal => goal[1] + 1];
+  assert.deepEqual([play(0, gold), play(1, gold), play(2, gold)], [[2, 2], [2, 2], [2, 0]]);
+  assert.deepEqual([play(0, silver), play(1, silver), play(2, silver)], [[1, 1], [1, 0], [2, 0]]);
+  assert.deepEqual([play(0, none), play(1, none), play(2, none)], [[0, 0], [1, 0], [2, 0]]);
+});
+
+test('pictures of the old rooms can be painted again too, and keep their gold', () => {
+  const r = seeded(9);
+  withSeed(2, () => {
+    let s = start({ ...newPaintings(), room: 2, n: 7, from: 2, themes: ['sea'] });
+    s = finish(game.gameReducer(s, { type: 'PAINT', n: 4 }), r);
+    assert.deepEqual([isFinished(s.painting), frameOf(s.painting, 4), s.painting.again[4].won], [true, 2, 0]);
+  });
+});
+
+test('a damaged picture that is painted again is left out, and what is painted again counts as progress', () => {
+  const save = { ...roomDone({}), again: { 1: { filled: [1], moves: 3 }, 2: 'x', 8: { filled: [], moves: 0 }, 99: null } };
+  assert.deepEqual(readPaintings(JSON.stringify(save)).again, {});
+  const [less, more] = [roomDone({}), { ...roomDone({}), repainted: 4 }];
+  assert.equal(isLessPainted(less, JSON.stringify(more)), true);
+  assert.equal(isLessPainted(more, JSON.stringify(less)), false);
+});
+
+test('the better frames of another save are kept, if they are for the same pictures', () => {
+  const text = painting => JSON.stringify(painting);
+  const framesOf = (a, b) => readPaintings(withFramesOf(text(a), text(b))).frames;
+  assert.deepEqual(framesOf(roomDone({ 1: 1, 2: 2 }), roomDone({ 1: 2, 2: 1, 3: 1, 8: 2 })), { 1: 2, 2: 2, 3: 1 });
+  assert.deepEqual(framesOf(roomDone({}), { ...roomDone({ 1: 2 }), themes: ['space', 'sea'] }), {});
+  assert.equal(withFramesOf(text(roomDone({ 1: 2 })), text(roomDone({ 1: 1 }))), text(roomDone({ 1: 2 })));
 });
 
 test('the counted frames are the ones on the walls', () => {

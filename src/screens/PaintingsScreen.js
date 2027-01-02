@@ -16,7 +16,7 @@ import { createInitialState, gameReducer } from '../game';
 import * as haptics from '../haptics';
 import { DISPLAY, FLAT, INK, PAPER, easelGrid } from '../look';
 import {
-  PAINTINGS_KEY, countFrames, filledOf, frameOf, inRoom, isFinished, isLessPainted, isPainted, nextOf, paintingsSave, partOf, percentOf, pictureOf, readPaintings, roomOf,
+  PAINTINGS_KEY, countFrames, easelOf, filledOf, frameOf, inRoom, isFinished, isLessPainted, isPainted, nextOf, paintedOf, paintingsSave, partAgain, partOf, percentOf, pictureOf, readPaintings, roomOf,
   themeAt, totalPainted,
 } from '../paintings';
 import { ROOM } from '../pictures';
@@ -26,7 +26,7 @@ import { useLeaderboard } from '../useLeaderboard';
 import { useComboTimer } from '../useComboTimer';
 import { useStepSounds } from '../useStepSounds';
 
-import Collection from '../components/Collection';
+import Collection, { Large } from '../components/Collection';
 import Easel from '../components/Easel';
 import Framed, { FrameSign } from '../components/Framed';
 import { KeepScreen, NameScreen, PauseScreen } from '../components/GameScreens';
@@ -55,11 +55,12 @@ function Frame({ painting, n, hung, onOpen }) {
   const ready = isPainted(painting, n);
   const started = partOf(painting, n) > 0;
   const title = ready || started ? name : grand ? 'Masterpiece' : `Number ${number(n)}`;
-  const note = ready ? `Number ${number(n)}` : started ? `${percentOf(painting, n)} painted` : 'Not started';
+  const more = partAgain(painting, n);
+  const note = ready && more > 0 ? `Repainting, ${Math.max(1, Math.floor(more * 100))}%` : ready ? `Number ${number(n)}` : started ? `${percentOf(painting, n)} painted` : 'Not started';
   return (
     <TouchableOpacity
-      ref={ref} style={[styles.frame, hung && { zIndex: 2 }]} disabled={ready} onPress={click(() => onOpen(n))}
-      accessibilityRole={ready ? 'image' : 'button'} accessibilityLabel={`${title}. ${note}${ready ? FRAME_NAMES[frameOf(painting, n)] : ''}`}
+      ref={ref} style={[styles.frame, hung && { zIndex: 2 }]} onPress={click(() => onOpen(n))}
+      accessibilityRole="button" accessibilityLabel={`${title}. ${note}${ready ? FRAME_NAMES[frameOf(painting, n)] : ''}`}
     >
       <View style={styles.canvas}>
         <Framed frame={ready ? frameOf(painting, n) : 0} faint={!ready} glint={ready ? 250 + ((n - 1) % ROOM) * 130 : null}>
@@ -74,7 +75,8 @@ function Frame({ painting, n, hung, onOpen }) {
 
 function Gallery({ painting, hung, onOpen, onAll, onBack }) {
   const insets = useSafeAreaInsets();
-  const [room, setRoom] = useState(hung ? roomOf(hung) : painting.room);
+  const [room, setRoom] = useState(hung ? roomOf(hung) : painting.again?.[painting.n] ? roomOf(painting.n) : painting.room);
+  const [shown, setShown] = useState(null); // a finished picture, large
   const list = inRoom(room);
   const ready = list.filter(n => isPainted(painting, n)).length;
   const theme = themeAt(painting, room);
@@ -108,7 +110,7 @@ function Gallery({ painting, hung, onOpen, onAll, onBack }) {
         </View>
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, paddingVertical: 6 }}>
           <View key={room} style={styles.wall}>
-            {list.map(n => <Frame key={n} painting={painting} n={n} hung={n === hung} onOpen={onOpen} />)}
+            {list.map(n => <Frame key={n} painting={painting} n={n} hung={n === hung} onOpen={isPainted(painting, n) ? setShown : onOpen} />)}
           </View>
           {room === painting.from && ready === 0 && ( // the first room with a theme, also for who knows the old ones
             <Text style={[words.body, { marginVertical: 14 }]}>Match marbles, and their paint fills the picture, three colours at a time: match the colours of the striped areas. Take all the time you want: everything is saved. Few moves earn a silver or gold frame.</Text>
@@ -119,6 +121,7 @@ function Gallery({ painting, hung, onOpen, onAll, onBack }) {
           onPress={() => onOpen(next)}
         />
       </View>
+      {shown && <Large painting={painting} list={paintedOf(painting)} n={shown} onShow={setShown} onClose={() => { setRoom(roomOf(shown)); setShown(null); }} onAgain={onOpen} />}
     </View>
   );
 }
@@ -144,7 +147,7 @@ function sparks(layer, gold) {
   }
 }
 
-function Finished({ painting, onNext, onHang }) {
+function Finished({ painting, onNext, onAgain, onHang }) {
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { n } = painting;
@@ -155,15 +158,16 @@ function Finished({ painting, onNext, onHang }) {
   const room = roomOf(n);
   const ready = inRoom(room).filter(one => isPainted(painting, one)).length;
   const next = nextOf(painting);
-  const size = Math.max(160, Math.min(W - 32, 500, (H - insets.top - insets.bottom - (frame ? 330 : 270)) * 1.7));
+  const size = Math.max(160, Math.min(W - 32, 500, (H - insets.top - insets.bottom - (frame ? 390 : 330)) * 1.7));
+  const again = painting.again?.[n]; // it was painted before
   // A frame that was won arrives by itself, after the picture.
-  const won = picture.goal ? frame : 0;
+  const won = again ? again.won : picture.goal ? frame : 0;
   const count = countFrames(painting)[won === 2 ? 'gold' : 'silver'];
   const layer = useRef(null);
   const moulding = useRef(null);
   const prize = useRef(null);
   useEffect(() => {
-    sfx.playHonour(ready === ROOM ? 2 : 1);
+    sfx.playHonour(ready === ROOM && !again ? 2 : 1);
     haptics.vibrateHonour(1);
     if (!won) return undefined;
     const still = lessMotion();
@@ -208,7 +212,8 @@ function Finished({ painting, onNext, onHang }) {
           <View ref={layer} style={StyleSheet.absoluteFill} pointerEvents="none" aria-hidden />
         </View>
         <Text style={[words.big, { textAlign: 'center', marginTop: 20 }]} accessibilityRole="header">{name}</Text>
-        <Text style={[words.body, { marginTop: 4 }]}>{ready === ROOM ? `Room ${number(room)} is finished!` : `Number ${number(n)}. ${ready} of ${ROOM} in Room ${number(room)}`}</Text>
+        <Text style={[words.body, { marginTop: 4 }]}>{again ? `Painted again in ${number(again.moves)} moves` : ready === ROOM ? `Room ${number(room)} is finished!` : `Number ${number(n)}. ${ready} of ${ROOM} in Room ${number(room)}`}</Text>
+        {picture.goal && frame < 2 && <Text style={words.note}>Gold takes {picture.goal[0]} moves or fewer</Text>}
         {won > 0 && (
           <View ref={prize} style={styles.prize}>
             <FrameSign frame={won} />
@@ -220,6 +225,7 @@ function Finished({ painting, onNext, onHang }) {
         )}
         <View style={{ gap: 12, marginTop: 28 }}>
           <Button label={`${partOf(painting, next) ? 'Go on with' : 'Start'} number ${number(next)}`} wide onPress={() => onNext(next)} />
+          {picture.goal && frame < 2 && <Button label="Paint it again" wide outline style={{ backgroundColor: PAPER }} onPress={onAgain} />}
           <Button label="Hang it up" wide outline style={{ backgroundColor: PAPER }} onPress={onHang} />
         </View>
       </ScrollView>
@@ -313,7 +319,7 @@ function Studio({ state, dispatch, onBack, onMenu, onDone }) {
         onBack={click(onBack)} onPause={click(() => dispatch({ type: 'TOGGLE_PAUSE' }))}
         studio={{
           L, say, words: `${number(n)}. ${pictureOf(painting, n).name}`,
-          head: <Easel key={n} L={L} painting={painting} filled={filledOf(painting, n)} step={chain.step} playing={chain.playing} started={practice === false} closer={closer} onSay={setSay} onDone={onDone} />,
+          head: <Easel key={n} L={L} painting={painting} filled={easelOf(painting)} step={chain.step} playing={chain.playing} started={practice === false} closer={closer} onSay={setSay} onDone={onDone} />,
         }}
       />
       {paused && <PauseScreen onResume={() => dispatch({ type: 'TOGGLE_PAUSE' })} onMenu={onMenu} />}
@@ -360,7 +366,7 @@ export default function PaintingsScreen({ navigation, route }) {
   const leave = go => (leaderboard.asking ? setThen({ go }) : offer(go));
 
   const menu = () => navigation.navigate('Menu');
-  const open = (n) => { dispatch({ type: 'PAINT', n }); setHung(null); setView('easel'); };
+  const open = (n, fresh) => { dispatch({ type: 'PAINT', n, fresh }); setHung(null); setView('easel'); };
   const back = () => { if (view === 'gallery') menu(); else { setHung(view === 'finished' ? painting.n : null); setView('gallery'); } };
   const done = useCallback(() => setView('finished'), []);
   useBackButton(() => (keeping ? notNow() : then ? skip() : view === 'finished' ? leave(back) : back()));
@@ -368,9 +374,9 @@ export default function PaintingsScreen({ navigation, route }) {
   return (
     <View style={{ flex: 1, backgroundColor: PAPER }}>
       {view === 'gallery' && <Gallery painting={painting} hung={hung} onOpen={open} onAll={() => { setHung(null); setView('all'); }} onBack={menu} />}
-      {view === 'all' && <Collection painting={painting} onBack={back} />}
+      {view === 'all' && <Collection painting={painting} onBack={back} onAgain={open} />}
       {view === 'easel' && <Studio state={state} dispatch={dispatch} onBack={back} onMenu={menu} onDone={done} />}
-      {view === 'finished' && <Finished painting={painting} onNext={n => leave(() => open(n))} onHang={() => leave(back)} />}
+      {view === 'finished' && <Finished painting={painting} onNext={n => leave(() => open(n))} onAgain={() => leave(() => open(painting.n))} onHang={() => leave(back)} />}
       {then && leaderboard.asking && (
         <NameScreen
           rooms={leaderboard.asking.value}

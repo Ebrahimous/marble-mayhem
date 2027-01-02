@@ -8,9 +8,13 @@
  * few moves gets a silver or a gold frame. Players from before the themes keep their old rooms,
  * where everything is open at once (pictures.js).
  *
- * painting: { room, n, areas, jar, mix, from, themes, moves, frames }
+ * A finished picture can be painted again, for a better frame. It stays on the wall as it is
+ * meanwhile, and keeps the best frame it ever had.
+ *
+ * painting: { room, n, areas, jar, mix, from, themes, moves, frames, again, repainted }
  *   room  : the room that is open. Everything in the rooms before it is painted
- *   n     : the picture on the easel; right after the last one of a room it is still that one
+ *   n     : the picture on the easel; right after the last one of a room it is still that one.
+ *           A finished one with an entry in `again` is being painted again
  *   areas : for the pictures of this room that have paint, the marbles in each area
  *   jar   : marbles in the paint jar; JAR of them make a colour bomb (see addFromJar in game.js)
  *   mix   : the colour of each of them, the oldest first
@@ -18,6 +22,9 @@
  *   themes: the theme of each room from there to the open one
  *   moves : for the pictures of this room, the moves made on them
  *   frames: the pictures with a silver (1) or a gold (2) frame
+ *   again : for the pictures that are painted again: { filled, moves }, and once it is finished
+ *           `won`, the frame if it is better than the one before, otherwise 0
+ *   repainted: all marbles that ever went into pictures painted again. It only grows
  */
 import { isBoard, keepBoard } from './daily';
 import { colourOf } from './look';
@@ -29,7 +36,7 @@ export const JAR = 12;
 const LAYERS = 3;
 const BURST_SHARE = 3; // a burst clears the whole board: one in three of its marbles counts
 
-export const newPaintings = () => ({ room: 1, n: 1, areas: {}, jar: 0, mix: [], from: 1, themes: [nextTheme([])], moves: {}, frames: {} });
+export const newPaintings = () => ({ room: 1, n: 1, areas: {}, jar: 0, mix: [], from: 1, themes: [nextTheme([])], moves: {}, frames: {}, again: {}, repainted: 0 });
 
 export const roomOf = n => Math.ceil(n / ROOM);
 export const inRoom = room => Array.from({ length: ROOM }, (_, i) => (room - 1) * ROOM + i + 1);
@@ -60,7 +67,7 @@ export function openOf({ areas, layers }, filled) {
   });
 }
 
-/** The marbles in each area of picture n. */
+/** The marbles in each area of picture n, as it hangs on the wall. */
 export function filledOf(painting, n) {
   const { areas } = pictureOf(painting, n);
   if (roomOf(n) < painting.room) return areas.map(a => a.need);
@@ -69,28 +76,45 @@ export function filledOf(painting, n) {
 /** How much of picture n is painted, 0 to 1. */
 export const partOf = (painting, n) => sum(filledOf(painting, n)) / sum(pictureOf(painting, n).areas.map(a => a.need));
 export const isPainted = (painting, n) => roomOf(n) < painting.room || partOf(painting, n) >= 1;
-export const isFinished = painting => isPainted(painting, painting.n);
+
+const isFull = (painting, n, filled) => pictureOf(painting, n).areas.every((a, i) => filled[i] >= a.need);
+/** The marbles in each area of the picture on the easel, which may be painted again. */
+export const easelOf = painting => painting.again?.[painting.n]?.filled ?? filledOf(painting, painting.n);
+export const isFinished = painting => isFull(painting, painting.n, easelOf(painting));
+/** How much of picture n is painted again: 0 if it is not being painted again, or ready. */
+export function partAgain(painting, n) {
+  const filled = painting.again?.[n]?.filled;
+  return filled && !isFull(painting, n, filled) ? sum(filled) / sum(pictureOf(painting, n).areas.map(a => a.need)) : 0;
+}
 /** As words: never 0% once it is started, never 100% before it is done. */
 export const percentOf = (painting, n) => `${Math.max(1, Math.floor(partOf(painting, n) * 100))}%`;
 export const totalPainted = painting => (painting.room - 1) * ROOM + inRoom(painting.room).filter(n => isPainted(painting, n)).length;
 /** Every finished picture, the newest number first. */
 export const paintedOf = painting => Array.from({ length: painting.room * ROOM }, (_, i) => painting.room * ROOM - i).filter(n => isPainted(painting, n));
-/** The picture to go on with: the one on the easel, or else the first that is not painted. */
-export const nextOf = painting => (isFinished(painting) ? inRoom(painting.room).find(n => !isPainted(painting, n)) : painting.n);
+/** The new picture to go on with: the one on the easel, or else one that is started, or the first that is not. */
+export const nextOf = painting => (isPainted(painting, painting.n) ? leftToPaint(painting) : painting.n);
+function leftToPaint(painting) {
+  const left = inRoom(painting.room).filter(n => !isPainted(painting, n));
+  return left.find(n => partOf(painting, n) > 0) ?? left[0];
+}
 
 /** Marbles of a colour (or GOLD) that the open areas of the picture on the easel still need. */
-export function leftOf(painting, colour, filled = filledOf(painting, painting.n)) {
+export function leftOf(painting, colour, filled = easelOf(painting)) {
   const picture = pictureOf(painting, painting.n);
   return openOf(picture, filled).reduce((left, i) => left + (picture.areas[i].c === colour ? picture.areas[i].need - filled[i] : 0), 0);
 }
 
 /** One more move on the picture on the easel. */
-export const addMove = painting => ({ ...painting, moves: { ...painting.moves, [painting.n]: (painting.moves[painting.n] ?? 0) + 1 } });
+export function addMove(painting) {
+  const { n, again, moves } = painting;
+  if (again?.[n]) return { ...painting, again: { ...again, [n]: { ...again[n], moves: again[n].moves + 1 } } };
+  return { ...painting, moves: { ...moves, [n]: (moves[n] ?? 0) + 1 } };
+}
 /** The frame that picture n has, or can still get: { frame: 2 gold, 1 silver or 0, left: the moves left for it }. */
 export function frameFor(painting, n) {
   const { goal } = pictureOf(painting, n);
   if (!goal) return { frame: 0, left: 0 };
-  const made = painting.moves[n] ?? 0;
+  const made = (painting.again?.[n] ?? { moves: painting.moves[n] ?? 0 }).moves;
   const at = goal.findIndex(most => made <= most);
   return at < 0 ? { frame: 0, left: 0 } : { frame: 2 - at, left: goal[at] - made };
 }
@@ -110,8 +134,18 @@ const openRoom = painting => ({
   themes: painting.room + 1 < painting.from ? painting.themes : [...painting.themes, nextTheme(painting.themes)],
 });
 
-/** Put another picture of the open room on the easel. Anything else changes nothing. */
-export const choose = (painting, n) => (roomOf(n) === painting.room && !isPainted(painting, n) ? { ...painting, n } : painting);
+/**
+ * Put another picture of the open room on the easel, or a finished one of any room, to paint it
+ * again; `fresh` begins that from the start. Anything else changes nothing.
+ */
+export function choose(painting, n, fresh) {
+  if (!(n >= 1) || roomOf(n) > painting.room) return painting;
+  const again = unfinished(painting);
+  if (isPainted(painting, n) && (fresh || !again[n])) again[n] = { filled: pictureOf(painting, n).areas.map(() => 0), moves: 0 };
+  return { ...painting, n, again };
+}
+/** What is painted again and not finished yet. */
+const unfinished = painting => Object.fromEntries(Object.entries(painting.again ?? {}).filter(([n, { filled }]) => !isFull(painting, +n, filled)));
 
 /**
  * Pours what the steps of a move cleared. Each step gets `paint`, for the screen:
@@ -121,7 +155,8 @@ export function pour(painting, steps) {
   const { n } = painting;
   const picture = pictureOf(painting, n);
   const { areas, layers } = picture;
-  const filled = [...filledOf(painting, n)];
+  const old = easelOf(painting);
+  const filled = [...old];
   let { jar, mix } = painting;
   const poured = steps.map((step) => {
     const drops = [];
@@ -138,8 +173,17 @@ export function pour(painting, steps) {
     step.cleared.slice(0, well).forEach(ball => drop(ball, GOLD));
     return { ...step, paint: { n, filled: [...filled], jar, mix, drops } };
   });
-  const next = { ...painting, jar, mix, areas: { ...painting.areas, [n]: filled } };
   const { frame } = frameFor(painting, n);
+  const more = painting.again?.[n];
+  if (more) {
+    const next = { ...painting, jar, mix, repainted: (painting.repainted ?? 0) + sum(filled) - sum(old), again: { ...painting.again, [n]: { ...more, filled } } };
+    if (!isFull(painting, n, filled)) return { steps: poured, painting: next };
+    const won = frame > frameOf(painting, n) ? frame : 0;
+    next.again[n].won = won;
+    if (won) next.frames = { ...painting.frames, [n]: won };
+    return { steps: poured, painting: next };
+  }
+  const next = { ...painting, jar, mix, areas: { ...painting.areas, [n]: filled } };
   if (frame && isPainted(next, n)) next.frames = { ...next.frames, [n]: frame };
   const all = inRoom(painting.room).every(one => isPainted(next, one));
   return { steps: poured, painting: all ? openRoom(next) : next };
@@ -174,10 +218,19 @@ export function readPaintings(text) {
   const jar = count(save.jar) ? Math.min(save.jar, JAR) : 0;
   const known = Array.isArray(save.mix) && save.mix.length === jar && save.mix.every(c => count(c) && c < GOLD);
   const mix = known ? save.mix : Array.from({ length: jar }, (_, i) => i % GOLD); // older saves have no colours
-  let painting = { room: save.room, n: save.n, areas, jar, mix, from, themes, moves, frames };
+  const repainted = count(save.repainted) ? save.repainted : 0;
+  let painting = { room: save.room, n: save.n, areas, jar, mix, from, themes, moves, frames, again: {}, repainted };
   if (inRoom(save.room).every(n => isPainted(painting, n))) painting = openRoom(painting);
-  const here = count(save.n) && roomOf(save.n) === painting.room && !isPainted(painting, save.n);
-  painting.n = here ? save.n : inRoom(painting.room).find(n => !isPainted(painting, n));
+  Object.entries(save.again ?? {}).forEach(([key, one]) => {
+    const n = +key;
+    if (!count(n) || n < 1 || roomOf(n) > painting.room || !isPainted(painting, n)) return;
+    const { areas: own } = pictureOf(painting, n);
+    if (!Array.isArray(one?.filled) || one.filled.length !== own.length || !one.filled.every(count) || !count(one.moves)) return;
+    painting.again[n] = { filled: one.filled.map((v, i) => Math.min(v, own[i].need)), moves: one.moves };
+  });
+  painting.again = unfinished(painting);
+  const here = count(save.n) && (painting.again[save.n] || (roomOf(save.n) === painting.room && !isPainted(painting, save.n)));
+  painting.n = here ? save.n : leftToPaint(painting);
   const marbles = isBoard(save.board) && Array.isArray(save.powerUps)
     && save.powerUps.every(p => save.board[p?.row]?.[p?.col]) ? { board: save.board, powerUps: save.powerUps } : {};
   return { ...painting, ...marbles };
@@ -187,5 +240,14 @@ export function readPaintings(text) {
 export function isLessPainted(save, stored) {
   const other = readPaintings(stored);
   const paint = one => sum(Object.values(one.areas).flat());
-  return !!other && (other.room - save.room || paint(other) - paint(save)) > 0;
+  return !!other && (other.room - save.room || paint(other) - paint(save) || other.repainted - (save.repainted ?? 0)) > 0;
+}
+
+/** The save `text` with the better frames that the save `other` has for the same pictures. */
+export function withFramesOf(text, other) {
+  const [save, from] = [text, other].map(readPaintings);
+  if (!save || !from || save.from !== from.from) return text;
+  const better = Object.entries(from.frames).filter(([n, frame]) => isPainted(save, +n) && frame > frameOf(save, +n)
+    && save.themes[roomOf(+n) - save.from] === from.themes[roomOf(+n) - from.from]);
+  return better.length ? JSON.stringify({ ...JSON.parse(text), frames: { ...save.frames, ...Object.fromEntries(better) } }) : text;
 }

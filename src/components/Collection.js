@@ -1,20 +1,21 @@
-/** Collection.js: every picture the player has finished, the newest first, and one of them large. */
+/** Collection.js: every picture the player has finished, the newest first, and one of them large, to look at or to paint again. */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBackButton } from '../backButton';
 import { DISPLAY, INK, PAPER } from '../look';
-import { countFrames, frameOf, paintedOf, pictureOf, roomOf } from '../paintings';
+import { countFrames, frameOf, paintedOf, partAgain, pictureOf, roomOf } from '../paintings';
 import Framed, { FrameSign } from './Framed';
 import Icon from './Icon';
 import Picture from './Picture';
-import { FRAME_NAMES, IconButton, click, useAlone, words } from './ui';
+import { Button, FRAME_NAMES, IconButton, click, useAlone, words } from './ui';
 
 const number = n => n.toLocaleString('en-US');
 
-/** One picture as large as it fits, with the ones before and after it. */
-function Large({ painting, list, n, onShow, onClose }) {
+/** One picture as large as it fits, with the ones before and after it. onAgain(n, fresh): paint it again. */
+export function Large({ painting, list, n, onShow, onClose, onAgain }) {
+  useBackButton(onClose);
   const { width: W, height: H } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const alone = useAlone();
@@ -37,7 +38,9 @@ function Large({ painting, list, n, onShow, onClose }) {
       <View style={flip && { transform: [{ rotate: '180deg' }] }}><Icon name="back" /></View>
     </TouchableOpacity>
   );
-  const size = Math.max(160, Math.min(W - 32, 900, (H - insets.top - insets.bottom - 190) * 1.7));
+  const size = Math.max(160, Math.min(W - 32, 900, (H - insets.top - insets.bottom - (partAgain(painting, n) ? 350 : 290)) * 1.7));
+  const { goal } = pictureOf(painting, n);
+  const part = partAgain(painting, n); // it is being painted again already
   return (
     <View ref={alone} style={[StyleSheet.absoluteFill, { backgroundColor: PAPER, paddingTop: insets.top + 4, paddingBottom: insets.bottom + 14 }]}>
       <View style={styles.head}><IconButton icon="back" label="Back to your paintings" onPress={onClose} /></View>
@@ -53,17 +56,23 @@ function Large({ painting, list, n, onShow, onClose }) {
           </View>
           <Turn to={list[at + 1]} label="The older picture" flip />
         </View>
+        <Button
+          label={part ? `Go on, ${Math.max(1, Math.floor(part * 100))}% repainted` : 'Paint it again'} wide outline
+          style={{ width: 280, marginTop: 18 }} onPress={() => onAgain(n)}
+        />
+        {part > 0 && <Button label="Start over" wide outline style={{ width: 280, marginTop: 10 }} onPress={() => onAgain(n, true)} />}
+        {goal && <Text style={[words.note, styles.goal]}>Gold: up to {goal[0]} moves. Silver: up to {goal[1]}.{'\n'}It always keeps its best frame.</Text>}
       </View>
     </View>
   );
 }
 
-export default function Collection({ painting, onBack }) {
+export default function Collection({ painting, onBack, onAgain }) {
   const insets = useSafeAreaInsets();
   const list = useMemo(() => paintedOf(painting), [painting]);
   const { gold, silver } = countFrames(painting);
   const [shown, setShown] = useState(null);
-  useBackButton(() => (shown ? setShown(null) : onBack()));
+  useBackButton(onBack);
   return (
     <View style={StyleSheet.absoluteFill}>
       <View style={[styles.column, { paddingTop: insets.top + 4 }]}>
@@ -96,7 +105,7 @@ export default function Collection({ painting, onBack }) {
           )}
         />
       </View>
-      {shown && <Large painting={painting} list={list} n={shown} onShow={setShown} onClose={() => setShown(null)} />}
+      {shown && <Large painting={painting} list={list} n={shown} onShow={setShown} onClose={() => setShown(null)} onAgain={onAgain} />}
     </View>
   );
 }
@@ -113,5 +122,6 @@ const styles = StyleSheet.create({
   middle: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   under: { flexDirection: 'row', alignItems: 'center', width: '100%', maxWidth: 480, paddingHorizontal: 8, marginTop: 24 },
   largeName: { fontFamily: DISPLAY, fontSize: 24, lineHeight: 30, color: INK, textAlign: 'center' },
+  goal: { textAlign: 'center', marginTop: 10 },
   turn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });

@@ -35,6 +35,15 @@ test('the further paintings and the higher scores win, from either side', () => 
   assert.equal(merge(of({ paintings: painted(1, 1) }), of({ paintings: painted(1, 3) })).paintings, painted(1, 3));
 });
 
+test('a better frame from either device is kept', () => {
+  const withFrames = frames => JSON.stringify({ ...JSON.parse(painted(2)), frames });
+  const [a, b] = [of({ paintings: withFrames({ 1: 2, 2: 1 }) }), of({ paintings: withFrames({ 2: 2 }) })];
+  for (const both of [merge(a, b), merge(b, a)]) {
+    assert.deepEqual(JSON.parse(both.paintings).frames, { 1: 2, 2: 2 });
+    assert.ok(isSame(merge(both, a), both) && isSame(merge(both, b), both));
+  }
+});
+
 test('nothing is lost to an empty device, and merging again changes nothing', () => {
   const a = of({ paintings: painted(3), relaxGame: relax(5), relaxBest: 5, relaxCombo: 2, relaxReset: 7, timedBest: 3 });
   assert.deepEqual(merge(NONE, a), a);
