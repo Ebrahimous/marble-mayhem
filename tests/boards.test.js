@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 require('./load');
 
-const { MIN_LEVEL, boardOf, collectionOf, doneText, entryOf, fits, rank, readDone } = require('../src/boards.js');
+const { MIN_LEVEL, boardOf, collectionOf, doneKey, doneText, entryOf, fits, rank, readDone } = require('../src/boards.js');
 
 test('each mode has its own entry, at the right moment', () => {
   const day = '2027-01-31';
@@ -53,4 +53,9 @@ test('the database rules know every board and the lowest level', () => {
   ['mayhem', 'relax', 'daily', 'paint'].forEach(mode => assert.match(collectionOf(boardOf(mode, '2027-01-31')), known));
   assert.doesNotMatch('leaderboard_other_s2', known);
   assert.ok(rules.includes(`score >= ${MIN_LEVEL} &&`));
+});
+
+test('Paintings began again with an empty list, and the other lists stay', () => {
+  assert.deepEqual(['paint', 'mayhem', 'relax'].map(mode => collectionOf(boardOf(mode))), ['leaderboard_paint-rooms_s3', 'leaderboard_mayhem-5_s2', 'leaderboard_relax-level_s2']);
+  assert.deepEqual(['paint', 'mayhem', 'relax'].map(mode => doneKey(mode)), ['seasonBest_paint-rooms_s3', 'seasonBest_mayhem-5_s2', 'seasonBest_relax-level_s2']);
 });

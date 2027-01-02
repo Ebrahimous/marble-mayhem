@@ -14,11 +14,13 @@ import { isRude } from './names';
 
 // Scores made under other rules cannot be compared: a new season starts empty boards.
 const SEASON = 2;
+const PAINT_SEASON = 3; // Paintings has its own: everybody began again (ROUND in paintings.js)
+const seasonOf = board => (board === 'paint-rooms' ? PAINT_SEASON : SEASON);
 export const TOP_N = 10;
 export const MIN_LEVEL = 5; // of Relax; lower levels are reached in a few minutes
 
 export const boardOf = (mode, day) => ({ mayhem: 'mayhem-5', relax: 'relax-level', paint: 'paint-rooms', daily: `daily-${day}` })[mode] ?? null;
-export const collectionOf = board => `leaderboard_${board}_s${SEASON}`;
+export const collectionOf = board => `leaderboard_${board}_s${seasonOf(board)}`;
 
 /** What this game can put on a leaderboard now: { board, value }, or null. */
 export function entryOf({ mode, day, gameOver, scores, best, zenLevel, painting }) {
@@ -30,7 +32,7 @@ export function entryOf({ mode, day, gameOver, scores, best, zenLevel, painting 
 // On the device: the best entry that is dealt with (saved, skipped or not good
 // enough), and whether later ones are saved without asking. For Daily both are
 // for one day only.
-export const doneKey = mode => `seasonBest_${mode === 'daily' ? 'daily' : boardOf(mode)}_s${SEASON}`;
+export const doneKey = mode => `seasonBest_${mode === 'daily' ? 'daily' : boardOf(mode)}_s${seasonOf(boardOf(mode))}`;
 export const joinedKey = mode => (mode === 'mayhem' ? null : `lbJoined_${mode}`);
 export const doneText = (mode, day, value) => (mode === 'daily' ? `${day} ${value}` : String(value));
 export function readDone(text, mode, day) {
