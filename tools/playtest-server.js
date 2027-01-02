@@ -14,7 +14,8 @@ const port = Number(process.argv[3] || 8770);
 const address = process.argv[4] || '127.0.0.1';
 const types = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2' };
 const emulators = process.env.EMULATORS === 'true';
-const csp = "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'self'" + (emulators ? ' http://127.0.0.1:8080 http://127.0.0.1:9099' : '');
+const csp = "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'; connect-src 'self'" + (emulators
+  ? " http://127.0.0.1:8080 http://127.0.0.1:9099; frame-src 'self' http://127.0.0.1:9099; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://apis.google.com" : '');
 
 // Finds the running game's reducer inside React: { state, dispatch } or null.
 const helper = `<script>window.__game = function () {

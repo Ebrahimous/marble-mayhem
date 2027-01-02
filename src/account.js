@@ -147,7 +147,10 @@ export function onScreens(names) {
 
 // ── Signing in and out ───────────────────────────────────────────────────────
 
-const shown = user => user && { uid: user.uid, email: user.email, confirmed: user.emailVerified };
+const shown = user => user && {
+  uid: user.uid, email: user.email, confirmed: user.emailVerified,
+  hasPassword: user.providerData.some(way => way.providerId === 'password'), // or only Google
+};
 
 /** Something went on with the account, here or in another tab. */
 async function begin(user, isNew = false) {
@@ -162,6 +165,18 @@ async function begin(user, isNew = false) {
 
 export const signUp = (email, password) => inLine(async () => begin(await server.createAccount(email, password), true));
 export const signIn = (email, password) => inLine(async () => begin(await server.signIn(email, password)));
+
+let asking = 0; // Google's window is open
+/** Waits for the player outside the line, and only then takes its turn: nobody knows how long that is. */
+export async function signInWithGoogle() {
+  asking += 1;
+  try {
+    const { user, isNew } = await server.signInWithGoogle();
+    await inLine(() => begin(user, isNew));
+  } finally { asking -= 1; }
+}
+export const prepareGoogle = server.prepareGoogle;
+export const askGoogleAgain = server.askGoogleAgain;
 export const sendReset = server.sendReset;
 export const sendConfirmation = server.sendConfirmation;
 /** Is the email confirmed by now? */
@@ -178,7 +193,7 @@ export const signOut = () => inLine(async () => {
   return safe;
 });
 
-/** Deletes the account and all it kept. The progress on this device stays. */
+/** Deletes the account and all it kept. The progress on this device stays. Without a password: askGoogleAgain first. */
 export const deleteAccount = password => inLine(async () => {
   sent = null; // if it stops halfway, the progress is sent again
   await server.deleteAccount(password);
@@ -188,7 +203,8 @@ export const deleteAccount = password => inLine(async () => {
 
 /** Once, when the game starts. */
 export function startAccount() {
-  server.watchUser(user => inLine(() => begin(user)).catch(() => {}));
+  // While Google's window is open, signInWithGoogle begins: only it knows if the account is new.
+  server.watchUser(user => (user && asking ? null : inLine(() => begin(user)).catch(() => {})));
   setInterval(() => { if (!document.hidden) backUp(false); }, EVERY);
   window.addEventListener('online', () => backUp(false));
   document.addEventListener('visibilitychange', () => {
@@ -197,21 +213,29 @@ export function startAccount() {
   });
 }
 
-/** What to tell the player about an error. */
+const WRONG = 'The email or the password is not right. If you used Google before, use it again or choose a password.';
+/** What to tell the player about an error; nothing if they only closed Google's window. */
 export const errorWords = ({ code } = {}) => ({
-  'auth/email-already-in-use': 'There is already an account for this email. Sign in instead.',
+  'auth/email-already-in-use': 'There is already an account for this email. Sign in, with Google if you used it before.',
   'auth/invalid-email': 'This email address does not look right.',
   'auth/missing-email': 'Please type your email.',
   'auth/missing-password': 'Please type your password.',
   'auth/weak-password': 'Please choose a longer password.',
   'auth/password-does-not-meet-requirements': 'Please choose a longer password.',
-  'auth/invalid-credential': 'The email or the password is not right.',
-  'auth/wrong-password': 'The email or the password is not right.',
-  'auth/user-not-found': 'The email or the password is not right.',
+  'auth/invalid-credential': WRONG,
+  'auth/wrong-password': WRONG,
+  'auth/user-not-found': WRONG,
   'auth/user-disabled': 'This account has been closed.',
   'auth/too-many-requests': 'Too many tries. Please wait a few minutes.',
   'auth/network-request-failed': 'No connection. Please try again.',
   unavailable: 'No connection. Please try again.',
-  'auth/operation-not-allowed': 'Accounts are not open yet.',
+  'auth/popup-closed-by-user': '',
+  'auth/cancelled-popup-request': '',
+  'auth/user-cancelled': '',
+  'auth/popup-blocked': 'Your browser blocked the Google window. Allow it and try again, or use your email.',
+  'auth/web-storage-unsupported': 'Google does not work in this browser. Please use your email.',
+  'auth/user-mismatch': 'This is another Google account. Please choose the one you are signed in with.',
+  'auth/unauthorized-domain': 'Signing in with Google is not open yet.',
+  'auth/operation-not-allowed': 'This way to sign in is not open yet.',
   'auth/configuration-not-found': 'Accounts are not open yet.',
 }[code] ?? 'That did not work. Please try again.');

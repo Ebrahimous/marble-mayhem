@@ -22,18 +22,23 @@ import {
 } from 'firebase/firestore';
 import {
   EmailAuthProvider,
+  GoogleAuthProvider,
   browserLocalPersistence,
+  browserPopupRedirectResolver,
   connectAuthEmulator,
   createUserWithEmailAndPassword,
   deleteUser,
+  getAdditionalUserInfo,
   indexedDBLocalPersistence,
   initializeAuth,
   onAuthStateChanged,
   reauthenticateWithCredential,
+  reauthenticateWithPopup,
   reload,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
+  signInWithPopup,
   signOut as leave,
 } from 'firebase/auth';
 
@@ -131,6 +136,31 @@ export async function createAccount(email, password) {
 }
 export const signIn = async (email, password) => (await signInWithEmailAndPassword(auth, email.trim(), password)).user;
 export const signOut = () => leave(auth);
+
+let opener = null;
+/** What opens Google's window. The library makes its own one from this class: it gets ours, already prepared. */
+class GoogleWindow extends browserPopupRedirectResolver {
+  constructor() {
+    if (opener) return opener;
+    super();
+    opener = this;
+  }
+}
+/**
+ * Loads what Google's window needs, when the account screen opens. Safari only lets a window open
+ * right after a tap, and loading this first would take too long. If it fails, the tap tries again.
+ */
+export const prepareGoogle = () => new GoogleWindow()._initialize(auth).catch(() => {});
+
+const google = () => new GoogleAuthProvider().setCustomParameters({ prompt: 'select_account' });
+/** Not for the Home Screen app of an iPhone: the window cannot report back there, and this would never end. */
+export async function signInWithGoogle() {
+  const result = await signInWithPopup(auth, google(), GoogleWindow);
+  return { user: result.user, isNew: !!getAdditionalUserInfo(result)?.isNewUser };
+}
+/** Before the account is deleted: is it really this player? */
+export const askGoogleAgain = () => reauthenticateWithPopup(auth.currentUser, google(), GoogleWindow);
+
 export const sendConfirmation = () => sendEmailVerification(auth.currentUser);
 /** Does not say whether there is such an account: that is nobody's business. */
 export const sendReset = email => sendPasswordResetEmail(auth, email.trim())
@@ -169,10 +199,10 @@ export const watchProgress = (uid, fn) => onSnapshot(saveOf(uid), { includeMetad
   if (!found.metadata.fromCache && !found.metadata.hasPendingWrites) fn(found.exists() ? clean(found.data()) : null);
 }, () => {});
 
-/** Deletes the progress first: without the account nobody could reach it any more. */
+/** Deletes the progress first: without the account nobody could reach it any more. No password after askGoogleAgain. */
 export async function deleteAccount(password) {
   const user = auth.currentUser;
-  await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+  if (password !== undefined) await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
   await inTime(runTransaction(db, async (job) => { job.delete(saveOf(user.uid)); }));
   await deleteUser(user);
 }

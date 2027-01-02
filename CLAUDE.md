@@ -52,7 +52,7 @@ $env:EMULATORS='true'; node tools/playtest-server.js dist 8775     # PowerShell
 - `src/bestCombo.js`: the longest combo of RELAX, saved on the device.
 - `src/playback.js`: timing for playing a chain back step by step. The reducer's result is already final; this only affects drawing.
 - `src/look.js`: colours, fonts and the layout of the new design; `docs/art/style-guide.md` explains them.
-- `src/install.js`: who sees the steps for adding the game to the Home Screen (iPhone and iPad, where no website can install itself).
+- `src/install.js`: who sees the steps for adding the game to the Home Screen (iPhone and iPad, where no website can install itself). In that app Google's sign-in window cannot report back, so the account screen hides the button there.
 - `src/board/spill.js`: the paint puddles of the menu, and the flood when a mode opens (timed in `MenuScreen.js`).
 - `src/board/title.js`: the name of the game on the menu, drawn as paths with a real marble for the "o", and the timing of its opening (played by `playOpening` in `MenuScreen.js`).
 - `src/board/`: the marbles of RELAX, TIME BLAST, Daily, Paintings and TIME ATTACK, on one WebGL canvas. `scene.js` knows where every marble is, `looks.js` draws the board and the paint behind it (the look called Spill, the only one since 2027-01-02), `effects.js` draws what each power-up does, `painter.js` and `marbleShader.js` put them on the canvas.
@@ -67,7 +67,7 @@ $env:EMULATORS='true'; node tools/playtest-server.js dist 8775     # PowerShell
 - `tools/icon/make.js`: draws the app icons and the picture of a shared link (`public/share.png`).
 - `public/index.html`: the page itself, with the words and picture of a shared link; Expo fills in the title and the code.
 - `src/boards.js`: the leaderboards (finished rooms of Paintings, Timed scores, Relax levels, and today's Daily, which is not shown at the moment): names, ranking, what counts. Raise `SEASON` when the scoring changes: it starts empty boards. `src/useLeaderboard.js` decides when to ask for a name and when to save; `src/firebase.js` talks to Firestore.
-- `src/account.js`: the optional account (email and password) that copies a player's progress to the server and back; the game itself only ever uses the save on the device. `src/progress.js` has what is kept and which save wins; `src/screens/AccountScreen.js` is its screen, opened from Settings and offered once after the first finished room of Paintings. A new kind of save that an account should keep goes into `KEYS` there and into `firestore.rules`.
+- `src/account.js`: the optional account (email and password, or Google) that copies a player's progress to the server and back; the game itself only ever uses the save on the device. `src/progress.js` has what is kept and which save wins; `src/screens/AccountScreen.js` is its screen, opened from Settings and offered once after the first finished room of Paintings. A new kind of save that an account should keep goes into `KEYS` there and into `firestore.rules`.
 - `src/names.js`: the offensive names the leaderboard refuses and hides (English and Arabic). Add words there.
 - `firestore.rules`: a copy of the database rules. The real ones live in the Firebase console: the owner must paste changes there.
 - `public/sw.js`: service worker. It caches the manifest and game code but never the HTML page, so the game does not open offline yet.

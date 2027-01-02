@@ -49,12 +49,13 @@ export function Painting({ width, height, ground, paint, compose, canvasRef, sty
 }
 
 /** The one main button of a screen is ink; the others are an outline. */
-export function Button({ label, onPress, outline, wide, tight, style, accessibilityLabel }) {
+export function Button({ label, icon, onPress, outline, wide, tight, style, accessibilityLabel }) {
   return (
     <TouchableOpacity
-      style={[styles.button, outline ? styles.outline : styles.ink, wide && styles.wide, tight && { paddingHorizontal: 13 }, style]}
+      style={[styles.button, outline ? styles.outline : styles.ink, wide && styles.wide, tight && { paddingHorizontal: 13 }, icon && { flexDirection: 'row', gap: 10 }, style]}
       onPress={click(onPress)} accessibilityRole="button" accessibilityLabel={accessibilityLabel ?? label}
     >
+      {icon}
       <Text style={[styles.buttonWords, !outline && { color: '#FFFFFF' }]}>{label}</Text>
     </TouchableOpacity>
   );
