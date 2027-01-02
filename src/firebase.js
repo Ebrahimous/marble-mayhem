@@ -31,6 +31,7 @@ import {
   getAdditionalUserInfo,
   indexedDBLocalPersistence,
   initializeAuth,
+  linkWithPopup,
   onAuthStateChanged,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
@@ -158,6 +159,8 @@ export async function signInWithGoogle() {
   const result = await signInWithPopup(auth, google(), GoogleWindow);
   return { user: result.user, isNew: !!getAdditionalUserInfo(result)?.isNewUser };
 }
+/** From now on this Google account, which may have another email, opens the player's account too. */
+export const connectGoogle = async () => (await linkWithPopup(auth.currentUser, google(), GoogleWindow)).user;
 /** Before the account is deleted: is it really this player? */
 export const askGoogleAgain = () => reauthenticateWithPopup(auth.currentUser, google(), GoogleWindow);
 

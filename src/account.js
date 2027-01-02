@@ -150,6 +150,7 @@ export function onScreens(names) {
 const shown = user => user && {
   uid: user.uid, email: user.email, confirmed: user.emailVerified,
   hasPassword: user.providerData.some(way => way.providerId === 'password'), // or only Google
+  hasGoogle: user.providerData.some(way => way.providerId === 'google.com'),
 };
 
 /** Something went on with the account, here or in another tab. */
@@ -167,13 +168,22 @@ export const signUp = (email, password) => inLine(async () => begin(await server
 export const signIn = (email, password) => inLine(async () => begin(await server.signIn(email, password)));
 
 let asking = 0; // Google's window is open
-/** Waits for the player outside the line, and only then takes its turn: nobody knows how long that is. */
+/** Waits for the player outside the line, and only then takes its turn: nobody knows how long that is. Is it a new account? */
 export async function signInWithGoogle() {
   asking += 1;
   try {
     const { user, isNew } = await server.signInWithGoogle();
     await inLine(() => begin(user, isNew));
+    return isNew;
   } finally { asking -= 1; }
+}
+export async function connectGoogle() {
+  let user;
+  try { user = await server.connectGoogle(); } catch (e) {
+    const taken = e.code === 'auth/credential-already-in-use' || e.code === 'auth/email-already-in-use';
+    throw taken ? Object.assign(new Error('taken'), { code: 'google-taken' }) : e;
+  }
+  await inLine(() => (now.user?.uid === user.uid ? begin(user) : null));
 }
 export const prepareGoogle = server.prepareGoogle;
 export const askGoogleAgain = server.askGoogleAgain;
@@ -234,6 +244,7 @@ export const errorWords = ({ code } = {}) => ({
   'auth/user-cancelled': '',
   'auth/popup-blocked': 'Your browser blocked the Google window. Allow it and try again, or use your email.',
   'auth/web-storage-unsupported': 'Google does not work in this browser. Please use your email.',
+  'google-taken': 'This Google account already has an account of its own here. To connect it, first sign in with it and delete that account. Then come back to this one.',
   'auth/user-mismatch': 'This is another Google account. Please choose the one you are signed in with.',
   'auth/unauthorized-domain': 'Signing in with Google is not open yet.',
   'auth/operation-not-allowed': 'This way to sign in is not open yet.',

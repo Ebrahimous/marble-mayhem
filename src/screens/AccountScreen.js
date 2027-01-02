@@ -119,7 +119,8 @@ function Guest({ job, view, setView }) {
         <>
           <Button
             label={job.busy === 'google' ? 'Waiting for Google…' : 'Continue with Google'} icon={<GoogleSign />} wide outline style={styles.middle}
-            onPress={() => job.run(() => account.signInWithGoogle(), 'google')}
+            onPress={() => job.run(async () => (await account.signInWithGoogle()
+              ? 'Your new account is ready. Did you already have one with another email? Then sign out, and sign in with that one.' : ''), 'google')}
           />
           <Text style={[words.note, { textAlign: 'center', marginVertical: 12 }]}>or with your email</Text>
         </>
@@ -160,7 +161,7 @@ function Member({ user, backup, job, view, setView }) {
     return () => document.removeEventListener('visibilitychange', look);
   }, []);
 
-  useEffect(() => { if (!user.hasPassword) account.prepareGoogle(); }, [user.hasPassword]);
+  useEffect(() => { if (hasGoogle) account.prepareGoogle(); }, []);
 
   if (view === 'delete') {
     const send = () => {
@@ -194,6 +195,7 @@ function Member({ user, backup, job, view, setView }) {
       <View>
         <Text style={words.note}>Signed in as</Text>
         <Text style={[words.strong, { overflowWrap: 'anywhere' }]}>{user.email}</Text>
+        {user.hasGoogle && user.hasPassword && <Text style={words.note}>Google opens this account too.</Text>}
       </View>
       <Text style={words.body} aria-live="polite">{BACKUP[backup]}</Text>
       {backup === 'waiting' && <Link label="Try now" onPress={account.tryAgain} />}
@@ -205,8 +207,14 @@ function Member({ user, backup, job, view, setView }) {
         </View>
       )}
       <Note note={job.note} />
+      {hasGoogle && !user.hasGoogle && (
+        <Button
+          label={job.busy === 'google' ? 'Waiting for Google…' : 'Connect Google'} icon={<GoogleSign />} wide outline style={styles.middle}
+          onPress={() => job.run(async () => { await account.connectGoogle(); return 'Connected. From now on you can sign in with Google, also if it has another email.'; }, 'google')}
+        />
+      )}
       <Button
-        label={job.busy ? 'One moment…' : 'Sign out'} wide outline style={styles.middle}
+        label={job.busy === true ? 'One moment…' : 'Sign out'} wide outline style={styles.middle}
         onPress={() => job.run(async () => {
           const safe = await account.signOut();
           setView('in');
