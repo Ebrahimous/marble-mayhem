@@ -2,7 +2,7 @@
 
 A modern remake inspired by the Windows 98 game *Lose Your Marbles*, built with React Native and Expo. It runs in the browser on phones and computers.
 
-**Play it:** https://marble-mayhem.ebrhm.workers.dev
+**Play it:** https://marblot.pages.dev
 
 ## How to play
 

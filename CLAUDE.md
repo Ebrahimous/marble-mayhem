@@ -1,9 +1,9 @@
 # Marblot
 
 A marble-matching web game (React Native + Expo Web), inspired by *Lose Your Marbles*.
-Live at https://marble-mayhem.ebrhm.workers.dev
+Live at https://marblot.pages.dev (the old address https://marble-mayhem.ebrhm.workers.dev still shows the same game, and saves without an account stay with the address they were made on)
 
-It was called Marble Mayhem until 2026-12-29. The web address, the GitHub repository, `package.json` and the Firebase project (`marblesmayhem`) keep the old name, and so does the mode `mayhem`: saved scores and the online leaderboard depend on it.
+It was called Marble Mayhem until 2026-12-29. The old web address, the GitHub repository, `package.json` and the Firebase project (`marblesmayhem`) keep the old name, and so does the mode `mayhem`: saved scores and the online leaderboard depend on it.
 
 ## Rules
 
