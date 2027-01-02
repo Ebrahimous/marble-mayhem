@@ -16,6 +16,7 @@ import {
   limit,
   getDocsFromServer,
   connectFirestoreEmulator,
+  onSnapshot,
   runTransaction,
   serverTimestamp,
 } from 'firebase/firestore';
@@ -145,16 +146,28 @@ function inTime(promise) {
   return Promise.race([promise, late]).finally(() => clearTimeout(timer));
 }
 
-/** Adds this device's progress to the account's, and returns both together. */
-export const exchangeProgress = (uid, mine) => inTime(runTransaction(db, async (job) => {
+/**
+ * Adds this device's progress to the account's, and returns both together. Where they are equally
+ * far, the device only wins if it has something new (isNewer): two open devices that each kept
+ * their own would answer each other for ever.
+ */
+export const exchangeProgress = (uid, mine, isNewer) => inTime(runTransaction(db, async (job) => {
   const found = await job.get(saveOf(uid));
   // Made by a newer game than this one, in a tab that was open for long: hands off.
   if (found.exists() && found.data().version > SAVE_VERSION) throw new Error('newer save');
   const theirs = clean(found.data());
-  const both = merge(mine, theirs);
+  const both = isNewer ? merge(mine, theirs) : merge(theirs, mine);
   if (!found.exists() || !isSame(both, theirs)) job.set(saveOf(uid), { version: SAVE_VERSION, ...both, updatedAt: serverTimestamp() });
   return both;
 }));
+
+/**
+ * Calls fn with what the account has, now and whenever any device changes it; null when it has
+ * nothing. Returns how to stop. Says nothing without a connection.
+ */
+export const watchProgress = (uid, fn) => onSnapshot(saveOf(uid), { includeMetadataChanges: true }, (found) => {
+  if (!found.metadata.fromCache && !found.metadata.hasPendingWrites) fn(found.exists() ? clean(found.data()) : null);
+}, () => {});
 
 /** Deletes the progress first: without the account nobody could reach it any more. */
 export async function deleteAccount(password) {

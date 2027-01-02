@@ -20,8 +20,7 @@ import { KEYS, NONE, clean, hasProgress, isSame, merge } from './progress';
 const OWNER = 'accountOwner';
 const aside = id => `progressOf_${id}`;
 const GUEST = 'guest';
-const EVERY = 2 * 60 * 1000;      // while playing
-const LOOK_AGAIN = 5 * 60 * 1000; // for what another device has sent
+const EVERY = 2 * 60 * 1000; // while playing
 
 // ── What the screens see ─────────────────────────────────────────────────────
 
@@ -89,7 +88,6 @@ async function giveBack() {
 
 let atRest = true;  // no game is open
 let sent = null;    // what the account is known to have
-let lookedAt = 0;
 let line = Promise.resolve(); // one thing at a time
 
 const inLine = (job) => {
@@ -106,11 +104,10 @@ async function copy(look) {
   if (!look && sent && isSame(mine, sent)) return;
   tell({ backup: 'busy' });
   try {
-    sent = await server.exchangeProgress(user.uid, mine);
-    lookedAt = Date.now();
+    sent = await server.exchangeProgress(user.uid, mine, !!sent && !isSame(mine, sent));
     if (atRest) {
       const here = await readDevice(); // a game may have been played meanwhile
-      const both = merge(here, sent);
+      const both = isSame(here, mine) ? sent : merge(here, sent);
       if (atRest && !isSame(both, here)) await writeDevice(both);
     }
     tell({ backup: 'done' });
@@ -122,11 +119,30 @@ async function copy(look) {
 const backUp = look => inLine(() => copy(look)).catch(() => {});
 export const tryAgain = () => backUp(true);
 
+let stopListening = null;
+/**
+ * While the player can see the menu, what another device sends arrives at once. During a game it
+ * could not be put on the device anyway, so then nobody listens.
+ */
+function listen() {
+  stopListening?.();
+  stopListening = null;
+  const uid = now.user?.uid;
+  if (!uid || !atRest || document.hidden) return;
+  stopListening = server.watchProgress(uid, (theirs) => {
+    // Deleted on another device? There the save goes first and the account right after it.
+    if (!theirs) { if (sent) setTimeout(refresh, 4000); return; }
+    inLine(() => (now.user?.uid === uid && !(sent && isSame(theirs, sent)) ? copy(true) : null)).catch(() => {});
+  });
+}
+
 /** Called when another screen opens, with the names of all that are open. */
 export function onScreens(names) {
   const before = atRest;
   atRest = !names.some(name => name === 'Game' || name === 'Paintings');
-  if (atRest && !before) backUp(false);
+  if (atRest === before) return;
+  if (atRest) backUp(false);
+  listen();
 }
 
 // ── Signing in and out ───────────────────────────────────────────────────────
@@ -135,12 +151,13 @@ const shown = user => user && { uid: user.uid, email: user.email, confirmed: use
 
 /** Something went on with the account, here or in another tab. */
 async function begin(user, isNew = false) {
-  if (!user) { sent = null; tell({ user: null }); return; }
+  if (!user) { sent = null; tell({ user: null }); listen(); return; }
   if (now.user?.uid === user.uid) { tell({ user: shown(user) }); return; }
   await takeOver(user.uid, isNew);
   sent = null;
   tell({ user: shown(user), backup: 'busy' });
   await copy(true).catch(() => {}); // it is tried again later
+  listen();
 }
 
 export const signUp = (email, password) => inLine(async () => begin(await server.createAccount(email, password), true));
@@ -175,7 +192,8 @@ export function startAccount() {
   setInterval(() => { if (!document.hidden) backUp(false); }, EVERY);
   window.addEventListener('online', () => backUp(false));
   document.addEventListener('visibilitychange', () => {
-    backUp(!document.hidden && atRest && Date.now() - lookedAt > LOOK_AGAIN);
+    backUp(false);
+    listen();
   });
 }
 

@@ -62,14 +62,15 @@ export const hasProgress = p => !isSame({ ...p, relaxReset: 0, nameAt: 0 }, NONE
  * The best of both: the paintings that are further along, the higher scores, and of Relax
  * the game with more points. Of equal ones `mine` stays. Nobody loses by it, and
  * doing it twice changes nothing more.
- * The name is the newest one. Of names from before the accounts nobody knows the age: then it
- * is theirs, so that all devices end up with the same one.
+ * The name is the newest one. Of names from before the accounts nobody knows the age: then the
+ * alphabet decides, so that all devices end up with the same one.
  */
 export function merge(mine, theirs) {
   const paintings = theirs.paintings && (!mine.paintings || isLessPainted(readPaintings(mine.paintings), theirs.paintings))
     ? theirs.paintings : mine.paintings;
   const relaxReset = Math.max(mine.relaxReset, theirs.relaxReset);
-  const named = theirs.name && (!mine.name || theirs.nameAt >= mine.nameAt) ? theirs : mine;
+  const newer = theirs.nameAt - mine.nameAt || (theirs.name > mine.name ? 1 : -1);
+  const named = theirs.name && (!mine.name || newer > 0) ? theirs : mine;
   const [a, b] = [mine, theirs].map(p => (p.relaxReset === relaxReset ? p : NONE));
   return {
     paintings,

@@ -57,7 +57,7 @@ test('the newest name wins, and devices with old names agree on one', () => {
   const [a, b] = [of({ name: 'Omar' }), of({ name: 'Lina' })]; // from before the accounts
   const account = merge(a, NONE);
   assert.equal(account.name, 'Omar');
-  assert.ok(isSame(merge(b, account), account));
+  assert.ok(isSame(merge(b, account), account) && isSame(merge(account, b), account));
   assert.ok(hasProgress(a) && !hasProgress(of({ nameAt: 5 })) && of({ name: 'x'.repeat(21) }).name === '');
 });
 
