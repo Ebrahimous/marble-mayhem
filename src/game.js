@@ -350,8 +350,9 @@ function applySlide(state, playerIdx, slidedBoard) {
 
   // Paintings: what was cleared becomes paint.
   let painting = state.mode === 'paint' ? addMove(state.painting) : null;
+  let result = null; // of a finished picture, for stats.js
   if (state.mode === 'paint' && steps.length) {
-    ({ painting, steps } = pour(painting, steps));
+    ({ painting, steps, result } = pour(painting, steps));
     if (painting.jar >= JAR && !isFinished(painting)) ({ powerUps, painting } = addFromJar(boards[playerIdx], powerUps, painting));
   }
 
@@ -394,7 +395,7 @@ function applySlide(state, playerIdx, slidedBoard) {
     ...(timedCombo && { comboBank, timeLeft }),
     aiTick: playerIdx === 1 ? state.aiTick + 1 : state.aiTick,
     ...(earns && { powerUps, freezeLeft, multiplierLeft }),
-    ...(state.mode === 'paint' && { painting }),
+    ...(state.mode === 'paint' && { painting, result }),
     ...(state.mode === 'relax'  && { zenXP, zenLevel, zenXPRequired, ballCount: zenLevel >= SIXTH_COLOUR_LEVEL ? 6 : state.ballCount }),
   };
   if (state.mode !== 'daily') return next;
@@ -589,7 +590,7 @@ function reduce(state, action) {
     // Paintings: go on with picture n, or paint it again. The marbles stay as they are.
     case 'PAINT': {
       const painting = choose(state.painting, action.n, action.fresh);
-      return { ...endCombo(state), painting, paused: false, playback: null, lastMatch: null, comboOver: null };
+      return { ...endCombo(state), painting, result: null, paused: false, playback: null, lastMatch: null, comboOver: null };
     }
 
     case 'CLEAR_MESSAGE':

@@ -156,6 +156,7 @@ const unfinished = painting => Object.fromEntries(Object.entries(painting.again 
 /**
  * Pours what the steps of a move cleared. Each step gets `paint`, for the screen:
  * { n, filled, jar, mix, drops: [{ row, col, c, area }] }, as it stands after the step; area -1 is the jar.
+ * `result` is for stats.js, when the picture is finished: { theme, place, size, moves, again }, otherwise null.
  */
 export function pour(painting, steps) {
   const { n } = painting;
@@ -181,18 +182,21 @@ export function pour(painting, steps) {
   });
   const { frame } = frameFor(painting, n);
   const more = painting.again?.[n];
+  const theme = themeAt(painting, roomOf(n));
+  const result = theme && isFull(painting, n, filled)
+    ? { theme: theme.id, place: (n - 1) % ROOM, size: sum(areas.map(a => a.need)), moves: more ? more.moves : painting.moves[n] ?? 0, again: !!more } : null;
   if (more) {
     const next = { ...painting, jar, mix, repainted: (painting.repainted ?? 0) + sum(filled) - sum(old), again: { ...painting.again, [n]: { ...more, filled } } };
-    if (!isFull(painting, n, filled)) return { steps: poured, painting: next };
+    if (!isFull(painting, n, filled)) return { steps: poured, painting: next, result };
     const won = frame > frameOf(painting, n) ? frame : 0;
     next.again[n].won = won;
     if (won) next.frames = { ...painting.frames, [n]: won };
-    return { steps: poured, painting: next };
+    return { steps: poured, painting: next, result };
   }
   const next = { ...painting, jar, mix, areas: { ...painting.areas, [n]: filled } };
   if (frame && isPainted(next, n)) next.frames = { ...next.frames, [n]: frame };
   const all = inRoom(painting.room).every(one => isPainted(next, one));
-  return { steps: poured, painting: all ? openRoom(next) : next };
+  return { steps: poured, painting: all ? openRoom(next) : next, result };
 }
 
 // ── Saving ───────────────────────────────────────────────────────────────────

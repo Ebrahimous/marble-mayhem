@@ -592,7 +592,7 @@ export function themedAt(id, place, version, n) {
   });
 }
 /** Moves for a gold and for a silver frame: gold is for a player that looks ahead and keeps combos going, silver is a little easier than gold was in round 1. */
-function goalOf(total) {
+export function goalOf(total) {
   const gold = total * 0.45 + 15;
   return [gold, total * 0.6 + 20].map(v => Math.round(v / 5) * 5);
 }

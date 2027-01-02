@@ -30,6 +30,18 @@ service cloud.firestore {
       allow get, delete: if request.auth != null && request.auth.uid == player;
       allow create, update: if request.auth != null && request.auth.uid == player && isSave(request.resource.data);
     }
+    // Notes about finished pictures (src/stats.js), to balance the frames: no names, no accounts.
+    function isResult(d) {
+      return d.keys().hasOnly(['theme', 'place', 'size', 'moves', 'again'])
+        && d.theme is string && d.theme.matches('[a-z]{2,20}') && d.place is int && d.place >= 0 && d.place <= 5
+        && d.size is int && d.size >= 50 && d.size <= 1000
+        && d.moves is int && d.moves >= 5 && d.moves <= 10000 && d.again is bool;
+    }
+    match /paint_results/{note} {
+      allow read: if true;
+      allow create: if isResult(request.resource.data);
+      allow update, delete: if false;
+    }
     match /{board}/{entry} {
       allow read: if known(board);
       allow create: if known(board)

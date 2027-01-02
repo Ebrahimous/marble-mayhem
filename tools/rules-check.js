@@ -12,7 +12,7 @@ const player = async (n) => {
   return { uid: made.localId, token: made.idToken };
 };
 const good = { version: 1, paintings: '', relaxGame: '', relaxBest: 5, relaxCombo: 2, relaxReset: 0, timedBest: 9, name: 'Sara', nameAt: 5 };
-const fieldsOf = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? { stringValue: v } : Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }]));
+const fieldsOf = o => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, typeof v === 'string' ? { stringValue: v } : typeof v === 'boolean' ? { booleanValue: v } : Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v }]));
 const save = async (path, token, data = good, time = true) => (await post(`${DOCS}:commit`, { writes: [{
   update: { name: `projects/marblesmayhem/databases/(default)/documents/${path}`, fields: fieldsOf(data) },
   ...(time && { updateTransforms: [{ fieldPath: path.startsWith('saves') ? 'updatedAt' : 'createdAt', setToServerValue: 'REQUEST_TIME' }] }),
@@ -45,4 +45,13 @@ const ask = async (method, path, token) => (await fetch(`${DOCS}/${path}`, { met
   await check('but never changes one', save('leaderboard_mayhem-5_s2/one', a.token, { ...entry, score: 901 }), 403);
   await check('and no impossible one', save('leaderboard_mayhem-5_s2/two', null, { ...entry, score: 60000 }), 403);
   await check('and everybody reads it', ask('GET', 'leaderboard_mayhem-5_s2/one'), 200);
+  const note = { theme: 'sea', place: 0, size: 86, moves: 60, again: false };
+  await check('a finished picture is noted without an account', save('paint_results/one', null, note, false), 200);
+  await check('but never changed', save('paint_results/one', null, { ...note, moves: 61 }, false), 403);
+  await check('nor deleted', ask('DELETE', 'paint_results/one'), 403);
+  await check('with nothing else in it', save('paint_results/two', null, { ...note, name: 'Sara' }, false), 403);
+  await check('not even a time', save('paint_results/two', null, note), 403);
+  await check('and nothing missing', save('paint_results/two', null, { theme: 'sea' }, false), 403);
+  await check('and no impossible moves', save('paint_results/two', null, { ...note, moves: 1 }, false), 403);
+  await check('the report reads them', ask('GET', 'paint_results'), 200);
 })().catch((e) => { console.error(e.message); process.exit(1); });

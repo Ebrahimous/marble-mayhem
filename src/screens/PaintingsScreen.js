@@ -21,6 +21,7 @@ import {
 } from '../paintings';
 import { ROOM } from '../pictures';
 import * as sfx from '../sounds';
+import { shareResult } from '../stats';
 import { useChainPlayback } from '../useChainPlayback';
 import { useLeaderboard } from '../useLeaderboard';
 import { useComboTimer } from '../useComboTimer';
@@ -346,6 +347,8 @@ export default function PaintingsScreen({ navigation, route }) {
     AsyncStorage.getItem(PAINTINGS_KEY)
       .then(stored => (isLessPainted(save, stored) ? null : AsyncStorage.setItem(PAINTINGS_KEY, JSON.stringify(save)))).catch(() => {});
   }, [painting, state.boards[0], state.powerUps]);
+
+  useEffect(() => { if (state.result) shareResult(state.result); }, [state.result]);
 
   const leaderboard = useLeaderboard(state);
   const [then, setThen] = useState(null); // what comes after the name for the leaderboard: { go }

@@ -65,6 +65,7 @@ if (typeof window !== 'undefined' && window.__emulators === true) {
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
 }
+const SERVER = typeof window !== 'undefined' && window.__emulators === true ? 'http://127.0.0.1:8080' : 'https://firestore.googleapis.com';
 
 // More than are shown: entries are never changed, so a keen player has many.
 const FETCH_N = 200;
@@ -85,28 +86,23 @@ export const scoreQualifies = async (board, score) => score > 0 && fits(score, a
 const SAVE_MS = 10000;
 
 /**
- * Adds an entry, or fails when the server cannot be reached. This is a request of
+ * Adds a document, or fails when the server cannot be reached. This is a request of
  * its own because the library waits for a connection without end, sends the score
  * then, even after "Skip", and holds a second try back behind the first.
  */
-export async function saveScore(board, name, score) {
+async function add(into, fields, more) {
   const { projectId, apiKey } = firebaseConfig;
   const documents = `projects/${projectId}/databases/(default)/documents`;
-  const entry = {
-    name: { stringValue: name.trim() || 'Player' },
-    score: { integerValue: String(score) },
-    date: { stringValue: new Date().toISOString().slice(0, 10) },
-  };
   const write = {
-    update: { name: `${documents}/${doc(collection(db, collectionOf(board))).path}`, fields: entry },
-    updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }],
+    update: { name: `${documents}/${doc(collection(db, into)).path}`, fields },
+    ...more,
     currentDocument: { exists: false },
   };
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), SAVE_MS);
   let answer;
   try {
-    answer = await fetch(`https://firestore.googleapis.com/v1/${documents}:commit?key=${apiKey}`, {
+    answer = await fetch(`${SERVER}/v1/${documents}:commit?key=${apiKey}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ writes: [write] }), signal: stop.signal,
     });
   } catch {
@@ -114,6 +110,20 @@ export async function saveScore(board, name, score) {
   } finally { clearTimeout(timer); }
   if (!answer.ok) throw new Error(`error ${answer.status}`);
 }
+
+/** Puts a score (or level) on a board. */
+export const saveScore = (board, name, score) => add(collectionOf(board), {
+  name: { stringValue: name.trim() || 'Player' },
+  score: { integerValue: String(score) },
+  date: { stringValue: new Date().toISOString().slice(0, 10) },
+}, { updateTransforms: [{ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' }] });
+
+/** A note about a finished picture (stats.js): nothing in it says whose it is. */
+export const sendResult = ({ theme, place, size, moves, again }) => add('paint_results', {
+  theme: { stringValue: theme },
+  ...Object.fromEntries(Object.entries({ place, size, moves }).map(([key, v]) => [key, { integerValue: String(v) }])),
+  again: { booleanValue: again },
+});
 
 // ── Accounts ─────────────────────────────────────────────────────────────────
 
