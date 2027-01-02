@@ -591,8 +591,8 @@ export function themedAt(id, place, version, n) {
     n, name, grand: !!grand, areas, tones: theme.tones, style: theme.style, flip: version % 2 === 1, layers: true, goal: goalOf(total),
   });
 }
-/** Moves for a gold and for a silver frame: a player that looks two moves ahead gets gold in about a third of the pictures, and silver in most others. */
+/** Moves for a gold and for a silver frame: gold is for a player that looks ahead and keeps combos going, silver is a little easier than gold was in round 1. */
 function goalOf(total) {
-  const gold = total * 0.4 + 10;
-  return [gold, gold * 1.3].map(v => Math.round(v / 5) * 5);
+  const gold = total * 0.45 + 15;
+  return [gold, total * 0.6 + 20].map(v => Math.round(v / 5) * 5);
 }
